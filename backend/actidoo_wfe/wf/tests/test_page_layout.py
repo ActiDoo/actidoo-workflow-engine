@@ -9,7 +9,7 @@ from sqlalchemy import select
 from actidoo_wfe.database import SessionLocal
 from actidoo_wfe.testing.pages import render_page
 from actidoo_wfe.wf import service_application
-from actidoo_wfe.wf.registry_data_source import FieldDef, register_data_source
+from actidoo_wfe.wf.service_data_sources import FieldDef, register_data_source
 from actidoo_wfe.wf.service_pages import course, register_page
 from actidoo_wfe.wf.tests.helpers.workflow_dummy import WorkflowDummy
 

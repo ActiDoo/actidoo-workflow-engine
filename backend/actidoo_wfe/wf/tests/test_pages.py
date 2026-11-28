@@ -15,15 +15,15 @@ from actidoo_wfe.database import SessionLocal, SessionMaker
 from actidoo_wfe.fastapi import app
 from actidoo_wfe.testing.pages import render_page
 from actidoo_wfe.wf import service_application, service_pages
-from actidoo_wfe.wf.catalog_messages import catalog_messages
+from actidoo_wfe.wf.cli_i18n import catalog_messages
 from actidoo_wfe.wf.exceptions import PageDefinitionError
 from actidoo_wfe.wf.models import WorkflowUser
-from actidoo_wfe.wf.registry_data_source import FieldDef, register_data_source
+from actidoo_wfe.wf.service_data_sources import FieldDef, register_data_source
 from actidoo_wfe.wf.service_pages import course, page_registry, register_page
 from actidoo_wfe.wf.tests.helpers.client import Client
 from actidoo_wfe.wf.tests.helpers.overrides import disable_role_check, override_get_user
 from actidoo_wfe.wf.tests.helpers.workflow_dummy import WorkflowDummy
-from actidoo_wfe.wf.types_page import TimelineItem
+from actidoo_wfe.wf.types import TimelineItem
 
 FORM1_DATA = {"required_text": "valid text", "short_code": "abc", "trigger_error": False}
 

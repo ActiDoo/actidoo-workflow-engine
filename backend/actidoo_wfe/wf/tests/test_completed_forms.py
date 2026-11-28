@@ -7,8 +7,8 @@ import uuid
 from sqlalchemy import select, update
 
 from actidoo_wfe.database import SessionLocal
-from actidoo_wfe.wf.completed_forms import get_completed_form, get_form_file
 from actidoo_wfe.wf.models import WorkflowInstanceTask
+from actidoo_wfe.wf.service_form import get_completed_form, get_form_file
 from actidoo_wfe.wf.tests.helpers.workflow_dummy import WorkflowDummy
 
 FORM1_DATA = {"required_text": "valid text", "short_code": "abc", "trigger_error": False}

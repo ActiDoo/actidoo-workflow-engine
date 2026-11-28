@@ -15,8 +15,7 @@ from sqlalchemy.orm import Mapped, mapped_column
 
 from actidoo_wfe.database import SessionLocal, SessionMaker
 from actidoo_wfe.wf import service_application, service_projections
-from actidoo_wfe.wf.models import DataProjection, DataProjectionRun, DataProjectionState, ProjectionMixin, WorkflowInstance, extension_model_base
-from actidoo_wfe.wf.read_views import workflow_view_instances
+from actidoo_wfe.wf.models import DataProjection, DataProjectionRun, DataProjectionState, ProjectionMixin, WorkflowInstance, extension_model_base, workflow_view_instances
 from actidoo_wfe.wf.service_projections import projection_registry, register_projection
 from actidoo_wfe.wf.tests.helpers.workflow_dummy import WorkflowDummy
 

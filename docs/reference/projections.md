@@ -27,7 +27,7 @@ A table of a projection is a class of the extension, built on `extension_model_b
 
 The function receives the stored state of one workflow instance and returns the rows that describe it: instances of the classes in `tables`, each with a `row_key`. The engine sets `workflow_instance_id`.
 
-The state of the instance. Its type is `WorkflowInstanceState` from `actidoo_wfe.wf.stored_state`.
+The state of the instance. Its type is `WorkflowInstanceState` from `actidoo_wfe.wf.types`.
 
 | Field | Type | Meaning |
 |---|---|---|

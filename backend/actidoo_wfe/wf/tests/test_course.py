@@ -6,9 +6,9 @@ import uuid
 from sqlalchemy import select
 
 from actidoo_wfe.database import SessionLocal
-from actidoo_wfe.wf.course import get_course_of_instance
 from actidoo_wfe.wf.models import WorkflowUser
 from actidoo_wfe.wf.tests.helpers.workflow_dummy import WorkflowDummy
+from actidoo_wfe.wf.views import get_course_of_instance
 
 FORM1_DATA = {"required_text": "valid text", "short_code": "abc", "trigger_error": False}
 

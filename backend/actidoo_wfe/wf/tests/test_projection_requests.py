@@ -10,8 +10,7 @@ from sqlalchemy import select
 
 from actidoo_wfe.database import SessionLocal, SessionMaker
 from actidoo_wfe.wf import service_application
-from actidoo_wfe.wf.models import DataProjectionState, ProjectionMixin, extension_model_base
-from actidoo_wfe.wf.read_views import workflow_view_instances
+from actidoo_wfe.wf.models import DataProjectionState, ProjectionMixin, extension_model_base, workflow_view_instances
 from actidoo_wfe.wf.service_projections import register_projection
 from actidoo_wfe.wf.tests.helpers.workflow_dummy import WorkflowDummy
 

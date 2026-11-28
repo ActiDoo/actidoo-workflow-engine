@@ -23,8 +23,7 @@ from actidoo_wfe.database import SessionLocal, SessionMaker, setup_db
 from actidoo_wfe.settings import settings
 from actidoo_wfe.wf.models import WorkflowUser
 from actidoo_wfe.wf.testdata.datamodels.demo_expense_model import DemoExpense, register_demo_expense
-from actidoo_wfe.wf.testdata.demo_expense_claims_page import register_demo_expense_claims as register_demo_pages
-from actidoo_wfe.wf.testdata.demo_expenses import register_demo_expenses
+from actidoo_wfe.wf.testdata.demo_expenses import register_demo_expenses, register_demo_pages
 from actidoo_wfe.wf.tests.helpers.client import Client
 from actidoo_wfe.wf.tests.helpers.overrides import disable_role_check, override_get_user
 from actidoo_wfe.wf.tests.helpers.workflow_dummy import WorkflowDummy

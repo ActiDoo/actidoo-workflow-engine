@@ -55,10 +55,10 @@ Registering the class makes the engine host its table. A data model only stores:
 ```python
 from sqlalchemy import Select, select
 
-from actidoo_wfe.wf.registry_data_source import ActionDef, FieldDef, Resources, register_data_source
+from actidoo_wfe.wf.service_data_sources import ActionDef, FieldDef, Resources, register_data_source
 from actidoo_wfe.wf.types import UserRepresentation
 from actidoo_wfe.wf.service_pages import Page, record_overview, register_page
-from actidoo_wfe.wf.registry_data_model import register_data_model
+from actidoo_wfe.wf.service_data_models import register_data_model
 
 register_data_model(name="Expense")(Expense)
 

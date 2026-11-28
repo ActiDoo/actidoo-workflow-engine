@@ -15,6 +15,7 @@ import csv
 import logging
 import pathlib
 import re
+import uuid
 from collections.abc import Callable
 from dataclasses import dataclass
 from typing import Any
@@ -24,21 +25,25 @@ import jsonschema.exceptions
 import jsonschema.validators
 from pydantic_core import ValidationError
 from SpiffWorkflow.bpmn.script_engine.feel_engine import fixes as feel_fixes
+from sqlalchemy.orm import Session
 
 from actidoo_wfe.helpers.collections import remove_item, set_item
 from actidoo_wfe.helpers.datauri import DATA_URI_RE
 from actidoo_wfe.helpers.json_traverse import get_position_tracker
+from actidoo_wfe.i18n import make_translator
+from actidoo_wfe.storage import FileContent, get_file_content
+from actidoo_wfe.wf import providers, service_i18n, views
 from actidoo_wfe.wf.constants import ROW_ID_KEY, UI_FIELD_LAYOUT, TemplateMode
-from actidoo_wfe.wf.error_schema import set_nested_error, validate_and_create_error_dict
 from actidoo_wfe.wf.exceptions import (
     OptionFunctionNotFound,
     OptionsFileCouldNotBeReadException,
     OptionsFileNotExistsException,
 )
-from actidoo_wfe.wf.constants import ROW_ID_KEY, UI_FIELD_LAYOUT, TemplateMode
 from actidoo_wfe.wf.form_transformation import _get_subschema
 from actidoo_wfe.wf.option_task_helper import OptionTaskHelper
 from actidoo_wfe.wf.types import (
+    CompletedForm,
+    FormTemplateResult,
     ReactJsonSchemaFormData,
     UploadedAttachmentRepresentation,
 )
@@ -850,6 +855,50 @@ def filter_template_data(*, jsonschema: dict, data: dict, mode: str, apply_value
 DEFAULT_OPTIONS_LIMIT = 50
 
 
+def _template_value_at_path(data, path: list):
+    node = data
+    for segment in path:
+        if isinstance(node, dict):
+            node = node.get(segment)
+        elif isinstance(node, list) and isinstance(segment, int) and 0 <= segment < len(node):
+            node = node[segment]
+        else:
+            return None
+    return node
+
+
+def _is_filled_template_value(value) -> bool:
+    if isinstance(value, bool):
+        return True
+    return value not in (None, "", [], {})
+
+
+def _describe_skipped_template_field(jsonschema: dict, path: list, value=None) -> dict:
+    """Best-effort label/value for a skipped field; falls back to the dotted key for removed fields."""
+    key = ".".join(str(segment) for segment in path)
+    node = jsonschema
+    for segment in path:
+        if isinstance(segment, int):
+            node = node.get("items", {}) if isinstance(node, dict) else {}
+            continue
+        properties = node.get("properties", {}) if isinstance(node, dict) else {}
+        node = properties.get(segment, {})
+    label = node.get("title") if isinstance(node, dict) else None
+    return {"key": key, "label": label or key, "value": value}
+
+
+def resolve_template_data(*, jsonschema: dict, data: dict, mode: str, apply_value_rule: bool) -> FormTemplateResult:
+    """Resolve eligible values and describe skipped fields for a template preview or application."""
+    applicable, skipped_paths = filter_template_data(jsonschema=jsonschema, data=data, mode=mode, apply_value_rule=apply_value_rule)
+    skipped = []
+    for path in skipped_paths:
+        value = _template_value_at_path(data, path)
+        # A save preview only reports excluded fields that the user filled in.
+        if not apply_value_rule or _is_filled_template_value(value):
+            skipped.append(_describe_skipped_template_field(jsonschema, path, value))
+    return FormTemplateResult(applicable_data=applicable, skipped_fields=skipped)
+
+
 def get_options_limit(jsonschema, path: list[str], default_limit: int = DEFAULT_OPTIONS_LIMIT) -> int | None:
     """
     Read optional options_limit from field custom_properties.
@@ -1140,6 +1189,68 @@ def accept_validator(validator, accept, instance, schema):
 class ValidationResult:
     task_data: dict
     error_schema: dict | None
+
+
+def set_nested_error(errors_dict, path, message):
+    path = [x for x in path if isinstance(x, str) or isinstance(x, int)]
+
+    for i in range(len(path) - 1):
+        p = path[i]
+        p_next = path[i + 1]
+
+        if isinstance(errors_dict, list):
+            assert isinstance(p, int)
+            while len(errors_dict) < p + 1:
+                errors_dict.append({})
+
+        if isinstance(p_next, str) and ((p not in errors_dict) or not isinstance(errors_dict[p], dict)):
+            # parent is dict
+            errors_dict[p] = {}
+        elif isinstance(p_next, int) and ((p not in errors_dict) or not isinstance(errors_dict[p], list)):
+            # parent is list
+            errors_dict[p] = []
+
+        errors_dict = errors_dict[p]
+
+    if path:
+        if isinstance(path[-1], int):
+            while len(errors_dict) < path[-1] + 1:
+                errors_dict.append({})
+
+        if isinstance(path[-1], str):
+            if path[-1] not in errors_dict:
+                errors_dict[path[-1]] = {}
+
+        if "__errors" not in errors_dict[path[-1]]:
+            errors_dict[path[-1]]["__errors"] = []
+
+        errors_dict[path[-1]]["__errors"].append(message)
+
+
+def pattern_message_for_path(uischema, path):
+    """The field's ``ui:patternMessage`` for a data path (list indices step into ``items``), else None."""
+    node = uischema
+    for segment in path:
+        if not isinstance(node, dict):
+            return None
+        node = node.get("items") if isinstance(segment, int) else node.get(segment)
+    return node.get("ui:patternMessage") if isinstance(node, dict) else None
+
+
+# Function to validate instance and generate errors dict
+def validate_and_create_error_dict(validator, instance, uischema=None, locale=None):
+    _ = make_translator(locale)
+    errors_dict = {}
+    for error in validator.iter_errors(instance):
+        path = list(error.absolute_path)
+        message = error.message
+        if error.validator == "required":
+            # The error sits on the object; put it under the one missing property it names.
+            path += [name for name in error.validator_value if error.message == f"{name!r} is a required property"][:1]
+        elif error.validator == "pattern":
+            message = pattern_message_for_path(uischema, path) or _("The input does not have the expected format")
+        set_nested_error(errors_dict, path, message)
+    return dict(errors_dict) if errors_dict != {} else None
 
 
 def validate_task_data(
@@ -1573,3 +1684,74 @@ def _traverse_uischema(global_uischema: dict, path: list[str]):
             schema = schema["items"]
 
     return schema
+
+
+def get_completed_form(db: Session, workflow_instance_id: uuid.UUID, task_id: uuid.UUID, locale: str | None) -> CompletedForm | None:
+    """The form of a completed user task of the instance, with what was submitted.
+
+    The data goes through the same cleaning as a submission, so values of hidden
+    fields are not shown. ``None`` if there is no such task or its form cannot be
+    prepared.
+    """
+    found = views.get_completed_task_form_row(db, workflow_instance_id, task_id)
+    if found is None or not found.jsonschema or not found.uischema:
+        return None
+
+    workflow_name = found.workflow_name
+    try:
+        form = service_i18n.translate_form_data(
+            form_data=ReactJsonSchemaFormData(jsonschema=found.jsonschema, uischema=found.uischema),
+            workflow_name=workflow_name,
+            locale=locale,
+        )
+        options_folder = providers.get_workflow_directory(workflow_name) / "options"
+        functions_env = providers.get_workflow_functions_env(workflow_name)
+        data = validate_task_data(
+            form=form,
+            task_data=found.data if isinstance(found.data, dict) else {},
+            options_folder=options_folder,
+            functions_env=functions_env,
+            log_validation_errors=False,
+            locale=locale,
+        ).task_data
+
+        def resolve_options(path: list[str]) -> list[tuple[Any, str]]:
+            # Looking up a label may reach an external system. The stored value stands in if that fails.
+            try:
+                return get_options(jsonschema=form.jsonschema, property_path=path, options_folder=options_folder, form_data=data, functions_env=functions_env)
+            except Exception:
+                log.warning("Options of %s in task %s could not be loaded", path, task_id, exc_info=True)
+                return []
+
+        uischema, jsonschema = make_uischema_read_only(form.uischema, jsonschema=form.jsonschema, resolve_options=resolve_options, form_data=data)
+    except Exception:
+        log.exception("The completed form of task %s cannot be shown", task_id)
+        return None
+
+    title = service_i18n.translate_string(msgid=found.title, workflow_name=workflow_name, locale=locale) if found.title else found.name
+    return CompletedForm(task_id=task_id, title=title, jsonschema=jsonschema, uischema=uischema, data=data)
+
+
+def _file_names(data: Any, file_hash: str) -> list[str]:
+    """The names under which the form data holds a file with this hash."""
+    if isinstance(data, dict):
+        if data.get("hash") == file_hash and isinstance(data.get("filename"), str):
+            return [data["filename"]]
+        return [name for value in data.values() for name in _file_names(value, file_hash)]
+    if isinstance(data, list):
+        return [name for value in data for name in _file_names(value, file_hash)]
+    return []
+
+
+def get_form_file(db: Session, workflow_instance_id: uuid.UUID, task_id: uuid.UUID, file_hash: str) -> FileContent | None:
+    """A file of a completed form. Only what the form shows can be fetched."""
+    form = get_completed_form(db, workflow_instance_id, task_id, None)
+    if form is None:
+        return None
+    names = _file_names(form.data, file_hash)
+    if not names:
+        return None
+    stored = views.get_instance_task_attachment(db, workflow_instance_id, file_hash)
+    if stored is None or not stored.file:
+        return None
+    return FileContent(filename=names[0], mimetype=stored.mimetype, data=get_file_content(stored.file.file_id))

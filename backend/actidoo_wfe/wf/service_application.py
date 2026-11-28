@@ -14,30 +14,32 @@ from contextlib import contextmanager
 from copy import deepcopy
 from typing import Any, Literal, NamedTuple
 
-from sqlalchemy import Engine, text
+from sqlalchemy import Engine, select, text
 from sqlalchemy.exc import NoResultFound
 from sqlalchemy.orm import Session
 from starlette.datastructures import QueryParams
 
 from actidoo_wfe.helpers.bff_table import BffTableQuerySchemaBase, PaginatedData
 from actidoo_wfe.helpers.datauri import DataURI
-from actidoo_wfe.helpers.modules import env_from_module
 from actidoo_wfe.helpers.schema import CursorPaginatedDataSchema, PaginatedDataSchema
 from actidoo_wfe.helpers.time import dt_now_naive
 from actidoo_wfe.i18n import translate_label
 from actidoo_wfe.settings import settings
 from actidoo_wfe.storage import FileContent, get_file_content
 from actidoo_wfe.wf import providers as workflow_providers
-from actidoo_wfe.wf import repository, service_data_sources, service_form, service_i18n, service_projections, service_user, service_workflow, views, views_number_ranges
-from actidoo_wfe.wf.constants import RetryOutcome
-from actidoo_wfe.wf.error_schema import set_nested_error
+from actidoo_wfe.wf import repository, service_data_sources, service_form, service_i18n, service_projections, service_user, service_workflow, views
+from actidoo_wfe.wf.constants import TEMPLATE_MODE_UISCHEMA_KEY, RetryOutcome, TemplateMode
 from actidoo_wfe.wf.exceptions import (
     AttachmentNotFoundException,
+    FormTemplatesDisabledException,
+    FormTemplatesNotAvailableException,
     InvalidWorkflowSpecException,
     PageNotFoundError,
     TaskAlreadyAssignedToDifferentUserException,
     TaskCannotBeUnassignedException,
     TaskIsNotInReadyUsertasksException,
+    TaskNotAccessibleException,
+    TemplateNotFoundException,
     UserMayNotAdministrateThisWorkflowException,
     UserMayNotAdministrateUsersException,
     UserMayNotCopyWorkflowException,
@@ -51,28 +53,39 @@ from actidoo_wfe.wf.exceptions import (
 from actidoo_wfe.wf.models import (
     WorkflowInstanceTaskAttachment,
     WorkflowMessage,
+    WorkflowUserFormTemplate,
 )
-from actidoo_wfe.wf.registry_data_model import create_registered_data_model_tables
-from actidoo_wfe.wf.registry_data_source import data_source_registry
 from actidoo_wfe.wf.repository import (
     store_attachment,
     store_attachment_for_task,
     store_attachment_for_workflow_instance,
 )
+from actidoo_wfe.wf.service_data_models import create_registered_data_model_tables
+from actidoo_wfe.wf.service_data_sources import data_source_registry
 from actidoo_wfe.wf.service_form import (
     get_attachments,
     iterate_and_replace_datauri,
     make_uischema_read_only,
+    set_nested_error,
 )
 from actidoo_wfe.wf.service_pages import Area, AreaEntry, Page, PageDescriptor, area_registry, page_registry, validate_pages
 from actidoo_wfe.wf.types import (
+    AggregateResponse,
+    AreaEntryResponse,
+    AreaResponse,
     Attachment,
+    FormTemplateResult,
+    NumberRangeSummary,
+    PageResponse,
     ReactJsonSchemaFormData,
+    RecordsResponse,
     ReducedWorkflowInstanceResponse,
+    TaskFormResponse,
     UploadedAttachmentRepresentation,
     UserRepresentation,
     UserTaskRepresentation,
     UserTaskWithoutNestedAssignedUserRepresentation,
+    VersionChainResponse,
     WorkflowInstanceRepresentation,
     WorkflowInstanceWithoutTasksRepresentation,
     WorkflowPreviewRepresentation,
@@ -81,8 +94,6 @@ from actidoo_wfe.wf.types import (
     WorkflowStateResponse,
     WorkflowStatisticsRepresentation,
 )
-from actidoo_wfe.wf.types_data_source import AggregateResponse, RecordsResponse, VersionChainResponse
-from actidoo_wfe.wf.types_page import AreaEntryResponse, AreaResponse, PageResponse, TaskFormResponse
 
 log = logging.getLogger(__name__)
 
@@ -702,14 +713,7 @@ def _clean_submitted_task_data(workflow, task, submitted_data, locale: str, rais
     form = service_i18n.translate_form_data(form_data=form, workflow_name=workflow.spec.name, locale=locale)
     options_folder = workflow_providers.get_workflow_directory(workflow.spec.name) / "options"
 
-    module_path = workflow_providers.get_workflow_module_path(workflow.spec.name)
-    if module_path:
-        try:
-            functions_env = env_from_module(module_path)
-        except ImportError:
-            functions_env = {}
-    else:
-        functions_env = {}
+    functions_env = workflow_providers.get_workflow_functions_env(workflow.spec.name)
 
     validation_result = service_form.validate_task_data(
         form=form,
@@ -930,22 +934,177 @@ def unassign_task_from_me(db: Session, user_id: uuid.UUID, task_id: uuid.UUID):
 
 
 def _resolve_accessible_usertask(
-    db: Session, user_id: uuid.UUID, task_id: uuid.UUID
+    db: Session, user_id: uuid.UUID, task_id: uuid.UUID, *, include_completed: bool = True,
 ) -> tuple[Any, UserTaskWithoutNestedAssignedUserRepresentation]:
-    """Load the workflow and the ready/completed user task the user may access, or raise."""
+    """Load the workflow and a task the user may access in the requested states."""
     workflow = repository.load_workflow_instance_by_task_id(db=db, task_id=task_id)
     user = repository.load_user(db=db, user_id=user_id)
     delegation_targets = _get_delegate_targets_for_user(db=db, user_id=user_id)
     usertasks = service_workflow.get_usertasks_for_user(
         workflow=workflow,
         user=user,
-        state=["ready", "completed"],
+        state=["ready", "completed"] if include_completed else "ready",
         delegation_targets=delegation_targets,
     )
     task = next((t for t in usertasks if t.id == task_id), None)
     if task is None:
         raise TaskIsNotInReadyUsertasksException()
     return workflow, task
+
+
+class _FormTemplateTask(NamedTuple):
+    workflow_name: str
+    stable_task_key: str
+    jsonschema: dict
+    uischema: dict
+    template_mode: str
+
+
+def _resolve_form_template_task(db: Session, user_id: uuid.UUID, task_id: uuid.UUID) -> _FormTemplateTask:
+    """Loads the live task the user may access and derives template scope + schema from it."""
+    try:
+        workflow, task = _resolve_accessible_usertask(db, user_id, task_id, include_completed=False)
+    except (NoResultFound, TaskIsNotInReadyUsertasksException):
+        raise TaskNotAccessibleException() from None
+    if not task.jsonschema:
+        raise FormTemplatesNotAvailableException()
+
+    # The form-level template_mode lives in the uischema root; absent only for form-less tasks.
+    template_mode = (task.uischema or {}).get(TEMPLATE_MODE_UISCHEMA_KEY, TemplateMode.OFF)
+    return _FormTemplateTask(
+        workflow_name=workflow.spec.name,
+        stable_task_key=task.name,
+        jsonschema=task.jsonschema,
+        uischema=task.uischema or {},
+        template_mode=template_mode,
+    )
+
+
+def _visible_template_data(resolved: _FormTemplateTask, data: dict) -> dict:
+    """Drop values of currently hidden fields so they never enter a template."""
+    form_spec = ReactJsonSchemaFormData(jsonschema=resolved.jsonschema, uischema=resolved.uischema)
+    return service_workflow.strip_hidden_field_values(resolved.workflow_name, form_spec, data)
+
+
+def list_form_templates(db: Session, user_id: uuid.UUID, task_id: uuid.UUID) -> tuple[list[WorkflowUserFormTemplate], str]:
+    resolved = _resolve_form_template_task(db=db, user_id=user_id, task_id=task_id)
+    if resolved.template_mode == TemplateMode.OFF:
+        return [], resolved.template_mode
+
+    rows = (
+        db.execute(
+            select(WorkflowUserFormTemplate)
+            .where(
+                WorkflowUserFormTemplate.user_id == user_id,
+                WorkflowUserFormTemplate.workflow_name == resolved.workflow_name,
+                WorkflowUserFormTemplate.task_name == resolved.stable_task_key,
+            )
+            .order_by(WorkflowUserFormTemplate.template_name, WorkflowUserFormTemplate.updated_at),
+        )
+        .scalars()
+        .all()
+    )
+    for row in rows:
+        db.expunge(row)
+    return rows, resolved.template_mode
+
+
+def save_form_template(
+    db: Session,
+    user_id: uuid.UUID,
+    task_id: uuid.UUID,
+    template_name: str,
+    template_data: dict,
+) -> WorkflowUserFormTemplate:
+    resolved = _resolve_form_template_task(db=db, user_id=user_id, task_id=task_id)
+    if resolved.template_mode == TemplateMode.OFF:
+        raise FormTemplatesDisabledException()
+
+    name = (template_name or "").strip()
+    if not name:
+        raise ValueError("template_name must not be empty")
+
+    visible_data = _visible_template_data(resolved, template_data)
+    kept, _skipped = service_form.filter_template_data(
+        jsonschema=resolved.jsonschema,
+        data=visible_data,
+        mode=resolved.template_mode,
+        apply_value_rule=True,
+    )
+
+    existing = db.execute(
+        select(WorkflowUserFormTemplate).where(
+            WorkflowUserFormTemplate.user_id == user_id,
+            WorkflowUserFormTemplate.workflow_name == resolved.workflow_name,
+            WorkflowUserFormTemplate.task_name == resolved.stable_task_key,
+            WorkflowUserFormTemplate.template_name == name,
+        ),
+    ).scalar()
+
+    if existing is not None:
+        # Overwrite supports the "apply, correct, save again" workflow from the ADR.
+        existing.template_data = kept
+        existing.updated_at = dt_now_naive()
+        row = existing
+    else:
+        row = WorkflowUserFormTemplate(
+            user_id=user_id,
+            workflow_name=resolved.workflow_name,
+            task_name=resolved.stable_task_key,
+            template_name=name,
+            template_data=kept,
+        )
+        db.add(row)
+
+    db.flush()
+    return row
+
+
+def preview_form_template(
+    db: Session,
+    user_id: uuid.UUID,
+    task_id: uuid.UUID,
+    template_data: dict,
+) -> FormTemplateResult:
+    """Previews what a save would store: the eligible, non-empty subset plus the excluded fields."""
+    resolved = _resolve_form_template_task(db=db, user_id=user_id, task_id=task_id)
+    if resolved.template_mode == TemplateMode.OFF:
+        raise FormTemplatesDisabledException()
+
+    visible_data = _visible_template_data(resolved, template_data)
+    return service_form.resolve_template_data(jsonschema=resolved.jsonschema, data=visible_data, mode=resolved.template_mode, apply_value_rule=True)
+
+
+def resolve_form_template(
+    db: Session,
+    user_id: uuid.UUID,
+    task_id: uuid.UUID,
+    template_id: uuid.UUID,
+) -> FormTemplateResult:
+    resolved = _resolve_form_template_task(db=db, user_id=user_id, task_id=task_id)
+    if resolved.template_mode == TemplateMode.OFF:
+        raise FormTemplatesDisabledException()
+
+    row = db.execute(
+        select(WorkflowUserFormTemplate).where(WorkflowUserFormTemplate.id == template_id),
+    ).scalar()
+    if row is None or row.user_id != user_id:
+        raise TemplateNotFoundException()
+    if row.workflow_name != resolved.workflow_name or row.task_name != resolved.stable_task_key:
+        raise TemplateNotFoundException()
+
+    return service_form.resolve_template_data(jsonschema=resolved.jsonschema, data=row.template_data, mode=resolved.template_mode, apply_value_rule=False)
+
+
+def delete_form_template(db: Session, user_id: uuid.UUID, template_id: uuid.UUID) -> None:
+    row = db.execute(
+        select(WorkflowUserFormTemplate).where(WorkflowUserFormTemplate.id == template_id),
+    ).scalar()
+    if row is None or row.user_id != user_id:
+        # 404 (not 403) so the existence of another user's template is not leaked.
+        raise TemplateNotFoundException()
+    db.delete(row)
+    db.flush()
 
 
 class PropertyOptionsPage(NamedTuple):
@@ -1685,8 +1844,8 @@ def _number_range_visibility(db: Session, user_id: uuid.UUID) -> set[str] | None
     return get_workflow_names_the_user_is_admin_for(db=db, user_id=user_id)
 
 
-def bff_admin_get_number_ranges(db: Session, user_id: uuid.UUID) -> list[views_number_ranges.NumberRangeSummary]:
-    return views_number_ranges.number_range_summaries(db=db, allowed_workflow_names=_number_range_visibility(db, user_id))
+def bff_admin_get_number_ranges(db: Session, user_id: uuid.UUID) -> list[NumberRangeSummary]:
+    return views.number_range_summaries(db=db, allowed_workflow_names=_number_range_visibility(db, user_id))
 
 
 def bff_admin_get_number_range_allocations(
@@ -1695,8 +1854,8 @@ def bff_admin_get_number_range_allocations(
     range_name: str,
     bff_table_request_params: BffTableQuerySchemaBase,
 ):
-    descriptor = views_number_ranges.get_visible_number_range(range_name, _number_range_visibility(db, user_id))
-    return views_number_ranges.number_range_allocations(db=db, model=descriptor.model_class, bff_table_request_params=bff_table_request_params)
+    descriptor = views.get_visible_number_range(range_name, _number_range_visibility(db, user_id))
+    return views.number_range_allocations(db=db, model=descriptor.model_class, bff_table_request_params=bff_table_request_params)
 
 
 def _open_page(db: Session, user_id: uuid.UUID, page_name: str) -> tuple[PageDescriptor, UserRepresentation]:

@@ -24,10 +24,9 @@ from actidoo_wfe.database import is_lock_unavailable
 from actidoo_wfe.helpers.bff_table import BFFTable, BffTableQuerySchemaBase, PaginatedData
 from actidoo_wfe.helpers.time import dt_now_naive
 from actidoo_wfe.wf.exceptions import ProjectionNotFoundError, WorkflowInstanceBusyException
-from actidoo_wfe.wf.models import DataProjection, DataProjectionRun, DataProjectionState, WorkflowInstance
-from actidoo_wfe.wf.read_views import workflow_view_instances
-from actidoo_wfe.wf.stored_state import WorkflowInstanceState, count_instances, load_instance_state, lock_following_instances, lock_instance_revision
-from actidoo_wfe.wf.types import ProjectionFreshness
+from actidoo_wfe.wf.models import DataProjection, DataProjectionRun, DataProjectionState, WorkflowInstance, workflow_view_instances
+from actidoo_wfe.wf.types import ProjectionFreshness, WorkflowInstanceState
+from actidoo_wfe.wf.views import load_instance_state
 
 log = logging.getLogger(__name__)
 
@@ -244,6 +243,49 @@ def sync_projections(db: Session) -> None:
             .values(workflow_name=projection.workflow, revision=projection.revision, rebuild_started_at=now, rebuild_finished_at=None, rebuild_position=None)
         )
     db.commit()
+
+
+def lock_instance_revision(db: Session, instance_id: uuid.UUID) -> int | None:
+    """The revision of the instance, held against a further store until the transaction ends.
+
+    ``None`` if there is no such instance. Raises ``WorkflowInstanceBusyException``
+    while someone else is storing it.
+    """
+    try:
+        return db.scalar(select(WorkflowInstance.revision).where(WorkflowInstance.id == instance_id).with_for_update(read=True, nowait=True))
+    except OperationalError as error:
+        if is_lock_unavailable(error):
+            raise WorkflowInstanceBusyException(instance_id) from error
+        raise
+
+
+def lock_following_instances(db: Session, workflow_name: str, after: uuid.UUID | None, limit: int) -> tuple[list[tuple[uuid.UUID, int]], bool]:
+    """Up to ``limit`` instances of the workflow that follow ``after`` by id, each with its revision.
+
+    They are held against a store until the transaction ends. It stops before the
+    first instance that someone else is storing. The second value tells whether
+    instances follow after these.
+    """
+    following = select(WorkflowInstance.id, WorkflowInstance.revision).where(WorkflowInstance.name == workflow_name).order_by(WorkflowInstance.id).limit(limit)
+    if after is not None:
+        following = following.where(WorkflowInstance.id > after)
+    expected = [row.id for row in db.execute(following)]
+    free = {row.id: row.revision for row in db.execute(following.with_for_update(read=True, skip_locked=True))}
+    locked = []
+    for expected_id in expected:
+        # Whoever stores this one right now may yet roll back, so it is not passed over.
+        if expected_id not in free:
+            break
+        locked.append((expected_id, free[expected_id]))
+    return locked, len(expected) == limit or len(locked) < len(expected)
+
+
+def count_instances(db: Session, workflow_name: str, up_to: uuid.UUID | None = None) -> int:
+    """The number of instances of the workflow, or of those up to this id."""
+    counted = select(func.count()).select_from(WorkflowInstance).where(WorkflowInstance.name == workflow_name)
+    if up_to is not None:
+        counted = counted.where(WorkflowInstance.id <= up_to)
+    return db.scalar(counted) or 0
 
 
 def _feed_rebuild(db: Session, projection: ProjectionDescriptor) -> int:

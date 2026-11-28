@@ -4,7 +4,7 @@
 """A workflow is tested like its users drive it: start it, submit its forms, look at what it stored."""
 
 from actidoo_wfe.database import SessionLocal
-from actidoo_wfe.wf.read_views import workflow_view_instances
+from actidoo_wfe.wf.models import workflow_view_instances
 from actidoo_wfe.wf.tests.helpers.workflow_dummy import WorkflowDummy
 from sqlalchemy import select
 

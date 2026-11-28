@@ -5,8 +5,7 @@ from sqlalchemy import select, text
 
 from actidoo_wfe.database import SessionLocal, SessionMaker
 from actidoo_wfe.wf import service_application
-from actidoo_wfe.wf.models import WorkflowUser
-from actidoo_wfe.wf.read_views import workflow_view_instances, workflow_view_user_tasks
+from actidoo_wfe.wf.models import WorkflowUser, workflow_view_instances, workflow_view_user_tasks
 from actidoo_wfe.wf.tests.helpers.workflow_dummy import WorkflowDummy
 
 FORM1_DATA = {"required_text": "valid text", "short_code": "abc", "trigger_error": False}

@@ -12,7 +12,7 @@ Base the model on `NumberRangeMixin`. It brings all the columns a range needs, s
 
 ```python
 from actidoo_wfe.wf.models import NumberRangeMixin, extension_model_base
-from actidoo_wfe.wf.registry_data_model import register_data_model
+from actidoo_wfe.wf.service_data_models import register_data_model
 
 Base = extension_model_base("acme")
 

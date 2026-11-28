@@ -20,4 +20,4 @@ def create_views(engine):
     replaced by their current definition, whenever the migrations have run.
 
     Named by string like the models above, so the database layer imports no module."""
-    importlib.import_module("actidoo_wfe.wf.read_views_definition").create_workflow_views(engine)
+    importlib.import_module("actidoo_wfe.wf.models").create_workflow_views(engine)

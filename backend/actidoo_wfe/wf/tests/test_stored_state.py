@@ -10,10 +10,10 @@ from sqlalchemy import select
 
 from actidoo_wfe.database import SessionLocal, SessionMaker
 from actidoo_wfe.wf.exceptions import WorkflowInstanceBusyException
-from actidoo_wfe.wf.models import WorkflowInstance
-from actidoo_wfe.wf.read_views import workflow_view_instances
-from actidoo_wfe.wf.stored_state import load_instance_state, lock_instance_revision
+from actidoo_wfe.wf.models import WorkflowInstance, workflow_view_instances
+from actidoo_wfe.wf.service_projections import lock_instance_revision
 from actidoo_wfe.wf.tests.helpers.workflow_dummy import WorkflowDummy
+from actidoo_wfe.wf.views import load_instance_state
 
 FORM1_DATA = {"required_text": "valid text", "short_code": "abc", "trigger_error": False}
 

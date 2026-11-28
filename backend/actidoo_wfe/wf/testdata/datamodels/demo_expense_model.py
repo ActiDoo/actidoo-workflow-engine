@@ -18,7 +18,7 @@ from sqlalchemy.orm import Mapped, mapped_column
 
 from actidoo_wfe.settings import settings
 from actidoo_wfe.wf.models import WorkflowManagedMixin, extension_model_base
-from actidoo_wfe.wf.registry_data_model import register_data_model
+from actidoo_wfe.wf.service_data_models import register_data_model
 
 DemoBase = extension_model_base("demo")
 

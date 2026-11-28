@@ -9,18 +9,21 @@ import datetime
 import uuid
 from typing import Literal
 
-from sqlalchemy import and_, false, func, null, or_, select, true
+from sqlalchemy import Row, Select, and_, false, func, null, or_, select, true
 from sqlalchemy.orm import Session, aliased, contains_eager, defer, load_only, selectinload
 from sqlalchemy.orm.attributes import set_committed_value
 
-from actidoo_wfe.helpers.bff_table import BFFTable, BffTableQuerySchemaBase, CursorBFFTable
+from actidoo_wfe.helpers.bff_table import BFFTable, BffTableQuerySchemaBase, CursorBFFTable, PaginatedData
 from actidoo_wfe.helpers.schema import CursorPaginatedDataSchema, PaginatedDataSchema
 from actidoo_wfe.helpers.time import dt_now_naive
-from actidoo_wfe.wf import service_workflow
-from actidoo_wfe.wf.exceptions import TaskNotFoundException
+from actidoo_wfe.wf import service_i18n
+from actidoo_wfe.wf.exceptions import DataModelForbiddenError, DataModelNotFoundError, TaskNotFoundException
 from actidoo_wfe.wf.models import (
+    NumberRangeMixin,
+    WorkflowAttachment,
     WorkflowInstance,
     WorkflowInstanceTask,
+    WorkflowInstanceTaskAttachment,
     WorkflowInstanceTaskRole,
     WorkflowMessageSubscription,
     WorkflowRole,
@@ -28,17 +31,27 @@ from actidoo_wfe.wf.models import (
     WorkflowUser,
     WorkflowUserDelegate,
     WorkflowUserRole,
+    workflow_view_instances,
+    workflow_view_user_tasks,
 )
+from actidoo_wfe.wf.providers import workflows_using_model
+from actidoo_wfe.wf.service_data_models import DataModelDescriptor, data_model_registry
 from actidoo_wfe.wf.types import (
+    CourseStep,
     MessageSubscriptionRepresentation,
+    NumberRangeSummary,
     ReducedWorkflowInstanceResponse,
     ReducedWorkflowState,
+    ScopeStatus,
+    TaskDeadlineRepresentation,
     TaskState,
     UserRepresentation,
     WorkflowInstanceRepresentation,
+    WorkflowInstanceState,
     WorkflowInstanceTaskAdminRepresentation,
     WorkflowInstanceWithoutTasksRepresentation,
     WorkflowStateResponse,
+    WorkflowTaskState,
 )
 
 
@@ -176,7 +189,7 @@ def _instance_list_loader_options():
 
 
 def _task_deadline(task: WorkflowInstanceTask):
-    return service_workflow.build_task_deadline(urgency_at=task.urgency_at, critical_at=task.critical_at)
+    return TaskDeadlineRepresentation.from_timestamps(urgency_at=task.urgency_at, critical_at=task.critical_at)
 
 
 def _instance_representation(row: WorkflowInstance) -> WorkflowInstanceRepresentation:
@@ -185,7 +198,7 @@ def _instance_representation(row: WorkflowInstance) -> WorkflowInstanceRepresent
     rep = WorkflowInstanceRepresentation.model_validate(row)
     for task_rep, task_row in zip(rep.active_tasks, row.active_tasks):
         task_rep.deadline = _task_deadline(task_row)
-    rep.deadline = service_workflow.highest_task_deadline([t.deadline for t in rep.active_tasks])
+    rep.deadline = TaskDeadlineRepresentation.highest([t.deadline for t in rep.active_tasks])
     return rep
 
 
@@ -830,3 +843,216 @@ def get_distinct_workflow_names_from_db(db: Session):
     q = select(WorkflowInstance.name).distinct()
 
     return {name for name in db.execute(q).scalars()}
+
+
+def participant_instance_ids(user: UserRepresentation) -> Select:
+    """A select of the ids of the workflow instances the user takes part in.
+
+    The user started the instance, a task of it is assigned to the user or to
+    them as a delegate, or the user holds a role of a lane that has a task of it.
+    """
+    user_role_names = select(WorkflowRole.name).join(WorkflowUserRole, WorkflowRole.id == WorkflowUserRole.role_id).where(WorkflowUserRole.user_id == user.id)
+    return (
+        select(WorkflowInstance.id)
+        .distinct()
+        .outerjoin(WorkflowInstanceTask, WorkflowInstanceTask.workflow_instance_id == WorkflowInstance.id)
+        .outerjoin(WorkflowInstanceTaskRole, WorkflowInstanceTaskRole.workflow_instance_task_id == WorkflowInstanceTask.id)
+        .where(
+            or_(
+                WorkflowInstance.created_by_id == user.id,
+                WorkflowInstanceTask.assigned_user_id == user.id,
+                WorkflowInstanceTask.assigned_delegate_user_id == user.id,
+                WorkflowInstanceTaskRole.name.in_(user_role_names),
+            ),
+        )
+    )
+
+
+def load_instance_state(db: Session, instance_id: uuid.UUID) -> WorkflowInstanceState | None:
+    """The state of the instance as the workflow views show it, with its data and the tasks it reached.
+
+    ``None`` if there is no such instance. The instance is read before its tasks.
+    Under a store that commits in between, the tasks can only be newer than the
+    revision read here, never older.
+    """
+    view = workflow_view_instances
+    instance = db.execute(select(view, WorkflowInstance.data.label("stored")).join(WorkflowInstance, WorkflowInstance.id == view.c.id).where(view.c.id == instance_id)).mappings().first()
+    if instance is None:
+        return None
+
+    task, assigned_user, completed_by = WorkflowInstanceTask, aliased(WorkflowUser), aliased(WorkflowUser)
+    reached = (
+        select(task, assigned_user.full_name, completed_by.full_name)
+        .outerjoin(assigned_user, assigned_user.id == task.assigned_user_id)
+        .outerjoin(completed_by, completed_by.id == task.completed_by_user_id)
+        .where(
+            task.workflow_instance_id == instance_id,
+            # A task that was only predicted is in none of these states and never became ready.
+            or_(task.state_ready, task.state_completed, task.state_error, task.ready_at.is_not(None)),
+        )
+        .order_by(task.sort)
+    )
+    tasks = tuple(
+        WorkflowTaskState(
+            id=row.id,
+            task_name=row.name,
+            title=row.title,
+            lane=row.lane,
+            position=row.sort,
+            status="ready" if row.state_ready else "completed" if row.state_completed else "error" if row.state_error else "cancelled",
+            is_user_task=row.manual,
+            ready_at=row.ready_at,
+            completed_at=row.completed_at,
+            assigned_user_id=row.assigned_user_id,
+            assigned_user_name=assigned_user_name,
+            assigned_delegate_user_id=row.assigned_delegate_user_id,
+            completed_by_user_id=row.completed_by_user_id,
+            completed_by_user_name=completed_by_user_name,
+            completed_by_delegate_user_id=row.completed_by_delegate_user_id,
+            data=row.data or {},
+        )
+        for row, assigned_user_name, completed_by_user_name in db.execute(reached)
+    )
+    described = {column.name: instance[column.name] for column in view.c}
+    # The workflow is stored as Spiff serialized it; its data sits under "data".
+    return WorkflowInstanceState(**described, data=(instance["stored"] or {}).get("data") or {}, tasks=tasks)
+
+
+_OPEN = datetime.datetime.max.replace(tzinfo=datetime.timezone.utc)
+
+
+def _course_order(began: datetime.datetime | None, ended: datetime.datetime | None, position: int) -> tuple:
+    """Sorts steps by when they began, then by when they ended; open steps come last.
+
+    A task that became ready before this was recorded counts from its end. The
+    position decides among steps of the same second.
+    """
+    return (began or ended or _OPEN, ended or _OPEN, position)
+
+
+def get_course_of_instance(db: Session, workflow_instance_id: uuid.UUID, locale: str | None) -> list[CourseStep]:
+    """The steps a workflow instance went through, in the order of time.
+
+    The user tasks the instance reached, and the technical steps that failed. A
+    failed step carries its title, never the error itself.
+    """
+    workflow_name = db.scalar(select(WorkflowInstance.name).where(WorkflowInstance.id == workflow_instance_id))
+    if workflow_name is None:
+        return []
+
+    def translated(msgid: str | None) -> str | None:
+        return service_i18n.translate_string(msgid=msgid, workflow_name=workflow_name, locale=locale) if msgid else None
+
+    user_tasks = workflow_view_user_tasks
+    steps = [
+        (
+            _course_order(row["ready_at"], row["completed_at"], row["position"]),
+            CourseStep(
+                task_id=row["id"],
+                title=translated(row["title"]) or row["task_name"],
+                lane=translated(row["lane"]),
+                status=row["status"],
+                is_user_task=True,
+                ready_at=row["ready_at"],
+                completed_at=row["completed_at"],
+                assigned_user_name=row["assigned_user_name"],
+                completed_by_user_name=row["completed_by_user_name"],
+            ),
+        )
+        for row in db.execute(select(user_tasks).where(user_tasks.c.workflow_instance_id == workflow_instance_id)).mappings()
+    ]
+    task = WorkflowInstanceTask
+    failed_steps = select(task.id, task.title, task.name, task.lane, task.error_at, task.sort).where(
+        task.workflow_instance_id == workflow_instance_id,
+        task.manual.is_(False),
+        task.state_error,
+    )
+    steps += [
+        (
+            _course_order(row["error_at"], row["error_at"], row["sort"]),
+            CourseStep(task_id=row["id"], title=translated(row["title"]) or row["name"], lane=translated(row["lane"]), status="error", is_user_task=False),
+        )
+        for row in db.execute(failed_steps).mappings()
+    ]
+    return [step for _, step in sorted(steps, key=lambda ordered: ordered[0])]
+
+
+def get_completed_task_form_row(db: Session, workflow_instance_id: uuid.UUID, task_id: uuid.UUID) -> Row | None:
+    """Read the stored schemas and submission of a completed user task in this instance."""
+    task = WorkflowInstanceTask
+    return db.execute(
+        select(task.title, task.name, task.jsonschema, task.uischema, task.data, WorkflowInstance.name.label("workflow_name"))
+        .join(WorkflowInstance, WorkflowInstance.id == task.workflow_instance_id)
+        .where(task.id == task_id, task.workflow_instance_id == workflow_instance_id, task.manual, task.state_completed),
+    ).first()
+
+
+def get_instance_task_attachment(db: Session, workflow_instance_id: uuid.UUID, file_hash: str) -> WorkflowAttachment | None:
+    """Find a task attachment referenced in this workflow instance, including an earlier task's uploads."""
+    return db.scalar(
+        select(WorkflowAttachment)
+        .join(WorkflowInstanceTaskAttachment, WorkflowInstanceTaskAttachment.workflow_attachment_id == WorkflowAttachment.id)
+        .join(WorkflowInstanceTask, WorkflowInstanceTask.id == WorkflowInstanceTaskAttachment.workflow_instance_task_id)
+        .where(WorkflowInstanceTask.workflow_instance_id == workflow_instance_id, WorkflowAttachment.hash == file_hash)
+        .limit(1)
+    )
+
+
+def registered_number_ranges() -> list[DataModelDescriptor]:
+    return sorted(
+        (d for d in data_model_registry.list_models() if issubclass(d.model_class, NumberRangeMixin)),
+        key=lambda d: d.name,
+    )
+
+
+def _number_range_is_visible(descriptor: DataModelDescriptor, allowed_workflow_names: set[str] | None) -> bool:
+    if allowed_workflow_names is None:
+        return True
+    return bool(allowed_workflow_names & set(workflows_using_model(descriptor.name)))
+
+
+def get_visible_number_range(range_name: str, allowed_workflow_names: set[str] | None) -> DataModelDescriptor:
+    """Raises ``DataModelNotFoundError`` for an unknown or non-range name, ``DataModelForbiddenError`` when hidden."""
+    descriptor = data_model_registry.get(range_name)
+    if not issubclass(descriptor.model_class, NumberRangeMixin):
+        raise DataModelNotFoundError(f"Data model '{range_name}' is not a number range.")
+    if not _number_range_is_visible(descriptor, allowed_workflow_names):
+        raise DataModelForbiddenError(f"User may not view number range '{range_name}'.")
+    return descriptor
+
+
+def scope_statuses(db: Session, model: type) -> list[ScopeStatus]:
+    aggregates = db.execute(
+        select(model.scope_key, func.count(), func.max(model.value), func.max(model.created_at))
+        .group_by(model.scope_key)
+        .order_by(model.scope_key),
+    ).all()
+    statuses = []
+    for scope_key, count, highest, last_issued_at in aggregates:
+        last_formatted = db.scalar(select(model.formatted).where(model.scope_key == scope_key, model.value == highest))
+        statuses.append(ScopeStatus(scope_key, count, highest, last_formatted or "", last_issued_at))
+    return statuses
+
+
+def number_range_summaries(db: Session, allowed_workflow_names: set[str] | None) -> list[NumberRangeSummary]:
+    return [
+        NumberRangeSummary(
+            name=d.name,
+            table=d.model_class.__tablename__,
+            workflows=sorted(workflows_using_model(d.name)),
+            scopes=scope_statuses(db, d.model_class),
+        )
+        for d in registered_number_ranges()
+        if _number_range_is_visible(d, allowed_workflow_names)
+    ]
+
+
+def number_range_allocations(db: Session, model: type, bff_table_request_params: BffTableQuerySchemaBase) -> PaginatedData:
+    """The allocation log of one range as a BFF table page, newest number first by default."""
+    return BFFTable(
+        db=db,
+        request_params=bff_table_request_params,
+        query=select(model),
+        field_to_dbfield_map={},
+        default_order_by=[model.scope_key, model.value.desc()],
+    ).get_paginated_data()

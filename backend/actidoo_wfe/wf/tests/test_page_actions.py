@@ -13,8 +13,8 @@ from actidoo_wfe.database import SessionLocal, SessionMaker
 from actidoo_wfe.fastapi import app
 from actidoo_wfe.testing.pages import render_page
 from actidoo_wfe.wf import service_application
-from actidoo_wfe.wf.read_views import workflow_view_instances
-from actidoo_wfe.wf.registry_data_source import ActionDef, FieldDef, register_data_source
+from actidoo_wfe.wf.models import workflow_view_instances
+from actidoo_wfe.wf.service_data_sources import ActionDef, FieldDef, register_data_source
 from actidoo_wfe.wf.service_pages import register_page
 from actidoo_wfe.wf.tests.helpers.client import Client
 from actidoo_wfe.wf.tests.helpers.overrides import disable_role_check, override_get_user

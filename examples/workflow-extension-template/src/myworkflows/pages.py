@@ -14,7 +14,7 @@ import datetime
 from pathlib import Path
 
 from actidoo_wfe.i18n import register_catalog
-from actidoo_wfe.wf.registry_data_source import (
+from actidoo_wfe.wf.service_data_sources import (
     ActionDef,
     FieldDef,
     Resources,

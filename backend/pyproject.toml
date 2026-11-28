@@ -115,11 +115,18 @@ ignore_imports = [
 [[tool.importlinter.contracts]]
 name = "WFE Layers"
 type = "layers"
+containers = ["actidoo_wfe.wf"]
+exhaustive = true
+exhaustive_ignores = ["tests", "testdata"]
 layers = [
-    "actidoo_wfe.wf.bff",
-    "actidoo_wfe.wf.service_application",
-    "actidoo_wfe.wf.service_pages",
-    "actidoo_wfe.wf.service_data_sources",
-    "actidoo_wfe.wf.service_workflow : actidoo_wfe.wf.spiff_customized : actidoo_wfe.wf.service_task_helper : actidoo_wfe.wf.service_projections",
-    "actidoo_wfe.wf.service_form : actidoo_wfe.wf.stored_state : actidoo_wfe.wf.service_data_models",
+    "fastapi : api : bff : cli_i18n : cli_projections : form_fixtures : cron : handlers",
+    "service_application : mail",
+    "service_pages",
+    "service_data_sources",
+    # Storing a workflow also requests its projection updates in the same transaction.
+    "service_workflow : spiff_customized : service_task_helper : repository : service_user",
+    "service_projections | service_form",
+    "views : form_transformation : option_task_helper : validation_task_helper : service_i18n : providers : user_attributes : registry_data_model",
+    "service_data_models",
+    "models : types : constants : exceptions : events : cross_context",
 ]

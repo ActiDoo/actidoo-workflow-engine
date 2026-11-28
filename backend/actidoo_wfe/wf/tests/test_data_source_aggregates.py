@@ -13,10 +13,10 @@ from actidoo_wfe.settings import settings
 from actidoo_wfe.wf import repository, service_application, service_data_sources
 from actidoo_wfe.wf.exceptions import DataSourceParameterError
 from actidoo_wfe.wf.models import WorkflowInstance
-from actidoo_wfe.wf.registry_data_source import FieldDef, register_data_source
+from actidoo_wfe.wf.service_data_sources import FieldDef, register_data_source
 from actidoo_wfe.wf.testdata.datamodels.demo_expense_model import DemoExpense, register_demo_expense
 from actidoo_wfe.wf.tests.helpers.workflow_dummy import WorkflowDummy
-from actidoo_wfe.wf.types_data_source import AggregateResponse
+from actidoo_wfe.wf.types import AggregateResponse
 
 
 @pytest.fixture(autouse=True)

@@ -12,9 +12,9 @@ from actidoo_wfe import i18n
 from actidoo_wfe.database import SessionLocal, SessionMaker
 from actidoo_wfe.fastapi import app
 from actidoo_wfe.wf import service_application, service_pages
-from actidoo_wfe.wf.catalog_messages import catalog_messages
+from actidoo_wfe.wf.cli_i18n import catalog_messages
 from actidoo_wfe.wf.models import WorkflowUser
-from actidoo_wfe.wf.registry_data_source import register_data_source
+from actidoo_wfe.wf.service_data_sources import register_data_source
 from actidoo_wfe.wf.service_pages import AreaDeclaration, AreaEntry, area_registry, page_entry, register_area, register_page, workflow_start_entry
 from actidoo_wfe.wf.testdata.datamodels.demo_expense_model import DemoExpense, register_demo_expense
 from actidoo_wfe.wf.tests.helpers.client import Client

@@ -7,7 +7,6 @@ from actidoo_wfe.auth.cross_context.exports import (
     get_login_state,
     get_token_from_session,
     login_hook,
-    require_authenticated,
     require_realm_role,
 )
 
@@ -17,6 +16,5 @@ __all__ = [
     "get_login_state",
     "get_token_from_session",
     "login_hook",
-    "require_authenticated",
     "require_realm_role",
 ]

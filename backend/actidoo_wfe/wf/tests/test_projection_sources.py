@@ -15,7 +15,7 @@ from actidoo_wfe.database import SessionLocal, SessionMaker
 from actidoo_wfe.wf import repository, service_application, service_data_sources, service_projections
 from actidoo_wfe.wf.exceptions import DataSourceResourceError
 from actidoo_wfe.wf.models import DataProjectionState, ProjectionMixin, extension_model_base
-from actidoo_wfe.wf.registry_data_source import FieldDef, register_data_source
+from actidoo_wfe.wf.service_data_sources import FieldDef, register_data_source
 from actidoo_wfe.wf.service_projections import register_projection
 from actidoo_wfe.wf.tests.helpers.workflow_dummy import WorkflowDummy
 

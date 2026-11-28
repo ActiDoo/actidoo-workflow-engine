@@ -18,17 +18,16 @@ from sqlalchemy.orm import Session
 
 from actidoo_wfe.i18n import is_catalog_registered, translate_label
 from actidoo_wfe.wf.exceptions import DataSourceNotFoundError, PageDefinitionError, PageNotFoundError
-from actidoo_wfe.wf.registry_data_source import data_source_registry
-from actidoo_wfe.wf.service_data_sources import InstanceCourse, has_record, source_course
+from actidoo_wfe.wf.service_data_sources import data_source_registry, has_record, source_course
 from actidoo_wfe.wf.service_workflow import can_load_workflow, get_allowed_workflow_names_to_start, get_workflow_title_cached
-from actidoo_wfe.wf.types import UserRepresentation
-from actidoo_wfe.wf.types_page import (
+from actidoo_wfe.wf.types import (
     Block,
     ChartBlock,
     ColumnsBlock,
     DateBlock,
     ExpanderBlock,
     HeadingBlock,
+    InstanceCourse,
     KeyFigureBlock,
     ParagraphBlock,
     SelectBlock,
@@ -41,6 +40,7 @@ from actidoo_wfe.wf.types_page import (
     TextBlock,
     TimelineBlock,
     TimelineItem,
+    UserRepresentation,
 )
 
 log = logging.getLogger(__name__)

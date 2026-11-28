@@ -7,6 +7,7 @@ import jsonschema.exceptions
 from sqlalchemy.orm import Session
 
 from actidoo_wfe.database import SessionLocal
+from actidoo_wfe.wf.registry_data_model import get_declared_model
 
 
 class ValidationTaskHelper:
@@ -43,13 +44,7 @@ class ValidationTaskHelper:
         Raises DataModelAccessDeniedError if the workflow did not declare
         the model in its DATA_MODELS list.
         """
-        from actidoo_wfe.wf.exceptions import DataModelAccessDeniedError
-        from actidoo_wfe.wf.registry_data_model import data_model_registry
-
-        if model_name not in self._allowed_data_models:
-            raise DataModelAccessDeniedError(model_name, self._allowed_data_models)
-        descriptor = data_model_registry.get(model_name)
-        return descriptor.model_class
+        return get_declared_model(model_name, self._allowed_data_models)
 
     def get_form_field_environment(self):
         if not self.form_data:

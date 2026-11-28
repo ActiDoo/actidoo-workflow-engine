@@ -3,18 +3,18 @@
 
 import logging
 import os
+import uuid
 from typing import Annotated
 
 from fastapi import APIRouter, Body, Depends, HTTPException, Response
 from fastapi.responses import JSONResponse
 from sqlalchemy.orm import Session
 
-import actidoo_wfe.helpers.bff_table as bff_table
-import actidoo_wfe.wf.service_application as service_application
 from actidoo_wfe.database import get_db
+from actidoo_wfe.helpers import bff_table, http
 from actidoo_wfe.helpers.http import streaming_response_with_filecontent
 from actidoo_wfe.helpers.schema import PaginatedDataSchema
-from actidoo_wfe.wf import views
+from actidoo_wfe.wf import service_application, views
 from actidoo_wfe.wf.bff.bff_admin_schema import (
     AssignUserRequest,
     CancelWorkflowInstanceRequest,
@@ -28,24 +28,33 @@ from actidoo_wfe.wf.bff.bff_admin_schema import (
     GetAllWorkflowInstancesResponse,
     GetNumberRangeAllocationsResponse,
     GetNumberRangesResponse,
+    GetProjectionFailuresResponse,
+    GetProjectionRunsResponse,
+    GetProjectionsResponse,
     GetSingleTaskResponse,
     GetSystemInformationResponse,
     GetUserDetailRequest,
     GetUserDetailResponse,
     NumberRangeSummaryResponse,
+    ProjectionStatusResponse,
+    RebuildProjectionRequest,
+    RebuildProjectionResponse,
     ReplaceTaskDataRequest,
+    RetryProjectionRequest,
+    RetryProjectionResponse,
     SearchUsersRequest,
     SearchUsersResponse,
     SearchUsersResponseItem,
     SetUserDelegationsRequest,
     UnassignUserRequest,
 )
-from actidoo_wfe.wf.bff.deps import get_user, require_matching_client_version
+from actidoo_wfe.wf.bff.deps import get_user, get_user_id, require_matching_client_version
 from actidoo_wfe.wf.constants import RetryOutcome
 from actidoo_wfe.wf.cross_context.imports import require_realm_role
 from actidoo_wfe.wf.exceptions import (
     DataModelForbiddenError,
     DataModelNotFoundError,
+    ProjectionNotFoundError,
     TaskIsNotErroneousException,
     UserMayNotAdministrateThisWorkflowException,
     UserMayNotAdministrateUsersException,
@@ -612,3 +621,76 @@ def get_number_range_allocations(
         log.warning(f"User {user.username} is not allowed to view number range {range_name}")
         raise HTTPException(status_code=403)
     return GetNumberRangeAllocationsResponse(ITEMS=page.items, COUNT=page.count)
+
+
+def _projection_errors():
+    try:
+        yield
+    except UserMayNotAdministrateThisWorkflowException:
+        raise http.HTTPException(status_code=403, detail="Forbidden")
+    except ProjectionNotFoundError as error:
+        raise http.HTTPException(status_code=404, detail=f"Projection '{error.name}' not found")
+
+
+projections_router = APIRouter(
+    tags=["data-bff-admin"],
+    # Version check first: a stale tab whose session also expired must see the
+    # version error, not a 401 that sends it into a login redirect (ADR 011).
+    dependencies=[Depends(require_matching_client_version), Depends(require_realm_role("wf-user")), Depends(_projection_errors)],
+)
+
+ProjectionFailuresQuerySchema = bff_table.get_bff_table_query_schema(
+    schema_name="ProjectionFailuresQuerySchema",
+    sorting_fields=["last_attempt_at", "pending_since", "attempts"],
+    filter_fields=[bff_table.UUidSearchFilterField(name="workflow_instance_id"), bff_table.TextSearchFilterField(name="error")],
+    add_global_search_filter=True,
+)
+
+ProjectionRunsQuerySchema = bff_table.get_bff_table_query_schema(
+    schema_name="ProjectionRunsQuerySchema",
+    sorting_fields=["id", "finished_at", "duration_ms"],
+    filter_fields=[bff_table.UUidSearchFilterField(name="workflow_instance_id"), bff_table.TextSearchFilterField(name="outcome")],
+    add_global_search_filter=True,
+)
+
+
+@projections_router.get("/projections", name="data_bff_admin_get_projections")
+def get_projections(db: Annotated[Session, Depends(get_db)], user_id: Annotated[uuid.UUID, Depends(get_user_id)]) -> GetProjectionsResponse:
+    """Every projection with its revision, the progress of its rebuild, and what is waiting or failed."""
+    return GetProjectionsResponse(projections=[ProjectionStatusResponse.model_validate(status) for status in service_application.admin_list_projections(db, user_id)])
+
+
+@projections_router.post("/projection_failures", name="data_bff_admin_get_projection_failures")
+def get_projection_failures(
+    db: Annotated[Session, Depends(get_db)],
+    user_id: Annotated[uuid.UUID, Depends(get_user_id)],
+    projection: str,
+    bff_table_request_params: Annotated[bff_table.BffTableQuerySchemaBase, Depends(ProjectionFailuresQuerySchema)],  # type: ignore
+) -> GetProjectionFailuresResponse:
+    """The workflow instances for which the projection gave up, with the error of the last attempt."""
+    page = service_application.admin_projection_failures(db, user_id, projection, bff_table_request_params)
+    return GetProjectionFailuresResponse(ITEMS=page.items, COUNT=page.count)
+
+
+@projections_router.post("/projection_runs", name="data_bff_admin_get_projection_runs")
+def get_projection_runs(
+    db: Annotated[Session, Depends(get_db)],
+    user_id: Annotated[uuid.UUID, Depends(get_user_id)],
+    projection: str,
+    bff_table_request_params: Annotated[bff_table.BffTableQuerySchemaBase, Depends(ProjectionRunsQuerySchema)],  # type: ignore
+) -> GetProjectionRunsResponse:
+    """The finished attempts of the projection, as far as the history reaches."""
+    page = service_application.admin_projection_runs(db, user_id, projection, bff_table_request_params)
+    return GetProjectionRunsResponse(ITEMS=page.items, COUNT=page.count)
+
+
+@projections_router.post("/retry_projection", name="data_bff_admin_retry_projection")
+def retry_projection(db: Annotated[Session, Depends(get_db)], user_id: Annotated[uuid.UUID, Depends(get_user_id)], data: RetryProjectionRequest) -> RetryProjectionResponse:
+    """Give the updates that failed their attempts back: of one workflow instance, or of all."""
+    return RetryProjectionResponse(retried=service_application.admin_retry_projection(db, user_id, data.projection, data.workflow_instance_id))
+
+
+@projections_router.post("/rebuild_projection", name="data_bff_admin_rebuild_projection")
+def rebuild_projection(db: Annotated[Session, Depends(get_db)], user_id: Annotated[uuid.UUID, Depends(get_user_id)], data: RebuildProjectionRequest) -> RebuildProjectionResponse:
+    """Have the rows of the projection built anew for every workflow instance."""
+    return RebuildProjectionResponse(started=service_application.admin_rebuild_projection(db, user_id, data.projection))

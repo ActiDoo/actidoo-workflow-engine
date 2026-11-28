@@ -39,6 +39,8 @@ from actidoo_wfe.wf.constants import (
 )
 from actidoo_wfe.wf.exceptions import AttachmentNotFoundException, NumberAllocationFailedError, TaskNotFoundException
 from actidoo_wfe.wf.models import WorkflowInstanceTask, WorkflowInstanceTaskAttachment
+from actidoo_wfe.wf.registry_data_model import get_declared_model
+from actidoo_wfe.wf.service_data_models import record_file_intent
 from actidoo_wfe.wf.types import Attachment, TaskToUserMapping, UploadedAttachmentRepresentation, UserRepresentation
 from actidoo_wfe.wf.views import get_single_task
 
@@ -306,14 +308,10 @@ class ServiceTaskHelper:
         (dicts with ``id``/``hash``/``filename``/``mimetype``). The referenced
         attachments must have been uploaded in this same submit.
         """
-        from actidoo_wfe.wf.data_model_files import record_file_intent
-
         record_file_intent(self.db, row, field_name, files)
 
     def clear_files(self, row, field_name: str) -> None:
         """Mark a ``file`` field empty for this version, suppressing copy-forward."""
-        from actidoo_wfe.wf.data_model_files import record_file_intent
-
         record_file_intent(self.db, row, field_name, [])
 
     def set_workflow_instance_subtitle(self, subtitle):
@@ -526,13 +524,7 @@ class ServiceTaskHelper:
         Raises DataModelAccessDeniedError if the workflow did not declare
         the model in its DATA_MODELS list.
         """
-        from actidoo_wfe.wf.exceptions import DataModelAccessDeniedError
-        from actidoo_wfe.wf.registry_data_model import data_model_registry
-
-        if model_name not in self._allowed_data_models:
-            raise DataModelAccessDeniedError(model_name, self._allowed_data_models)
-        descriptor = data_model_registry.get(model_name)
-        return descriptor.model_class
+        return get_declared_model(model_name, self._allowed_data_models)
 
     def next_number(self, model_name: str, *, key: str | None = None) -> str:
         """Issue the next number from a number range and return it formatted (ADR 012).

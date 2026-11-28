@@ -29,9 +29,7 @@ from SpiffWorkflow.camunda.specs.event_definitions import MessageEventDefinition
 from SpiffWorkflow.exceptions import TaskNotFoundException, WorkflowException
 from SpiffWorkflow.task import Task, TaskFilter, TaskState
 
-from actidoo_wfe.helpers.modules import env_from_module
 from actidoo_wfe.helpers.string import boolean_or_string_list
-from actidoo_wfe.helpers.time import dt_now_aware
 from actidoo_wfe.settings import settings
 from actidoo_wfe.testing.utils import in_test
 from actidoo_wfe.wf import providers as workflow_providers
@@ -55,6 +53,7 @@ from actidoo_wfe.wf.exceptions import (
     TaskCannotBeUnassignedException,
     TaskIsNotErroneousException,
 )
+from actidoo_wfe.wf.providers import get_workflow_functions_env
 from actidoo_wfe.wf.service_form import (
     get_options,
     get_options_detailed,
@@ -72,10 +71,10 @@ from actidoo_wfe.wf.spiff_customized import (
 from actidoo_wfe.wf.types import (
     MessageEventDefinitionRepresentation,
     ReactJsonSchemaFormData,
+    TaskDeadlineRepresentation,
     TimeEvent,
     UserRepresentation,
     UserTaskWithoutNestedAssignedUserRepresentation,
-    TaskDeadlineRepresentation,
 )
 
 log = logging.getLogger(__name__)
@@ -509,17 +508,6 @@ def get_task_data(task: Task) -> dict:
     return task.data
 
 
-def get_workflow_functions_env(workflow_name: str) -> dict[str, Any]:
-    module_path = workflow_providers.get_workflow_module_path(workflow_name)
-    if not module_path:
-        return {}
-    try:
-        return env_from_module(module_path)
-    except ImportError:
-        log.debug("Workflow module '%s' could not be imported for workflow '%s'", module_path, workflow_name)
-        return {}
-
-
 def get_allowed_workflow_names_to_start(user: UserRepresentation) -> Generator[str, Any, None]:
     """Returns a list of all possible workflow names, the user may start"""
     for folder in workflow_providers.iter_workflow_directories():
@@ -619,55 +607,9 @@ def get_task_deadline_times(task: Task, created_at: datetime.datetime) -> tuple[
     )
 
 
-def highest_task_deadline(deadlines: list[TaskDeadlineRepresentation | None]) -> TaskDeadlineRepresentation | None:
-    """The deadline that matters most in a list of task deadlines: the highest
-    level, and among equals the one reached first."""
-    candidates = [deadline for deadline in deadlines if deadline is not None]
-    if not candidates:
-        return None
-
-    level_priority = {"normal": 0, "urgency": 1, "critical": 2}
-
-    def _reference_timestamp(deadline: TaskDeadlineRepresentation) -> float:
-        if deadline.level == "critical" and deadline.critical_at is not None:
-            return deadline.critical_at.timestamp()
-        if deadline.urgency_at is not None:
-            return deadline.urgency_at.timestamp()
-        if deadline.critical_at is not None:
-            return deadline.critical_at.timestamp()
-        return float("inf")
-
-    return max(
-        candidates,
-        key=lambda deadline: (level_priority.get(deadline.level, 0), -_reference_timestamp(deadline)),
-    )
-
-
-def build_task_deadline(
-    urgency_at: datetime.datetime | None,
-    critical_at: datetime.datetime | None,
-    now: datetime.datetime | None = None,
-) -> TaskDeadlineRepresentation | None:
-    """Deadline representation of a task row: its stored timestamps plus the
-    level they have reached at ``now``."""
-    if urgency_at is None and critical_at is None:
-        return None
-
-    # The timestamps are UTC either way: aware when read back through
-    # UTCDateTime, naive before the row was flushed. Compare as aware UTC.
-    def _aware(value: datetime.datetime | None) -> datetime.datetime | None:
-        if value is not None and value.tzinfo is None:
-            return value.replace(tzinfo=datetime.timezone.utc)
-        return value
-
-    urgency_at, critical_at, now = _aware(urgency_at), _aware(critical_at), _aware(now) or dt_now_aware()
-    level: Literal["normal", "urgency", "critical"] = "normal"
-    if critical_at is not None and now >= critical_at:
-        level = "critical"
-    elif urgency_at is not None and now >= urgency_at:
-        level = "urgency"
-
-    return TaskDeadlineRepresentation(urgency_at=urgency_at, critical_at=critical_at, level=level)
+# Preserve the workflow API for reading task deadlines.
+build_task_deadline = TaskDeadlineRepresentation.from_timestamps
+highest_task_deadline = TaskDeadlineRepresentation.highest
 
 
 @cache

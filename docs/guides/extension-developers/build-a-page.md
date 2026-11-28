@@ -15,7 +15,7 @@ A data source is a function that returns a query for one user. Put it into a mod
 ```python
 from sqlalchemy import Select, select
 
-from actidoo_wfe.wf.registry_data_source import FieldDef, Resources, register_data_source
+from actidoo_wfe.wf.service_data_sources import FieldDef, Resources, register_data_source
 from actidoo_wfe.wf.types import UserRepresentation
 
 
@@ -66,7 +66,7 @@ A record can offer follow-up workflows. Declare them as `actions`:
 ```python
 from sqlalchemy import column
 
-from actidoo_wfe.wf.registry_data_source import ActionDef, requires_role
+from actidoo_wfe.wf.service_data_sources import ActionDef, requires_role
 
 actions=[
     ActionDef(

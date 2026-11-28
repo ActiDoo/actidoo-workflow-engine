@@ -3,7 +3,7 @@ import logging
 import pytest
 
 from actidoo_wfe.database import SessionLocal
-from actidoo_wfe.wf import repository, service_application, service_form_templates, service_workflow
+from actidoo_wfe.wf import repository, service_application, service_workflow
 from actidoo_wfe.wf.tests.helpers.workflow_dummy import WorkflowDummy
 
 WF_NAME = "FeelWorkflow"
@@ -324,7 +324,7 @@ def test_template_save_and_preview_drop_hidden_fields(db_engine_ctx, mock_send_t
             ],
         }
 
-        preview = service_form_templates.preview_template(
+        preview = service_application.preview_form_template(
             db=workflow.db,
             user_id=user_id,
             task_id=task.id,
@@ -335,7 +335,7 @@ def test_template_save_and_preview_drop_hidden_fields(db_engine_ctx, mock_send_t
         assert "globalB" not in {item["key"] for item in preview.skipped_fields}
         assert "number_c" not in preview.applicable_data["my_list"][0]["my_list_B"][0]
 
-        row = service_form_templates.save_template(
+        row = service_application.save_form_template(
             db=workflow.db,
             user_id=user_id,
             task_id=task.id,

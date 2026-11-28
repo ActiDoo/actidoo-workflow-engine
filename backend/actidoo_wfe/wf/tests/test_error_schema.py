@@ -4,7 +4,7 @@
 
 from jsonschema import Draft202012Validator
 
-from actidoo_wfe.wf.error_schema import validate_and_create_error_dict
+from actidoo_wfe.wf.service_form import validate_and_create_error_dict
 
 
 def get_validator(schema):

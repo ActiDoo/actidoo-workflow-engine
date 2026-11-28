@@ -11,8 +11,7 @@ from sqlalchemy.orm import Session
 from starlette.datastructures import QueryParams
 
 from actidoo_wfe.wf import service_application
-from actidoo_wfe.wf.types_data_source import AggregateResponse, RecordsResponse
-from actidoo_wfe.wf.types_page import Block, PageResponse
+from actidoo_wfe.wf.types import AggregateResponse, Block, PageResponse, RecordsResponse
 
 
 def _with_nested(blocks: list[Block]) -> Iterator[Block]:

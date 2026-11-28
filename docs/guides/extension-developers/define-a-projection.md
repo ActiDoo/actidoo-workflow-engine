@@ -32,7 +32,7 @@ Add a revision for the table to the migration chain of your project, as for a da
 ## 2. Register the function
 
 ```python
-from actidoo_wfe.wf.stored_state import WorkflowInstanceState
+from actidoo_wfe.wf.types import WorkflowInstanceState
 from actidoo_wfe.wf.service_projections import register_projection
 
 
@@ -58,7 +58,7 @@ A data source declares the projection and gets its table from the resources.
 ```python
 from sqlalchemy import Select, select
 
-from actidoo_wfe.wf.registry_data_source import FieldDef, Resources, register_data_source
+from actidoo_wfe.wf.service_data_sources import FieldDef, Resources, register_data_source
 from actidoo_wfe.wf.types import UserRepresentation
 
 

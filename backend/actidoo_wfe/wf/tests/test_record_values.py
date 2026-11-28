@@ -7,7 +7,7 @@ import pytest
 from sqlalchemy import Boolean, DateTime, Integer, Numeric, String
 
 from actidoo_wfe.database import FlexibleUuid
-from actidoo_wfe.wf.record_values import csv_text, display_type
+from actidoo_wfe.wf.service_data_sources import csv_text, display_type
 
 
 @pytest.mark.parametrize(

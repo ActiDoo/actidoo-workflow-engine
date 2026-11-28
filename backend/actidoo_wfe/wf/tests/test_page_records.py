@@ -16,8 +16,8 @@ from actidoo_wfe.testing.pages import render_page
 from actidoo_wfe.wf import repository, service_application
 from actidoo_wfe.wf.exceptions import DataSourceParameterError, PageDefinitionError
 from actidoo_wfe.wf.models import DataModelFile, WorkflowManagedMixin, extension_model_base
-from actidoo_wfe.wf.registry_data_model import DataModelDescriptor, data_model_registry
-from actidoo_wfe.wf.registry_data_source import FieldDef, register_data_source
+from actidoo_wfe.wf.service_data_models import DataModelDescriptor, data_model_registry
+from actidoo_wfe.wf.service_data_sources import FieldDef, register_data_source
 from actidoo_wfe.wf.service_pages import Page, record_overview, register_page
 from actidoo_wfe.wf.tests.helpers.client import Client
 from actidoo_wfe.wf.tests.helpers.overrides import disable_role_check, override_get_user

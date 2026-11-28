@@ -14,10 +14,7 @@ from actidoo_wfe.wf import service_application
 from actidoo_wfe.wf.exceptions import PageNotFoundError
 from actidoo_wfe.wf.models import WorkflowUser
 from actidoo_wfe.wf.testdata.datamodels.demo_expense_model import DemoExpense, register_demo_expense
-from actidoo_wfe.wf.testdata.demo_expense_claims_page import register_demo_expense_claims as register_page
-from actidoo_wfe.wf.testdata.demo_expense_claims_source import register_demo_expense_claims as register_source
-from actidoo_wfe.wf.testdata.demo_expense_facts import FAILING_TITLE, DemoExpenseFact, register_demo_expense_facts
-from actidoo_wfe.wf.testdata.demo_expenses import register_demo_expenses
+from actidoo_wfe.wf.testdata.demo_expenses import FAILING_TITLE, DemoExpenseFact, register_demo_claims_source, register_demo_expense_facts, register_demo_expenses, register_demo_pages
 from actidoo_wfe.wf.tests.helpers.workflow_dummy import WorkflowDummy
 
 
@@ -25,9 +22,9 @@ from actidoo_wfe.wf.tests.helpers.workflow_dummy import WorkflowDummy
 def _registered(isolated_data_model_registry, isolated_data_source_registry, isolated_projection_registry, isolated_page_registry, isolated_area_registry, isolated_catalogs):
     register_demo_expense()
     register_demo_expense_facts()
-    register_source()
+    register_demo_claims_source()
     register_demo_expenses()
-    register_page()
+    register_demo_pages()
 
 
 def _claims(db) -> WorkflowDummy:

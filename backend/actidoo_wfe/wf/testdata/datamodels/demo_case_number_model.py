@@ -15,9 +15,8 @@ appears in production.
 from __future__ import annotations
 
 from actidoo_wfe.settings import settings
-from actidoo_wfe.wf.models import extension_model_base
-from actidoo_wfe.wf.models import NumberRangeMixin
-from actidoo_wfe.wf.registry_data_model import register_data_model
+from actidoo_wfe.wf.models import NumberRangeMixin, extension_model_base
+from actidoo_wfe.wf.service_data_models import register_data_model
 
 DemoBase = extension_model_base("demo")
 

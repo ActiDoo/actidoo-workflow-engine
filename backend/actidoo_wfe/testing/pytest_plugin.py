@@ -58,7 +58,7 @@ def setup_test_db() -> None:
     # which have no Alembic migration. Mirrors the app lifespan; no-op in prod.
     if settings.show_test_workflows:
         from actidoo_wfe.database import SessionMaker
-        from actidoo_wfe.wf.registry_data_model import create_registered_data_model_tables
+        from actidoo_wfe.wf.service_data_models import create_registered_data_model_tables
         from actidoo_wfe.wf.service_projections import create_registered_projection_tables
 
         create_registered_data_model_tables(SessionMaker.kw["bind"])
@@ -156,7 +156,7 @@ def isolated_data_model_registry():
     registered at import time belong to the whole session. Leaving the registry
     empty makes every later test that relies on one fail far away from the cause,
     with a bare "Data model ... is not registered. Available: []"."""
-    from actidoo_wfe.wf.registry_data_model import data_model_registry
+    from actidoo_wfe.wf.service_data_models import data_model_registry
 
     saved = data_model_registry.list_models()
     data_model_registry.clear()
@@ -186,7 +186,7 @@ def isolated_projection_registry():
 @pytest.fixture
 def isolated_data_source_registry():
     """Give a test an empty data-source registry and restore it afterwards."""
-    from actidoo_wfe.wf.registry_data_source import data_source_registry
+    from actidoo_wfe.wf.service_data_sources import data_source_registry
 
     saved = data_source_registry.all()
     data_source_registry.clear()

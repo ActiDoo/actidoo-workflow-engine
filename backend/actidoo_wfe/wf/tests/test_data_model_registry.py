@@ -13,10 +13,12 @@ from sqlalchemy.orm import Mapped, mapped_column
 from actidoo_wfe.database import Base
 from actidoo_wfe.wf.exceptions import DataModelAccessDeniedError, DataModelNotFoundError
 from actidoo_wfe.wf.models import DataModelMixin, VersionedMixin, WorkflowManagedMixin, extension_model_base
-from actidoo_wfe.wf.registry_data_model import (
+
+# Exercise the registration path used by existing extensions against the storage service.
+from actidoo_wfe.wf.registry_data_model import register_data_model
+from actidoo_wfe.wf.service_data_models import (
     DataModelDescriptor,
     data_model_registry,
-    register_data_model,
 )
 
 # ---------------------------------------------------------------------------
@@ -316,10 +318,10 @@ class TestReverseScanCache:
         the same set reuses it."""
         import types
 
-        import actidoo_wfe.wf.service_data_models as svc
+        from actidoo_wfe.wf import providers
 
         # start from a clean cache
-        svc._model_to_workflows.cache_clear()
+        providers._model_to_workflows.cache_clear()
 
         names = ["wf-a"]
 
@@ -328,19 +330,19 @@ class TestReverseScanCache:
             module.DATA_MODELS = ["M"]
             return module
 
-        monkeypatch.setattr(svc.workflow_providers, "iter_workflow_names", lambda: list(names))
-        monkeypatch.setattr(svc.workflow_providers, "get_workflow_module_path", lambda name: f"fake.{name}")
-        monkeypatch.setattr(svc.importlib, "import_module", fake_import)
+        monkeypatch.setattr(providers, "iter_workflow_names", lambda: list(names))
+        monkeypatch.setattr(providers, "get_workflow_module_path", lambda name: f"fake.{name}")
+        monkeypatch.setattr(providers.importlib, "import_module", fake_import)
 
-        assert svc.workflows_using_model("M") == ["wf-a"]
+        assert providers.workflows_using_model("M") == ["wf-a"]
         # same set -> served from cache, no rebuild
-        assert svc.workflows_using_model("M") == ["wf-a"]
-        assert svc._model_to_workflows.cache_info().misses == 1
+        assert providers.workflows_using_model("M") == ["wf-a"]
+        assert providers._model_to_workflows.cache_info().misses == 1
 
         # the workflow set changes -> different cache key -> rebuild
         names.append("wf-b")
-        assert sorted(svc.workflows_using_model("M")) == ["wf-a", "wf-b"]
-        assert svc._model_to_workflows.cache_info().misses == 2
+        assert sorted(providers.workflows_using_model("M")) == ["wf-a", "wf-b"]
+        assert providers._model_to_workflows.cache_info().misses == 2
 
         # reset so later tests recompute against the real provider
-        svc._model_to_workflows.cache_clear()
+        providers._model_to_workflows.cache_clear()

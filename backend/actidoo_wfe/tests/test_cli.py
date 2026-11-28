@@ -7,8 +7,9 @@ from babel.messages.pofile import read_po
 from typer.testing import CliRunner
 
 from actidoo_wfe import i18n
-from actidoo_wfe.cli import app, extract_catalog, update_catalog
-from actidoo_wfe.wf.registry_data_source import FieldDef, register_data_source
+from actidoo_wfe.cli import app
+from actidoo_wfe.wf.cli_i18n import extract_catalog, update_catalog
+from actidoo_wfe.wf.service_data_sources import FieldDef, register_data_source
 from actidoo_wfe.wf.service_pages import register_page
 
 
