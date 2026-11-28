@@ -272,3 +272,80 @@ class NumberRangeAllocationResponse(BaseModel):
 
 class GetNumberRangeAllocationsResponse(PaginatedDataSchema[NumberRangeAllocationResponse]):
     pass
+
+
+class ProjectionStatusResponse(BaseModel):
+    model_config = ConfigDict(from_attributes=True)
+
+    name: str
+    workflow: str
+    revision: int | None
+    # rebuilding, updating or up_to_date
+    status: str
+    rebuild_started_at: datetime.datetime | None
+    rebuild_finished_at: datetime.datetime | None
+    rebuilt: int
+    instances: int
+    pending: int
+    oldest_pending_since: datetime.datetime | None
+    failed: int
+    last_success_at: datetime.datetime | None
+
+
+class GetProjectionsResponse(BaseModel):
+    projections: list[ProjectionStatusResponse]
+
+
+class ProjectionFailureResponse(BaseModel):
+    model_config = ConfigDict(from_attributes=True)
+
+    workflow_instance_id: uuid.UUID
+    attempts: int
+    last_attempt_at: datetime.datetime | None
+    error: str | None
+    pending_since: datetime.datetime | None
+    requested_revision: int
+    processed_revision: int | None
+    processed_at: datetime.datetime | None
+
+
+class GetProjectionFailuresResponse(PaginatedDataSchema[ProjectionFailureResponse]):
+    pass
+
+
+class ProjectionRunResponse(BaseModel):
+    model_config = ConfigDict(from_attributes=True)
+
+    id: int
+    workflow_instance_id: uuid.UUID
+    # published or failed
+    outcome: str
+    workflow_revision: int
+    projection_revision: int
+    finished_at: datetime.datetime
+    duration_ms: int
+    row_count: int | None
+    detail: str | None
+
+
+class GetProjectionRunsResponse(PaginatedDataSchema[ProjectionRunResponse]):
+    pass
+
+
+class RetryProjectionRequest(BaseModel):
+    projection: str
+    # Without it: every workflow instance for which the projection gave up.
+    workflow_instance_id: uuid.UUID | None = None
+
+
+class RetryProjectionResponse(BaseModel):
+    retried: int
+
+
+class RebuildProjectionRequest(BaseModel):
+    projection: str
+
+
+class RebuildProjectionResponse(BaseModel):
+    # False if a rebuild was under way already.
+    started: bool

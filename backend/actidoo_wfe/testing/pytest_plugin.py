@@ -59,8 +59,10 @@ def setup_test_db() -> None:
     if settings.show_test_workflows:
         from actidoo_wfe.database import SessionMaker
         from actidoo_wfe.wf.registry_data_model import create_registered_data_model_tables
+        from actidoo_wfe.wf.service_projections import create_registered_projection_tables
 
         create_registered_data_model_tables(SessionMaker.kw["bind"])
+        create_registered_projection_tables(SessionMaker.kw["bind"])
 
 
 def teardown_test_db() -> None:
@@ -164,6 +166,74 @@ def isolated_data_model_registry():
         data_model_registry.clear()
         for descriptor in saved:
             data_model_registry.register(descriptor)
+
+
+@pytest.fixture
+def isolated_projection_registry():
+    """Give a test an empty projection registry and restore it afterwards."""
+    from actidoo_wfe.wf.service_projections import projection_registry
+
+    saved = projection_registry.all()
+    projection_registry.clear()
+    try:
+        yield projection_registry
+    finally:
+        projection_registry.clear()
+        for descriptor in saved:
+            projection_registry.register(descriptor)
+
+
+@pytest.fixture
+def isolated_data_source_registry():
+    """Give a test an empty data-source registry and restore it afterwards."""
+    from actidoo_wfe.wf.registry_data_source import data_source_registry
+
+    saved = data_source_registry.all()
+    data_source_registry.clear()
+    try:
+        yield data_source_registry
+    finally:
+        data_source_registry.clear()
+        for descriptor in saved:
+            data_source_registry.register(descriptor)
+
+
+@pytest.fixture
+def isolated_page_registry():
+    """Give a test an empty page registry and restore it afterwards."""
+    from actidoo_wfe.wf.service_pages import page_registry
+
+    saved = page_registry.all()
+    page_registry.clear()
+    try:
+        yield page_registry
+    finally:
+        page_registry.clear()
+        for descriptor in saved:
+            page_registry.register(descriptor)
+
+
+@pytest.fixture
+def isolated_area_registry():
+    """Give a test a menu without declared areas and restore the declarations afterwards."""
+    from actidoo_wfe.wf.service_pages import area_registry
+
+    saved = area_registry.declarations()
+    area_registry.clear()
+    try:
+        yield area_registry
+    finally:
+        area_registry.clear()
+        for declaration in saved:
+            area_registry.register(declaration)
+
+
+@pytest.fixture
+def isolated_catalogs(monkeypatch):
+    """Let a test register translation catalogs of its own; the registered ones come back afterwards."""
+    from actidoo_wfe import i18n
+
+    monkeypatch.setattr(i18n, "_registered_catalogs", {})
 
 
 @pytest.fixture

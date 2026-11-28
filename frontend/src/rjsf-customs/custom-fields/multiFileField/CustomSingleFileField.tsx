@@ -153,6 +153,10 @@ const CustomSingleFileField = (props: FieldProps<PcFile | null>): ReactElement |
             key={`file0`}
             file={file}
             disabled={isDisabled}
+            fileUrl={
+              (props.registry.formContext as { fileUrl?: (file: PcFile) => string } | undefined)
+                ?.fileUrl
+            }
             onRemove={() => {
               removeFile();
             }}

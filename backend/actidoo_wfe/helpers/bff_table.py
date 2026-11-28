@@ -14,12 +14,13 @@ from typing import Annotated, Any, List, Optional
 
 import pydantic.v1
 from dateutil import parser
-from fastapi import Query, Request
+from fastapi import Query
 from fastapi.dependencies.models import Dependant
 from fastapi.dependencies.utils import get_dependant, request_params_to_args
 from fastapi.exceptions import RequestValidationError
 from sqlalchemy import ScalarResult, Select, and_, func, inspect, or_, select
 from sqlalchemy.orm import Mapper, Session
+from starlette.datastructures import QueryParams
 
 from actidoo_wfe.database import eilike, search_uuid_by_prefix
 
@@ -533,6 +534,18 @@ class BFFTable:
         return list(self.db.execute(self.query).scalars().all())
 
 
+class RowBFFTable(BFFTable):
+    """Variant of :class:`BFFTable` for a query that selects columns instead of
+    one entity: every row comes as a mapping of its columns."""
+
+    def get_paginated_data(self) -> PaginatedData:
+        rows = self.db.execute(self._paginate(self.query)).mappings().all()
+        return self._make_result(list(rows), self._get_count() or 0)
+
+    def get_all_data(self) -> list:
+        return list(self.db.execute(self.query).mappings().all())
+
+
 class CursorBFFTable(BFFTable):
     """Keyset (cursor) pagination variant of :class:`BFFTable`.
 
@@ -688,7 +701,7 @@ def _dependant_for(schema_cls: type[BffTableQuerySchemaBase]) -> Dependant:
     return get_dependant(path="", call=schema_cls)
 
 
-def parse_bff_table_query_params(schema_cls: type[BffTableQuerySchemaBase], request: Request) -> BffTableQuerySchemaBase:
+def parse_bff_table_query_params(schema_cls: type[BffTableQuerySchemaBase], query_params: QueryParams) -> BffTableQuerySchemaBase:
     """Bind and validate a request's query params against a table-query schema.
 
     The manual counterpart of declaring ``Depends(schema_cls)`` on a route, for
@@ -699,9 +712,9 @@ def parse_bff_table_query_params(schema_cls: type[BffTableQuerySchemaBase], requ
     The introspection of ``schema_cls`` is cached; only the binding runs per call.
 
     ``get_dependant``/``request_params_to_args`` are not public FastAPI API; the
-    422 test on the workflow-data list route guards this against upgrades.
+    test of a rejected sort on the records of a data source guards this against upgrades.
     """
-    values, errors = request_params_to_args(_dependant_for(schema_cls).query_params, request.query_params)
+    values, errors = request_params_to_args(_dependant_for(schema_cls).query_params, query_params)
     if errors:
         raise RequestValidationError(errors)
     return schema_cls(**values)

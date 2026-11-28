@@ -1,6 +1,6 @@
 # ADR 015: Pages, Data Sources and Projections Defined by Extensions
 
-**Status:** Proposed
+**Status:** Implemented
 **Date:** 2026-11-05
 
 ## Context
@@ -23,15 +23,13 @@ Deriving and querying this data is useful beyond pages. These capabilities need 
 
 ## Decision
 
-### Module boundaries
+### Ownership in the workflow package
 
-This proposal separates responsibilities into modules within the existing application. The `wf` module owns workflow execution, workflow state and its public read interfaces. The `data` module owns data models, projections and data sources. The `pages` module owns page definitions, building blocks and area navigation. The `auth` module remains responsible for authentication.
+Workflow execution, data models, projections, data sources and pages live in the existing `wf` package. Data models own storage, version history and files. A workflow commits its model writes and the request to update its projections in the same transaction. Workers derive projection rows from committed workflow state using the extension’s table definitions.
 
-The modules share the database. Workflow changes and their data-model writes retain the shared transaction described in ADR 004; projection computation and writes happen separately in the background. The modules communicate through explicitly exported interfaces, and the application wires their implementations together. Workflow-specific integrations of data models remain in `wf`. Projections receive a stable representation of stored workflow state rather than engine objects. Import Linter will enforce these boundaries, including the BFF packages.
+Pages use data sources to combine workflow views, model records and projection rows. A data source can serve another consumer independently of any page. Its query determines the fields and records a user can read, including values shown in version history. The existing application services coordinate page requests and workflow starts.
 
-Projections and data sources do not depend on Pages. A data source can read workflow views or existing data models without requiring a projection. Pages consume these capabilities through their public interfaces.
-
-Moving data-model responsibilities into `data` preserves existing extension import paths and HTTP access. It changes neither existing database tables nor their versioning and migration behaviour; those decisions remain in [ADR 004](adr_004_data_entity_persistence.md), [ADR 005](adr_005_extension_database_migrations.md) and [ADR 006](adr_006_data_model_rest_api.md).
+Data sources take over the read access described in [ADR 006](adr_006_data_model_rest_api.md). Storage and migration rules are defined in [ADR 004](adr_004_data_entity_persistence.md) and [ADR 005](adr_005_extension_database_migrations.md).
 
 ### Pages
 
@@ -47,9 +45,9 @@ The backend keeps no state for a page. The frontend holds the input values in th
 
 ### Menu
 
-Extensions fill the menu through areas. An area groups related entries under a string id, and any extension can add entries to it by that id. An entry is a page, a data model ([ADR 006](adr_006_data_model_rest_api.md)) or the start of a workflow. Declarations with the same id are merged, and the engine logs a warning where they disagree.
+Extensions fill the menu through areas. An area groups related entries under a string id, and any extension can add entries to it by that id. An entry opens a page or starts a workflow. Declarations with the same id are merged, and the engine logs a warning where they disagree.
 
-The areas become one item in the menu. It replaces today's Data item, and the other items stay. A data model that no area lists appears in a standard area.
+Areas appear under one menu item. Extensions choose which pages to list, including pages that present model records. Menu visibility follows the page roles and is independent of the number of records.
 
 ![Mockup of the menu: the top bar, the areas overview with tiles and the side navigation of one area.](../img/adr015-menu.svg)
 
@@ -63,19 +61,17 @@ Data services execute the query to retrieve records or compute aggregates. Filte
 
 A data source declares the workflows, data models and projection database tables it reads, and whether it grants access to task data. Its query interface exposes only those resources. The same declarations and access rules apply to every consumer.
 
-An existing data model exposed through ADR 006 can be used as a data source. This preserves its access rules, field descriptions, versions, files and workflow actions. Consumers reuse these declarations.
+A data source can deliver the records of a data model and says so. Such a record opens with what the model keeps of it: its versions and its files. A reusable page template presents these records. The data model itself declares no access.
 
-A data source can declare follow-up workflows for its records, as a data model does (ADR 006). The workflow module executes starts and checks the target workflow's start permissions.
+A data source can declare follow-up workflows for its records. The workflow module executes starts and checks the target workflow's start permissions.
 
 Projection results may lag behind current workflow data. Access rules must use current authoritative data where a change can revoke access. Workflow actions and access to task forms and attachments are rechecked against current authoritative data when requested. A stale projection result alone cannot grant access or authorize a workflow start.
 
-### BFF ownership and access
+### HTTP access
 
-Workflow, Data and Pages each have their own BFF module in the same application. Their prefixes are `<API_PATH>/wfe/bff/...`, `<API_PATH>/data/bff/...` and `<API_PATH>/pages/bff/...`. They share the contract version and its handling under [ADR 011](adr_011_bff_contract_version.md). Shared HTTP infrastructure belongs outside the workflow module.
+The workflow BFF serves workflow requests, pages and projection administration. Their existing URL prefixes and shared contract version stay in use. [ADR 011](adr_011_bff_contract_version.md)
 
-Page rendering, area navigation and page-specific source requests belong to the Pages BFF. Each source request checks the page roles and that the page declares the source, then calls Data services with the requesting user. Row, task-form and attachment access is checked again against the source; rendering a page grants no lasting access. Data-model HTTP access belongs to the Data BFF, with the existing workflow-data routes retained for compatibility.
-
-BFF modules neither import nor call one another. They use service interfaces, including the workflow interface for starting workflows. The page-specific HTTP entry point does not make the data source depend on Pages, and registering a source does not automatically expose a general HTTP endpoint for it.
+Each page request checks the reader’s roles and the sources declared by the page. The source verifies access to the requested records, completed forms and attachments. Follow-up actions also check whether the user may start the target workflow. Only engine administrators may inspect or repair projections.
 
 ### Workflow views and projections
 
@@ -101,7 +97,7 @@ A projection is a pure function of the stored state. Its registration includes a
 
 Rebuilds submit work to the same processing mechanism as ongoing updates. They use bounded batches and a resumable position instead of enqueueing every historical instance at once. Worker concurrency is limited, and rebuilds leave capacity for ongoing updates. They resume after interruption and use the same checks against concurrent changes and outdated workers. Repeated rebuild or retry requests merge with existing work for the same projection and instance.
 
-Readers see the last successfully published projection, or no projection rows until the first successful run. Workflow views continue to show current workflow data, so queries that combine the two may contain data from different points in time. During a rebuild, readers may also see rows from different projection revisions. The data layer exposes the processed state, revision and pending or failed status so consumers can distinguish complete, current results from missing or outdated projections.
+Readers see the last successfully published projection, or no projection rows until the first successful run. Workflow views continue to show current workflow data, so queries that combine the two may contain data from different points in time. During a rebuild, readers may also see rows from different projection revisions. Data sources expose the processed state, revision and pending or failed status so consumers can distinguish complete, current results from missing or outdated projections.
 
 A projection has to cope with missing data. Older workflow instances may lack fields that were added later. Their columns stay empty, which means not recorded.
 
@@ -111,7 +107,7 @@ A projection has to cope with missing data. Older workflow instances may lack fi
 
 ### Operations and retention
 
-The Admin area includes a projection overview with the active revision, rebuild progress, pending and failed instance counts, the age of the oldest pending update and the last successful processing time. Operators can inspect errors, follow a link to the affected workflow instance, retry individual or all failed updates, and request a rebuild. These operations belong to the Data Admin BFF and are also available through the CLI. The Admin view reads operational state directly and remains usable when projections fail.
+The Admin area includes a projection overview with the active revision, rebuild progress, pending and failed instance counts, the age of the oldest pending update and the last successful processing time. Operators can inspect errors, follow a link to the affected workflow instance, retry individual or all failed updates, and request a rebuild. Operators can also inspect, retry and rebuild projections through the CLI. The Admin view reads operational state directly and remains usable when projections fail.
 
 ![Proposed Admin projection overview with pending updates, failures, rebuild progress and backlog age. The selected projection shows failed workflow instances, an error detail and actions to retry processing or start a rebuild. A notice explains the retention of run history.](../img/adr015-admin-projections.svg)
 
@@ -150,7 +146,7 @@ The course of a workflow instance is such a component. It shows the user tasks t
 
 A fixed page in the engine would be the smallest step, but each new business need could require another engine change.
 
-Keeping projections and data sources inside Pages would require fewer module interfaces initially, but other consumers would have to depend on page infrastructure.
+Separate packages for pages, data access and workflow execution would make their boundaries explicit. They would also require publishing workflow, model and user interfaces for operations that already share the same application services and database.
 
 Deriving business facts in database views would avoid separate projection writes, but extension rules would depend on the engine's internal database tables and task-data storage.
 
@@ -158,9 +154,10 @@ Updating projections within the workflow transaction would keep derived rows ali
 
 ## Consequences
 
-The frontend needs a generic renderer, and the menu moves from the frontend into the backend. Separate modules add interfaces to maintain, while allowing projections and data sources to serve consumers other than pages. They share a database, with separate transactions for workflow changes and projection updates.
+The frontend renders pages and navigation supplied by extensions. Operators need to monitor projection backlogs and retry failed work. A page may combine current workflow data with older projection rows while a worker catches up. Extension developers remain responsible for limiting each query to the records its reader may see.
 
-Projection errors no longer block workflow changes, but consumers must tolerate delayed or missing results. Ongoing updates and rebuilds need durable work tracking, retries, an Admin view and automatic history cleanup. Outstanding work still requires capacity monitoring. Combining current workflow views with older projection rows does not provide a snapshot of the same workflow state.
+## Amendments
 
-The engine checks declared access boundaries, but the extension developer remains responsible for the row restrictions in each data source. An incorrect query can still disclose data to the wrong user.
+**2026-11-14:** An area is also where a user works on the tasks of the workflows it is about. Below its navigation it lists the workflow instances with an open task for the user, and a task opens inside the area. Before, the start of a workflow led out of the area into the task list.
 
+**2026-11-27:** A data source is the only place that decides what a user reads. It can name the data model whose records it delivers; a data model declares no access of its own. Before, a page could also show a data model through the model's own declaration ([ADR 006](adr_006_data_model_rest_api.md)), with rules that differed from those of a data source reading the same model.

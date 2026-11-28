@@ -1,0 +1,157 @@
+# Pages reference
+
+This page is for extension developers. It lists how an extension registers a [page](../concepts/pages.md), which blocks it can call, how it declares an [area](../concepts/areas.md) of the menu, what the address of a page holds and which REST paths serve it. How pages and areas work is explained on the concept pages.
+
+## Registration
+
+The arguments of `register_page` from `actidoo_wfe.wf.service_pages`. It decorates the page function.
+
+| Argument | Type and default | Meaning |
+|---|---|---|
+| `name` | text, required | The name of the page and the last part of its address. It starts with a lowercase letter and holds lowercase letters, digits and underscores. |
+| `roles` | list of text, required | The roles that may open the page. A user needs one of them. |
+| `sources` | list of text, empty | The names of the [data sources](data-sources.md) the page uses. |
+| `title` | text, none | The heading of the page. Without it the `name` is shown. |
+| `catalog` | text, none | The id of the catalog that translates the title and the labels. |
+
+## The page object
+
+The page function receives one argument, the page. Its type is `Page` from `actidoo_wfe.wf.service_pages`.
+
+| Member | Meaning |
+|---|---|
+| `user` | The user who asks for the page. |
+| `locale` | The locale of that user. |
+| `select(key, label, options, default)` | A selection. `options` are values or pairs of value and label. Returns the value of the chosen option; while the user has not chosen, `default`, else the first option. |
+| `text(key, label, default, max_length)` | An input for a line of text. Returns the text that was entered; while the user has entered nothing, `default`, which is empty unless given. The input takes at most `max_length` characters, 200 unless given. |
+| `date(key, label, default)` | An input for a day. Returns the chosen day as a date, or nothing; while the user has not chosen, `default`. |
+| `tabs(key, options, default)` | A row of tabs. `options` are given as for `select`. Returns the value of the selected tab; while the user has not chosen, `default`, else the first tab. |
+| `heading(text)` | A heading above the blocks that follow. |
+| `paragraph(text)` | A text for the reader, such as a hint or an explanation. It is shown as plain text; line breaks are kept. |
+| `expander(label, expanded)` | A section the user opens and closes. A block called inside `with page.expander(...):` goes into it. It is closed at first unless `expanded` is set. |
+| `columns(*widths)` | Blocks side by side. Each argument is a column and gives its share of the width, so `columns(2, 1)` makes the first column twice as wide as the second. Without arguments there are two columns of the same width. Returns the columns from left to right. A block called inside `with <column>:` goes into that column. |
+| `table(key, source, params, columns, selectable, search, page_size, sort, title, export)` | A table widget. Returns the key of the selected record, or nothing. |
+| `key_figure(label, source, params, measure, field)` | A [key figure](../glossary.md#key-figure): one number over the records of the source. |
+| `chart(source, group_by, bucket, kind, params, measure, field, title)` | A [chart](../glossary.md#chart) with one value per group of records of the source. |
+| `timeline(items, title, empty)` | A timeline of `TimelineItem` entries. While there are none, the text `empty` stands in their place. |
+| `task_form(source, instance, task, params, title)` | The read-only form of the completed user task `task` of the workflow instance `instance`. Shown only if the source grants access to task data and delivers the instance to the user. |
+| `start_workflow(workflow, label)` | A button that starts the workflow. Shown only if the user may start it. Without `label` it carries the title of the workflow. |
+
+A key starts with a lowercase letter and holds lowercase letters, digits and underscores. A page uses each key once.
+
+## Record overview
+
+| Template from `actidoo_wfe.wf.service_pages` | Meaning |
+|---|---|
+| `record_overview(page, source, key, columns)` | The [record overview](../glossary.md#record-overview) of a data source that delivers the records of a data model: a table widget with search and export under the key `key`, `records` unless given. `columns` name the fields the table shows. |
+
+## Table widget
+
+| Argument | Type and default | Meaning |
+|---|---|---|
+| `key` | text, required | The key of the block. |
+| `source` | text, required | One of the sources declared by the page. |
+| `params` | dictionary, empty | The parameters of the source. |
+| `columns` | list of text, all | The fields to show, in this order. |
+| `selectable` | boolean, false | Whether the user can select a record. |
+| `search` | boolean, true | Whether the table has a search field. |
+| `page_size` | number, 20 | The number of records per page, between 1 and 200. |
+| `sort` | text, by key | The order while the user has not chosen one, as `<field>.asc` or `<field>.desc`. |
+| `title` | text, label of the source | What stands above the table. An empty text leaves the title out. |
+| `export` | boolean, false | Whether the user can download the records as CSV, see [export](../concepts/data-sources.md#export). |
+
+A record of a data model has a link that opens it with its versions and files.
+
+## Key figure and chart
+
+Both show an [aggregate](../concepts/data-sources.md#aggregates) of a data source.
+
+| Argument | Type and default | Meaning |
+|---|---|---|
+| `source` | text, required | One of the sources declared by the page. |
+| `params` | dictionary, empty | The parameters of the source. |
+| `measure` | text, `count` | `count` for the number of records, or `sum` or `avg` of `field`. |
+| `field` | text, none | The declared field to sum or average. The number is displayed as that field is. |
+| `label` | text, required | Key figure only: what the number says. |
+| `title` | text, none | Chart only: the heading of the chart. |
+| `group_by` | text, required | Chart only: the declared field whose values form the groups. |
+| `bucket` | text, none | Chart only: `day`, `week`, `month` or `year`. The field in `group_by` then holds a time, and the groups are spans of time. |
+| `kind` | text, `bar` | Chart only: `bar`, or `line` for a line through spans of time. A line needs a `bucket`. |
+
+## Timeline item
+
+| Field | Type and default | Meaning |
+|---|---|---|
+| `title` | text, required | What happened. |
+| `subtitle` | text, none | A second line, for example the lane. |
+| `person` | text, none | Who did it. |
+| `state` | text, none | `ready`, `completed`, `error` or `cancelled`. |
+| `at` | date and time, none | When it began. |
+| `until` | date and time, none | When it ended. |
+
+## Components
+
+| Component | Meaning |
+|---|---|
+| `course(page, source, instance, params, title, empty)` | The [course](../glossary.md#course) of the workflow instance with the id `instance`, as a timeline. The source needs an instance key. If the source grants access to task data, completed user tasks open their form. Without an instance that the source delivers, nothing is shown, or the text `empty` under the title. |
+
+## Areas
+
+The arguments of `register_area` from `actidoo_wfe.wf.service_pages`.
+
+| Argument | Type and default | Meaning |
+|---|---|---|
+| `id` | text, required | The id of the area and a part of its address. It starts with a lowercase letter and holds lowercase letters, digits and underscores. |
+| `label` | text, none | The name of the area. An extension that only adds entries leaves it out. |
+| `catalog` | text, none | The id of the catalog that translates the label and the labels of the entries. |
+| `order` | number, none | Areas with a lower order come first. Areas without an order follow by name. |
+| `entries` | list of entries, empty | What the area offers. |
+
+The entries, also from `actidoo_wfe.wf.service_pages`. Each takes an optional `label` that replaces the name of what it leads to.
+
+| Entry | Meaning |
+|---|---|
+| `page_entry(name)` | Opens the registered page. |
+| `workflow_start_entry(name)` | Starts the workflow and opens its first task. |
+
+## Addresses
+
+| Address | Meaning |
+|---|---|
+| `<frontend>/areas` | The areas as tiles. |
+| `<frontend>/areas/<area>` | The area with its first entry. |
+| `<frontend>/areas/<area>/pages/<page>` | A page inside its area. |
+| `<frontend>/areas/<area>/pages/<page>/records/<source>/<key>` | A record of a data model with its versions, inside the area. |
+| `<frontend>/areas/<area>/instances` | The area with no task chosen. |
+| `<frontend>/areas/<area>/instances/<instance>` | The open tasks of a workflow instance for the user, inside the area. |
+| `<frontend>/areas/<area>/instances/<instance>/<task>` | The form of a task, inside the area. |
+| `<frontend>/pages/<page>` | A page without the side navigation of an area. |
+| `<frontend>/pages/<page>/records/<source>/<key>` | Such a record, opened from a page without an area. |
+
+The state of a page is in the query string.
+
+| Name | Meaning |
+|---|---|
+| `<key>` of an input | The value of the input. |
+| `<key>` of a table widget | The key of the selected record. |
+| `<key>.offset` | The number of records the table skips. |
+| `<key>.sort` | The order of the table. |
+| `<key>.search` | The text the table searches for. |
+| `<key>.f_<field>` | A column filter of the table. |
+
+## REST paths
+
+The Pages [BFF](../glossary.md#bff). Every path needs the role `wf-user`. All but the downloads need the client version of [ADR 011](../adr/adr_011_bff_contract_version.md). The paths below `{page}/sources/{source}` take the parameters of the source as `params`, a JSON object.
+
+| Method and path | Meaning |
+|---|---|
+| `GET <API_PATH>/pages/bff/user/areas` | The areas with the entries the user may use. |
+| `GET <API_PATH>/pages/bff/user/pages/{page}` | The page as a list of blocks. The query string carries the values of inputs and selections. |
+| `GET <API_PATH>/pages/bff/user/pages/{page}/sources/{source}/records` | A page of the records of a source that the page names. For the parameters see the [data sources reference](data-sources.md#request-for-records). |
+| `GET <API_PATH>/pages/bff/user/pages/{page}/sources/{source}/aggregate` | A count, sum or average over the records of a source that the page names. For the parameters see the [data sources reference](data-sources.md#request-for-an-aggregate). |
+| `GET <API_PATH>/pages/bff/user/pages/{page}/sources/{source}/export.csv` | The download of the records of a source as CSV. It takes the parameters of a request for records. |
+| `GET <API_PATH>/pages/bff/user/pages/{page}/sources/{source}/records/{key}/versions` | The versions of a record of a data model, the oldest first, with the follow-up workflows the current one offers. |
+| `GET <API_PATH>/pages/bff/user/pages/{page}/sources/{source}/records/{key}/versions/{version}/attachments/{hash}` | The download of a file that this version of the record holds. |
+| `POST <API_PATH>/pages/bff/user/pages/{page}/sources/{source}/records/{key}/actions/{action}` | Starts the follow-up workflow that the record offers. Answers with the id of the new workflow instance. |
+| `GET <API_PATH>/pages/bff/user/pages/{page}/sources/{source}/instances/{instance}/tasks/{task}/form` | The read-only form of a completed user task. |
+| `GET <API_PATH>/pages/bff/user/pages/{page}/sources/{source}/instances/{instance}/tasks/{task}/attachments/{hash}` | The download of a file that this form shows. |

@@ -11,7 +11,6 @@ from sqlalchemy import inspect as sa_inspect
 from sqlalchemy.orm import Mapped, mapped_column
 
 from actidoo_wfe.database import Base
-from actidoo_wfe.wf.config_data_model import WorkflowDataApiConfig
 from actidoo_wfe.wf.exceptions import DataModelAccessDeniedError, DataModelNotFoundError
 from actidoo_wfe.wf.models import DataModelMixin, VersionedMixin, WorkflowManagedMixin, extension_model_base
 from actidoo_wfe.wf.registry_data_model import (
@@ -94,6 +93,24 @@ class TestIdentityMixins:
         # Provenance is mandatory; title is reserved but nullable.
         assert cols["workflow_instance_id"].nullable is False
         assert cols["title"].nullable is True and cols["title"].info.get("wfe_reserved_title")
+
+    def test_the_creation_time_is_utc_in_a_datetime_column(self):
+        """The engine writes it in UTC. It is read with that zone, and the table keeps its DATETIME column."""
+        import datetime
+
+        from sqlalchemy.dialects import mysql
+        from sqlalchemy.schema import CreateTable
+
+        TestModel = extension_model_base("mixin_created_at")
+
+        class Dated(TestModel, VersionedMixin):
+            _ext_table = "dated"
+            __abstract__ = False
+
+        column = Dated.__table__.c.created_at
+        assert "created_at DATETIME" in str(CreateTable(Dated.__table__).compile(dialect=mysql.dialect()))
+        stored = datetime.datetime(2026, 11, 1, 23, 30)
+        assert column.type.process_result_value(stored, mysql.dialect()) == datetime.datetime(2026, 11, 1, 23, 30, tzinfo=datetime.timezone.utc)
 
     def test_versioned_pk_is_id_and_version(self):
         TestModel = extension_model_base("mixin_pk")
@@ -211,45 +228,15 @@ class TestRegisterDataModelDecorator:
 
         assert "DecTestModel" in data_model_registry.list_names()
 
-    def test_decorator_with_api_config_requires_mixin(self):
-        """api config without WorkflowManagedMixin raises TypeError."""
-        TestModel = extension_model_base("dec_api_test")
-        api_cfg = WorkflowDataApiConfig(read_roles=["viewer"])
-
-        with pytest.raises(TypeError, match="WorkflowManagedMixin"):
-
-            @register_data_model(name="BadApiModel", api=api_cfg)
-            class BadApiModel(TestModel):
-                _ext_table = "bam"
-                __abstract__ = False
-                id: Mapped[str] = mapped_column(String(50), primary_key=True)
-
-    def test_decorator_with_versioned_mixin_rejected_for_api(self):
-        """api requires WorkflowManagedMixin; plain VersionedMixin is not enough."""
-        TestModel = extension_model_base("dec_versioned_api")
-        api_cfg = WorkflowDataApiConfig(read_roles=["viewer"])
-
-        with pytest.raises(TypeError, match="WorkflowManagedMixin"):
-
-            @register_data_model(name="VersionedApiModel", api=api_cfg)
-            class VersionedApiModel(TestModel, VersionedMixin):
-                _ext_table = "vam"
-                __abstract__ = False
-
-    def test_decorator_with_workflow_managed_mixin_succeeds(self):
-        """api config with WorkflowManagedMixin registers and is marked versioned."""
+    def test_a_workflow_managed_model_is_marked_versioned(self):
         TestModel = extension_model_base("dec_mixin_test")
-        api_cfg = WorkflowDataApiConfig(read_roles=["viewer"])
 
-        @register_data_model(name="GoodApiModel", api=api_cfg)
-        class GoodApiModel(TestModel, WorkflowManagedMixin):
+        @register_data_model(name="ManagedModel")
+        class ManagedModel(TestModel, WorkflowManagedMixin):
             _ext_table = "gam"
             __abstract__ = False
 
-        desc = data_model_registry.get("GoodApiModel")
-        assert desc.api is not None
-        assert desc.api.read_roles == ["viewer"]
-        assert desc.is_versioned is True
+        assert data_model_registry.get("ManagedModel").is_versioned is True
 
     def test_own_title_column_is_rejected(self):
         """A model shadowing the reserved record title must fail at registration."""
@@ -262,48 +249,6 @@ class TestRegisterDataModelDecorator:
                 _ext_table = "tcl"
                 __abstract__ = False
                 title: Mapped[str | None] = mapped_column(String(500), nullable=True)
-
-    def test_decorator_with_data_model_mixin_rejected_for_api(self):
-        """A non-versioned DataModelMixin model may not be exposed via the API."""
-        TestModel = extension_model_base("dec_plain_api")
-        api_cfg = WorkflowDataApiConfig(read_roles=["viewer"])
-
-        with pytest.raises(TypeError, match="WorkflowManagedMixin"):
-
-            @register_data_model(name="PlainApiModel", api=api_cfg)
-            class PlainApiModel(TestModel, DataModelMixin):
-                _ext_table = "pam"
-                __abstract__ = False
-
-    def test_decorator_without_api_no_mixin_required(self):
-        """No api config — no mixin required."""
-        TestModel = extension_model_base("dec_no_api")
-
-        @register_data_model(name="PlainModel")
-        class PlainModel(TestModel):
-            _ext_table = "pm"
-            __abstract__ = False
-            id: Mapped[str] = mapped_column(String(50), primary_key=True)
-
-        desc = data_model_registry.get("PlainModel")
-        assert desc.api is None
-
-    def test_empty_read_roles_is_rejected(self):
-        """Read access is deny-by-default: an empty ``read_roles`` must not register.
-
-        Opening a model to every workflow user is an explicit decision
-        (``read_roles=[READ_ALL_WORKFLOW_USERS]``), never an accident.
-        """
-        TestModel = extension_model_base("dec_empty_roles")
-        api_cfg = WorkflowDataApiConfig(read_roles=[])
-
-        with pytest.raises(ValueError, match="read_roles must not be empty"):
-
-            @register_data_model(name="AccidentallyPublic", api=api_cfg)
-            class AccidentallyPublic(TestModel, WorkflowManagedMixin):
-                _ext_table = "apub"
-                __abstract__ = False
-
 
 # ---------------------------------------------------------------------------
 # Dependency Enforcement tests
@@ -358,3 +303,44 @@ class TestDependencyEnforcement:
 
         with pytest.raises(DataModelAccessDeniedError):
             vth.get_model("SomeModel")
+
+
+# ---------------------------------------------------------------------------
+# Reverse-scan cache (workflows_using_model)
+# ---------------------------------------------------------------------------
+
+
+class TestReverseScanCache:
+    def test_rebuilds_only_when_workflow_set_changes(self, monkeypatch):
+        """The cache is keyed on the workflow *set*: a new workflow set rebuilds it,
+        the same set reuses it."""
+        import types
+
+        import actidoo_wfe.wf.service_data_models as svc
+
+        # start from a clean cache
+        svc._model_to_workflows.cache_clear()
+
+        names = ["wf-a"]
+
+        def fake_import(module_path):
+            module = types.ModuleType(module_path)
+            module.DATA_MODELS = ["M"]
+            return module
+
+        monkeypatch.setattr(svc.workflow_providers, "iter_workflow_names", lambda: list(names))
+        monkeypatch.setattr(svc.workflow_providers, "get_workflow_module_path", lambda name: f"fake.{name}")
+        monkeypatch.setattr(svc.importlib, "import_module", fake_import)
+
+        assert svc.workflows_using_model("M") == ["wf-a"]
+        # same set -> served from cache, no rebuild
+        assert svc.workflows_using_model("M") == ["wf-a"]
+        assert svc._model_to_workflows.cache_info().misses == 1
+
+        # the workflow set changes -> different cache key -> rebuild
+        names.append("wf-b")
+        assert sorted(svc.workflows_using_model("M")) == ["wf-a", "wf-b"]
+        assert svc._model_to_workflows.cache_info().misses == 2
+
+        # reset so later tests recompute against the real provider
+        svc._model_to_workflows.cache_clear()

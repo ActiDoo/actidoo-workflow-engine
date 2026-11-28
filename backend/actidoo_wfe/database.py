@@ -12,7 +12,7 @@ from urllib import parse
 
 import alembic.config
 from asgi_correlation_id.context import correlation_id
-from sqlalchemy import TIMESTAMP, Connection, MetaData, NullPool, TypeDecorator, Uuid, literal, text
+from sqlalchemy import TIMESTAMP, Connection, DateTime, MetaData, NullPool, TypeDecorator, Uuid, literal, text
 from sqlalchemy.dialects.mysql import LONGBLOB, LONGTEXT
 from sqlalchemy.engine import Engine, create_engine
 from sqlalchemy.exc import OperationalError
@@ -22,7 +22,7 @@ from sqlalchemy.orm.session import sessionmaker
 from actidoo_wfe.constants import ALEMBIC_PATH
 
 # load_all_models() is only used dynamically by CLI function, so there's no static dependency to actidoo_wfe.database_models
-from actidoo_wfe.database_models import load_all_models
+from actidoo_wfe.database_models import create_views, load_all_models
 from actidoo_wfe.helpers.wait_for_server import wait_for_server
 from actidoo_wfe.settings import Settings
 
@@ -210,12 +210,20 @@ def committed_read(db: Session) -> Generator[Connection, None, None]:
 
 
 MYSQL_LOCK_WAIT_TIMEOUT = 1205
+MYSQL_LOCK_NOWAIT = 3572
 
 
 def is_lock_wait_timeout(error: OperationalError) -> bool:
     """``True`` for MySQL 1205: the lock wait ran out while another transaction held the row."""
     args = getattr(error.orig, "args", ())
     return bool(args) and args[0] == MYSQL_LOCK_WAIT_TIMEOUT
+
+
+def is_lock_unavailable(error: OperationalError) -> bool:
+    """``True`` if a lock was not to be had: another transaction holds the row, and the
+    statement did not wait for it (MySQL 3572, ``NOWAIT``) or waited in vain (1205)."""
+    args = getattr(error.orig, "args", ())
+    return bool(args) and args[0] in (MYSQL_LOCK_NOWAIT, MYSQL_LOCK_WAIT_TIMEOUT)
 
 
 @contextmanager
@@ -341,6 +349,8 @@ def _run_main_migrations(engine):
             from alembic.command import upgrade
 
             upgrade(config=alembic_cfg, revision="head")
+
+        create_views(engine)
     else:
         raise Exception("Alembic Path not existing")
 
@@ -507,6 +517,18 @@ class UTCDateTime(TypeDecorator):
             # Treat as UTC and make it timezone-aware
             value = value.replace(tzinfo=datetime.timezone.utc)
         return value
+
+
+class UTCDateTimeStoredAsDatetime(UTCDateTime):
+    """``UTCDateTime`` for a column that is a DATETIME in the database.
+
+    The data-model tables of extensions hold such columns, which the engine
+    writes in UTC. The type reads them as UTC and leaves the tables as they
+    are, so no extension needs a migration.
+    """
+
+    impl = DateTime
+    cache_ok = True
 
 
 class FlexibleUuid(TypeDecorator):

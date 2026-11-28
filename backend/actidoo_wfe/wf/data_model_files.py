@@ -95,10 +95,6 @@ def _materialize_data_model_files(session: Session, flush_context, instances) ->
     from actidoo_wfe.wf import repository_data_model
     from actidoo_wfe.wf.registry_data_model import data_model_registry
 
-    def file_fields(descriptor):
-        fields = descriptor.api.fields if descriptor.api else None
-        return [f for f in (fields or []) if f.type == "file"]
-
     # Per-row fields the author set explicitly (so auto copy-forward skips them).
     specified_by_row: dict[int, set[str]] = {}
 
@@ -160,17 +156,14 @@ def _materialize_data_model_files(session: Session, flush_context, instances) ->
                 continue
             specified = specified_by_row.get(id(row), set())
             for descriptor in data_model_registry.descriptors_for_class(type(row)):
-                for field in file_fields(descriptor):
-                    if field.name in specified:
-                        continue
-                    repository_data_model.copy_data_model_files_forward(
-                        session,
-                        model_name=descriptor.name,
-                        row_id=row.id,
-                        from_version=version - 1,
-                        to_version=version,
-                        field_name=field.name,
-                    )
+                repository_data_model.copy_data_model_files_forward(
+                    session,
+                    model_name=descriptor.name,
+                    row_id=row.id,
+                    from_version=version - 1,
+                    to_version=version,
+                    except_fields=specified,
+                )
 
         # Hard-deleted rows: drop their file rows so they do not pin attachments forever.
         for row in deleted_rows:

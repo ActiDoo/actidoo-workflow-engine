@@ -112,6 +112,8 @@ const pageTitle = getOptionalConfigValue(runtimeConfig.PAGE_TITLE, import.meta.e
 export const environment = {
   apiUrl: `${apiBaseUrl}wfe/bff/`, // BFF endpoint for user routes.
   apiUrlAdmin: `${apiBaseUrl}wfe_admin/bff/`, // BFF endpoint for admin routes.
+  dataApiUrl: `${apiBaseUrl}data/bff/`, // BFF endpoint of the data module.
+  pagesApiUrl: `${apiBaseUrl}pages/bff/`, // BFF endpoint of the pages module.
   authApiUrl: `${apiBaseUrl}auth/`, // Auth endpoints (Keycloak etc.).
   versionUrl: `${apiBaseUrl}version`, // Unauthenticated build/contract info; polled for the client-version gate.
   tableCount: import.meta.env.VITE_TABLE_COUNT,

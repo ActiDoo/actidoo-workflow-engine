@@ -5,7 +5,7 @@ import logging
 import uuid
 from typing import Annotated, Literal
 
-from fastapi import APIRouter, Depends, Path, Response, status
+from fastapi import APIRouter, Depends, Path, Query, Response, status
 from sqlalchemy.orm import Session
 
 import actidoo_wfe.helpers.bff_table as bff_table
@@ -20,10 +20,10 @@ from actidoo_wfe.wf.bff.bff_user_schema import (
     AssignTaskToMeResponse,
     CancelWorkflowRequest,
     CancelWorkflowResponse,
-    DeleteWorkflowRequest,
-    DeleteWorkflowResponse,
     DeleteFormTemplateRequest,
     DeleteFormTemplateResponse,
+    DeleteWorkflowRequest,
+    DeleteWorkflowResponse,
     DownloadAttachmentRequest,
     FormTemplateListItem,
     GetMyWfeUserResponse,
@@ -50,13 +50,13 @@ from actidoo_wfe.wf.bff.bff_user_schema import (
     SearchPropertyOptionsRequest,
     SearchPropertyOptionsResponse,
     SearchPropertyOptionsResponseItem,
-    StripHiddenFieldsRequest,
-    StripHiddenFieldsResponse,
+    SkippedFieldItem,
     StartWorkflowRequest,
     StartWorkflowResponse,
     StartWorkflowWithDataRequest,
     StartWorkflowWithDataResponse,
-    SkippedFieldItem,
+    StripHiddenFieldsRequest,
+    StripHiddenFieldsResponse,
     SubmitTaskDataErrorResponse,
     TogglePinnedWorkflowRequest,
     UserDelegationResponse,
@@ -428,6 +428,8 @@ def get_workflow_instances_with_tasks(
         Depends(WorkflowInstancesCursorQuerySchema),
     ],  # type: ignore
     state: Annotated[Literal["ready", "completed"], Path()],
+    # Narrows the list to the named workflows. May be given several times.
+    workflow_names: Annotated[list[str] | None, Query(alias="workflow_name")] = None,
 ) -> GetWorkflowInstancesWithTasksResponse:
     ppp = WorkflowInstancesCursorQuerySchema.parse_obj(bff_table_request_params)
 
@@ -437,6 +439,7 @@ def get_workflow_instances_with_tasks(
             bff_table_request_params=ppp,
             user_id=user.id,
             state=state,
+            workflow_names=set(workflow_names) if workflow_names is not None else None,
         ),
     )
 

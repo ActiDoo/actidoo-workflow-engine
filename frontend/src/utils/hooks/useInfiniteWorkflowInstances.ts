@@ -6,28 +6,39 @@ import { useDispatch, useSelector } from 'react-redux';
 import { isEqual, omit } from 'lodash';
 import { CursorItemsResponse, GenericRequestSignature, StringDict } from '@/ui5-components';
 import { State } from '@/store';
-import { WeDataAction, WeDataKey } from '@/store/generic-data/setup';
+import { WeDataKey } from '@/store/generic-data/setup';
 import { postRequest } from '@/store/generic-data/actions';
 import { useSelectUiLoading } from '@/store/ui/selectors';
 import { WorkflowInstance, WorkflowState } from '@/models/models';
 
 export const PAGE_SIZE = 100;
 
-const buildQueryParams = (search: string, cursor?: string | null): StringDict => {
+const buildQueryParams = (
+  search: string,
+  workflowNames?: string[],
+  cursor?: string | null
+): StringDict => {
   const queryParams: StringDict = { limit: String(PAGE_SIZE) };
   if (search) queryParams.search = search;
+  if (workflowNames) queryParams.workflow_name = workflowNames;
   if (cursor) queryParams.cursor = cursor;
   return queryParams;
 };
 
+// The lists that are on screen. A change to instances reloads each as it is asked for.
+const shownLists = new Set<() => void>();
+
 /**
- * The canonical sidebar refresh (page 1, no search): task submit, backToList and
- * workflow start dispatch this so the list reflects the change without a
- * remount. It produces exactly the signature the sidebar derives for an empty
- * search — anything else would trigger a redundant correcting request.
+ * Tells the lists on screen that instances have changed: one was started, a task
+ * was submitted, an instance was cancelled or deleted. Each reloads its first page
+ * with the search and the scope it shows. A list that is not on screen loads anew
+ * when it is next shown.
  */
-export const refreshWorkflowInstancesWithTasks = (state: WorkflowState): WeDataAction =>
-  postRequest(WeDataKey.WORKFLOW_INSTANCES_WITH_TASKS, {}, { state }, buildQueryParams(''));
+export const instancesChanged = (): void => {
+  shownLists.forEach(reload => {
+    reload();
+  });
+};
 
 /** Does the signature describe this query (any page of it — the cursor is ignored)? */
 const matchesQuery = (
@@ -49,15 +60,17 @@ export interface UseInfiniteWorkflowInstancesResult {
 }
 
 /**
- * Keyset-paginated loader for the "Aufgaben" sidebar (infinite scroll + backend
- * search), backed by the generic-data store: pages accumulate via the store's
- * append merge, and any plain `postRequest`/`refreshWorkflowInstancesWithTasks`
- * on the key refreshes the list from page 1 — no private fetch state.
+ * Keyset-paginated loader for a list of workflow instances (infinite scroll +
+ * backend search), backed by the generic-data store: pages accumulate via the
+ * store's append merge, and `instancesChanged` or any plain `postRequest` on the
+ * key refreshes the list from page 1 — no private fetch state.
  */
 export const useInfiniteWorkflowInstances = (
   dataKey: WeDataKey.WORKFLOW_INSTANCES_WITH_TASKS,
   wfState: WorkflowState,
-  search: string
+  search: string,
+  // Narrows the list to these workflows.
+  workflowNames?: string[]
 ): UseInfiniteWorkflowInstancesResult => {
   const dispatch = useDispatch();
   const entry = useSelector((state: State) => state.data[dataKey]);
@@ -65,7 +78,11 @@ export const useInfiniteWorkflowInstances = (
   const loadingAppend = useSelectUiLoading(dataKey, 'APPEND');
 
   const params = useMemo<StringDict>(() => ({ state: wfState }), [wfState]);
-  const queryParams = useMemo<StringDict>(() => buildQueryParams(search), [search]);
+  const scope = workflowNames?.join('\n');
+  const queryParams = useMemo<StringDict>(
+    () => buildQueryParams(search, workflowNames),
+    [search, scope]
+  );
 
   // Declarative load: whenever the key's latest request (cursor ignored) differs
   // from the desired query — mount, state/search switch, external refresh with a
@@ -104,18 +121,25 @@ export const useInfiniteWorkflowInstances = (
         dataKey,
         {},
         params,
-        buildQueryParams(search, data.NEXT_CURSOR),
+        buildQueryParams(search, workflowNames, data.NEXT_CURSOR),
         undefined,
         undefined,
         { append: true }
       )
     );
-  }, [dispatch, dataKey, params, search, data?.NEXT_CURSOR, loadingReplace, loadingAppend]);
+  }, [dispatch, dataKey, params, search, scope, data?.NEXT_CURSOR, loadingReplace, loadingAppend]);
 
   // Manual retry (error buttons) — a plain replace request for the desired query.
   const reload = useCallback(() => {
     dispatch(postRequest(dataKey, {}, params, queryParams));
   }, [dispatch, dataKey, params, queryParams]);
+
+  useEffect(() => {
+    shownLists.add(reload);
+    return () => {
+      shownLists.delete(reload);
+    };
+  }, [reload]);
 
   return {
     items: data?.ITEMS ?? [],

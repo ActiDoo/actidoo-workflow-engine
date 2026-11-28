@@ -4,10 +4,11 @@
 import dataclasses
 import datetime
 import uuid
-from typing import Any, List, NamedTuple, Optional, Dict, Literal
+from typing import Any, Dict, List, Literal, NamedTuple, Optional
 
 from pydantic import BaseModel, ConfigDict, Field, computed_field, field_serializer
 from SpiffWorkflow.task import Task
+
 from actidoo_wfe.settings import settings
 
 
@@ -322,3 +323,13 @@ class ReducedWorkflowState(BaseModel):
 
 class ReducedWorkflowInstanceResponse(BaseModel):
     ITEMS: List[ReducedWorkflowState]
+
+
+class ProjectionFreshness(BaseModel):
+    """How current a projection is that a data source reads."""
+
+    name: str
+    # rebuilding: its rows are being built anew for every workflow instance.
+    # updating: the rows of some workflow instances are behind.
+    # up_to_date: every workflow instance is shown as it was stored last.
+    status: str

@@ -160,13 +160,8 @@ class DataModelNotFoundError(KeyError):
     """Raised when a data model name is not in the registry."""
 
 
-class DataModelRowNotFoundError(Exception):
-    """Raised when a row, version, action or row attachment does not exist (or is
-    invisible to the user — deliberately indistinguishable, mapped to 404)."""
-
-
 class DataModelForbiddenError(Exception):
-    """Raised when the user may not read a data model or run an action on a row (403)."""
+    """Raised when the user may not see what a data model holds (403)."""
 
 
 class DataModelAccessDeniedError(Exception):
@@ -195,3 +190,43 @@ class NumberAllocationFailedError(Exception):
         self.reason = reason
         scope = f" (scope {scope_key!r})" if scope_key else ""
         super().__init__(f"Could not allocate a number from '{model_name}'{scope}: {reason}.")
+
+
+class DataSourceNotFoundError(KeyError):
+    """The named source does not exist or the user cannot read it."""
+
+
+class DataSourceParameterError(ValueError):
+    """Raised when the parameters given to a data source do not fit its function (422)."""
+
+    def __init__(self, source_name: str, errors: list[dict]):
+        super().__init__(f"Data source '{source_name}': invalid parameters")
+        self.errors = errors
+
+
+class DataSourceRecordNotFoundError(Exception):
+    """Raised when a data source does not deliver a record to the user, or the record
+    does not offer the action asked for (deliberately indistinguishable, 404)."""
+
+
+class DataSourceResourceError(Exception):
+    """Raised when the query of a data source reads something the source does not declare."""
+
+
+class ProjectionNotFoundError(KeyError):
+    """Raised when a projection name is not in the registry."""
+
+    def __init__(self, name: str, available: list[str]):
+        super().__init__(f"Projection '{name}' is not registered. Available: {available}")
+        self.name = name
+
+
+class PageNotFoundError(Exception):
+    """Raised when a page or one of its sources does not exist for the user.
+
+    Unknown and not allowed are deliberately indistinguishable (404).
+    """
+
+
+class PageDefinitionError(Exception):
+    """Raised when a page function uses the page in a way that cannot be rendered."""

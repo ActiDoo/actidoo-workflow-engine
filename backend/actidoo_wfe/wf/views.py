@@ -194,7 +194,9 @@ def bff_get_workflows_with_usertasks(
     bff_table_request_params: BffTableQuerySchemaBase,
     user_id: uuid.UUID,
     state: Literal["ready", "completed"],
+    workflow_names: set[str] | None = None,
 ):
+    """The instances with tasks for the user. ``workflow_names`` narrows them to these workflows."""
     user: WorkflowUser = db.execute(
         select(WorkflowUser).where(WorkflowUser.id == user_id),
     ).scalar_one()
@@ -231,6 +233,8 @@ def bff_get_workflows_with_usertasks(
         .options(*_instance_list_loader_options())
         .where(WorkflowInstance.id.in_(sq))
     )
+    if workflow_names is not None:
+        q = q.where(WorkflowInstance.name.in_(workflow_names))
 
     bff_table = CursorBFFTable(
         db=db,
@@ -421,10 +425,7 @@ def bff_admin_get_all_workflow_instances(db: Session, bff_table_request_params: 
     q = (
         select(WorkflowInstance)
         .join(CreatedByUser, WorkflowInstance.created_by_id == CreatedByUser.id, isouter=True)
-        .options(
-            *_instance_list_loader_options(),
-            defer(WorkflowInstance.has_task_in_error_state, raiseload=True),
-        )
+        .options(*_instance_list_loader_options())
         .where(
             WorkflowInstance.name.in_(allowed_workflow_names),
         )
@@ -441,17 +442,6 @@ def bff_admin_get_all_workflow_instances(db: Session, bff_table_request_params: 
     )
 
     paginated_data = bff_table.get_paginated_data()
-
-    if paginated_data.items:
-        db.scalars(
-            select(WorkflowInstance)
-            .options(
-                load_only(
-                    WorkflowInstance.has_task_in_error_state,
-                ),
-            )
-            .where(WorkflowInstance.id.in_([row.id for row in paginated_data.items])),
-        ).all()
 
     for row in paginated_data.items:
         db.expunge(row)

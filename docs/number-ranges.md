@@ -30,7 +30,7 @@ class CaseNumber(Base, NumberRangeMixin):
         return f"CASE-{value:05d}"
 ```
 
-Register the model without `api=`. The numbers are read in the admin area, not on the Data page.
+The numbers are read in the admin area, not on a page.
 
 Each row has `value`, `formatted`, `scope_key`, `workflow_instance_id`, `workflow_instance_task_id`, `alloc_key` and `created_at`. The table needs a [migration](data-models.md#migrations) like every other data model table. If you replace an existing counter, insert its last number in the same migration. Otherwise the numbering starts over.
 

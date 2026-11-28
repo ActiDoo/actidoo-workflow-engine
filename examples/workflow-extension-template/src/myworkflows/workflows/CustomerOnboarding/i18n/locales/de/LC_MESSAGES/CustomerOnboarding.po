@@ -1,0 +1,79 @@
+
+msgid ""
+msgstr ""
+"Project-Id-Version: CustomerOnboarding VERSION\n"
+"Report-Msgid-Bugs-To: EMAIL@ADDRESS\n"
+"POT-Creation-Date: 2026-11-14 11:06+0000\n"
+"PO-Revision-Date: YEAR-MO-DA HO:MI+ZONE\n"
+"Last-Translator: FULL NAME <EMAIL@ADDRESS>\n"
+"Language: de\n"
+"Language-Team: de <LL@li.org>\n"
+"Plural-Forms: nplurals=2; plural=(n != 1);\n"
+"MIME-Version: 1.0\n"
+"Content-Type: text/plain; charset=utf-8\n"
+"Content-Transfer-Encoding: 8bit\n"
+"Generated-By: Babel 2.17.0\n"
+
+msgctxt "company.label"
+msgid "Company"
+msgstr "Firma"
+
+msgctxt "segment.label"
+msgid "Segment"
+msgstr "Segment"
+
+msgctxt "segment.value.small"
+msgid "Small business"
+msgstr "Kleinunternehmen"
+
+msgctxt "segment.value.mid"
+msgid "Mid-market"
+msgstr "Mittelstand"
+
+msgctxt "segment.value.enterprise"
+msgid "Enterprise"
+msgstr "Großunternehmen"
+
+msgctxt "decision.label"
+msgid "Decision"
+msgstr "Entscheidung"
+
+msgctxt "decision.value.approve"
+msgid "Approve"
+msgstr "Freigeben"
+
+msgctxt "decision.value.reject"
+msgid "Reject"
+msgstr "Ablehnen"
+
+msgctxt "reason.label"
+msgid "Reason"
+msgstr "Begründung"
+
+msgctxt "contact_email.label"
+msgid "Contact e-mail"
+msgstr "E-Mail der Kontaktperson"
+
+msgctxt "notes.label"
+msgid "Notes"
+msgstr "Notizen"
+
+msgctxt "CustomerOnboarding.process"
+msgid "Customer Onboarding"
+msgstr "Kunden-Onboarding"
+
+msgctxt "Lane_sales.lane"
+msgid "Sales"
+msgstr "Vertrieb"
+
+msgctxt "Lane_back_office.lane"
+msgid "Back office"
+msgstr "Backoffice"
+
+msgctxt "EnterCustomer.userTask"
+msgid "Enter customer"
+msgstr "Kunde erfassen"
+
+msgctxt "CheckCustomer.userTask"
+msgid "Check customer"
+msgstr "Kunde prüfen"

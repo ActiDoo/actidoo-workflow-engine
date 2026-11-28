@@ -38,6 +38,18 @@ body {
   @apply pl-3 sm:pl-8 xl:pl-12 #{!important}
 }
 
+// A tile the user can click. Under the pointer and when pressed it takes the tile
+// colours of the Fiori theme.
+.pc-tile {
+  cursor: pointer;
+  &:hover {
+    background: var(--sapTile_Hover_Background);
+  }
+  &:active {
+    background: var(--sapTile_Active_Background);
+  }
+}
+
 .footer-base {
   bottom: 0;
   right: 0;

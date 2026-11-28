@@ -18,7 +18,7 @@ import {
   GenericPostRequestAction,
   GenericPutRequestAction,
 } from '@/ui5-components';
-import { WeApiUrl, WeDataKey } from '@/store/generic-data/setup';
+import { WeApiBase, WeApiUrl, WeDataKey } from '@/store/generic-data/setup';
 
 /**
  * This is the real "low-level" implementation of each GET request.
@@ -30,7 +30,11 @@ function* getData(action: GenericGetRequestAction<WeDataKey>): any {
     const genericUrl = WeApiUrl(action.payload.key, action.payload.params);
     if (genericUrl) {
       yield put(UiActions.setLoading(action.payload.key, true));
-      const apiUrl: string = getApiUrl(genericUrl, action.payload.queryParams);
+      const apiUrl: string = getApiUrl(
+        genericUrl,
+        action.payload.queryParams,
+        WeApiBase(action.payload.key)
+      );
 
       const { data, response } = yield call(fetchGet, apiUrl);
       yield put(UiActions.setLoading(action.payload.key, false));
@@ -65,7 +69,7 @@ function* postData(action: GenericPostRequestAction<WeDataKey>): any {
     const genericUrl = WeApiUrl(action.payload.key, action.payload.params, FetchMethods.POST);
     if (genericUrl) {
       yield put(UiActions.setLoading(uiVal, true));
-      const apiUrl: string = getApiUrl(genericUrl, undefined);
+      const apiUrl: string = getApiUrl(genericUrl, undefined, WeApiBase(action.payload.key));
       const { data, response } = yield call(
         fetchPost,
         apiUrl,

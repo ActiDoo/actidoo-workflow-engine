@@ -12,6 +12,7 @@ import AdminTaskDetails from '@/pages/admin/tasks/details/AdminTaskDetails';
 import { renderApp, route } from '@/test/app/support/renderApp';
 import { createFakeBff, type FakeBff } from '@/test/app/support/fakeBff';
 import { useFakeBackend } from '@/test/support/fakeFetchService';
+import { instancesChanged } from '@/utils/hooks/useInfiniteWorkflowInstances';
 
 vi.mock('@/ui5-components/services/FetchService', async () =>
   (await import('@/test/support/fakeFetchService')).mockedFetchService()
@@ -30,14 +31,16 @@ const bob = {
   workflows_the_user_is_admin_for: [],
 };
 
-const world = () =>
+const instances = (): Array<{ id: string; name: string; title: string }> => [
+  { id: 'inst-4711', name: 'OrderApproval', title: 'Order 4711' },
+  { id: 'inst-4712', name: 'OrderApproval', title: 'Order 4712' },
+];
+
+const world = (known = instances()) =>
   createFakeBff({
     currentUser: admin,
     users: [admin, bob],
-    instances: [
-      { id: 'inst-4711', name: 'OrderApproval', title: 'Order 4711' },
-      { id: 'inst-4712', name: 'OrderApproval', title: 'Order 4712' },
-    ],
+    instances: known,
     tasks: [
       {
         id: 'task-4711',
@@ -84,5 +87,25 @@ describe('Open tasks list after a change in the admin area', () => {
     await app.navigate('/tasks/open');
     await expect.element(text('Order 4711')).toBeVisible();
     await expect.element(text('Order 4712')).toBeVisible();
+  });
+
+  it('reloads the list on screen when instances change, with what it searches for', async () => {
+    const known = instances();
+    bff = world(known);
+    useFakeBackend(bff.handle);
+    renderApp(routes, '/tasks/open');
+    await expect.element(text('Order 4711')).toBeVisible();
+    await page.getByRole('textbox', { name: 'Search …' }).fill('4711');
+    await expect.poll(() => bff.callsTo('user/workflow_instances_with_tasks/ready').length).toBe(2);
+
+    // Elsewhere an instance gets a new title, as a submitted task may do.
+    known[0].title = 'Order 4711 (urgent)';
+    instancesChanged();
+
+    await expect.element(text('Order 4711 (urgent)')).toBeVisible();
+    expect(bff.callsTo('user/workflow_instances_with_tasks/ready').at(-1)?.queryParams).toEqual({
+      limit: '100',
+      search: '4711',
+    });
   });
 });

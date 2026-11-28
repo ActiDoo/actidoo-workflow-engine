@@ -1,18 +1,18 @@
 # Data models
 
-A workflow instance is temporary: it runs, finishes, and its task data is history. But the record it produced often has to outlive it. The running example is an expense-approval workflow: an employee submits an expense, small amounts are auto-approved, larger ones go to a finance approver, and the approved result is filed for finance. That approved expense is exactly such a record — finance still needs to see, correct, and export it long after the `ExpenseApproval` instance is gone. The engine's answer is a data model: a database table your project defines and the engine hosts in its own database, written from service functions and, when you want, shown to users on the Data page. This page shows how to define the `Expense` model, use it from a service function, expose it, and ship its table with a migration.
+A workflow instance is temporary: it runs, finishes, and its task data is history. But the record it produced often has to outlive it. The running example is an expense-approval workflow: an employee submits an expense, small amounts are auto-approved, larger ones go to a finance approver, and the approved result is filed for finance. That approved expense is exactly such a record — finance still needs to see, correct, and export it long after the `ExpenseApproval` instance is gone. The engine's answer is a data model: a database table your project defines and the engine hosts in its own database, written from service functions and shown on pages through a data source. This page shows how to define the `Expense` model, show its records on a page, use it from a service function, and ship its table with a migration.
 
-![An exposed data model on the Data page, shown as a table of records with columns for id, version, title, amount, category, status and a per-row action.](img/data-model-list.png)
+![The records of a data model, shown as a table with columns for title, amount, category, status, creation time and receipt, a per-row action and an arrow that opens the record.](img/data-model-list.png)
 
-*The `Expense` model on the Data page. Each row is the current version of a record; the amount uses a currency format, the version column tracks history, and the row action starts a follow-up workflow.*
+*A page with the records of the demo expenses, built like the one for `Expense`. Each row is the current version of a record; the amount uses a currency format, the row action starts a follow-up workflow, and the arrow opens the record with its versions.*
 
 Every table name carries the prefix `ext_<namespace>_`, where the namespace is your project's own short prefix — `acme` here, so the table is `ext_acme_expense`. Tables of different projects never collide with each other or with engine tables. Workflow writes share the engine's transaction, so a data model write and the instance it belongs to are committed together. A service function that *raises* is a different matter: the engine catches the exception, marks the task erroneous and commits the request anyway, so writes made before the failure stay. Write them so that a retry from the admin area — which re-runs the function from the start — is safe to repeat.
 
 ## Three tiers
 
-The engine offers three tiers that build on each other; the top one is workflow-managed. It is the tier for records that workflows create and users see, the only tier that can be exposed via the API, and what a record like an approved expense uses. On top of a stable `id` it adds the workflow instance that wrote each version, an action label, and a reserved `title` — the record's human-readable name, which the workflow writes like any column and the API always delivers, searchable and sortable. It never updates a row in place: a write with no id creates a new record, a write that reuses an existing id adds the next version and makes it current.
+The engine offers three tiers that build on each other; the top one is workflow-managed. It is the tier for records that workflows create and users see, the only tier whose records open on a page with their versions and files, and what a record like an approved expense uses. On top of a stable `id` it adds the workflow instance that wrote each version, an action label, and a reserved `title` — the record's human-readable name, which the workflow writes like any column and a page shows as the name of the record. It never updates a row in place: a write with no id creates a new record, a write that reuses an existing id adds the next version and makes it current.
 
-The two lower tiers are not exposable and are not the subject of this page. A *plain* model gives each record a stable `id` and one row, for lookup and configuration tables edited in place; a *versioned* model adds a version number, a current flag and a creation time, keeping every change as a new row, for internal data whose history matters.
+The two lower tiers are not the subject of this page; a data source can read them like any table it declares. A *plain* model gives each record a stable `id` and one row, for lookup and configuration tables edited in place; a *versioned* model adds a version number, a current flag and a creation time, keeping every change as a new row, for internal data whose history matters.
 
 ## Define the model
 
@@ -48,67 +48,59 @@ DATA_MODELS = ["Expense"]
 
 When the module defines `__all__`, add `DATA_MODELS` to it as well, otherwise the allow-list is empty. A function that asks for a model not in `DATA_MODELS` is denied; the error names the models the workflow may use.
 
-## Expose the model
+## Show the records on a page
 
-Registering the class is what makes the engine host its table; adding an API declaration to that registration is what puts it on the Data page and behind the read-only BFF. Read access is deny-by-default: the declaration must name the roles whose members may read the model, or `*` for every workflow user. For `Expense`, finance approvers and a wider viewer role may read it, an amount renders as euro currency, the free-text description is kept off the crowded table list, the receipt file is left out of the CSV export, and a `Correct` action lets a reader start a correction workflow from a row.
+Registering the class makes the engine host its table. A data model only stores: it has no access rules, and nobody reads it by itself. To show its records to users, register a [data source](concepts/data-sources.md) that delivers them and put it on a page.
 
 ```python
-from actidoo_wfe.wf.config_data_model import ActionDef, FieldDef, WorkflowDataApiConfig
+from sqlalchemy import Select, select
+
+from actidoo_wfe.wf.registry_data_source import ActionDef, FieldDef, Resources, register_data_source
+from actidoo_wfe.wf.types import UserRepresentation
+from actidoo_wfe.wf.service_pages import Page, record_overview, register_page
 from actidoo_wfe.wf.registry_data_model import register_data_model
 
-register_data_model(
-    name="Expense",
-    api=WorkflowDataApiConfig(
-        label="Expenses",
-        read_roles=["expense-approver", "expense-viewer"],
-        fields=[
-            FieldDef("amount", type="decimal", format="currency:EUR", label="Amount"),
-            FieldDef("category", label="Category"),
-            FieldDef("status", label="Status"),
-            FieldDef("description", label="Description", include_in_table=False),
-            FieldDef("receipt", type="file", label="Receipt", include_in_csv=False),
-        ],
-        actions=[
-            ActionDef(
-                key="correct",
-                label="Correct",
-                target="ExpenseCorrection",
-                payload=lambda row: {"source_id": str(row.id)},
-            ),
-        ],
-    ),
-)(Expense)
+register_data_model(name="Expense")(Expense)
+
+
+@register_data_source(
+    name="expenses",
+    label="Expenses",
+    model="Expense",
+    fields=[
+        FieldDef("title", label="Title"),
+        FieldDef("amount", type="decimal", format="currency:EUR", label="Amount"),
+        FieldDef("category", label="Category"),
+        FieldDef("status", label="Status"),
+        FieldDef("description", label="Description"),
+        FieldDef("receipt", type="file", label="Receipt"),
+    ],
+    actions=[ActionDef(key="correct", label="Correct", target="ExpenseCorrection")],
+)
+def expenses(src: Resources, user: UserRepresentation) -> Select:
+    expense = src.model("Expense")
+    # One row per record: its current version.
+    return select(expense.c.id, expense.c.title, expense.c.amount, expense.c.category, expense.c.status, expense.c.description).where(expense.c.is_current)
+
+
+@register_page(name="expenses", title="Expenses", roles=["expense-approver", "expense-viewer"], sources=["expenses"])
+def expense_records(page: Page) -> None:
+    # The description is long: the table leaves it out, the opened expense shows it.
+    record_overview(page, source="expenses", columns=["title", "amount", "category", "status", "receipt"])
 ```
 
-The pieces of the API declaration:
+With `model="Expense"` the source says that its records are the records of that model. The [record overview](glossary.md#record-overview) then offers what belongs to such a record:
 
-| Part | Meaning |
-|---|---|
-| read roles | required; the [roles](glossary.md#role) that may read the model, or `*`. An empty list fails at registration. |
-| label | the model name shown to users; defaults to the registered name. |
-| row filter | narrows the visible rows per user at database level, applied to listing, count, export, history, downloads and actions alike. The engine offers a participation filter that keeps rows written by workflow instances the user took part in. |
-| fields | the fields to deliver, in order, each with a label, a semantic type (string, number, decimal, boolean, date, datetime, file) and an optional format hint such as a currency; a field can be computed by a function, and switched off per context with `include_in_table`, `include_in_detail` or `include_in_csv`. Without a field declaration every business column is shown; `id` and `title` are always delivered. |
-| actions | follow-up workflows startable from a row (see below). |
-
-Visibility is decided on the current row: if it passes the row filter, the whole history is visible; if it is hidden or missing, the record is reported as not found.
-
-What the Data page shows:
-
-- The Data entry appears only when the user may read at least one model that has a visible row, and refreshes after every task submit.
-- A model page lists the current rows, paged, filtered, sorted and searchable, with a per-record count.
-- A record page shows the current version and, when there is more than one, a history of older versions.
-- A CSV export delivers the filtered rows with column labels in the user's locale.
+- The overview lists the current rows with paging, filters, sorting, search and a CSV export.
+- A record opens with its current version and, when there is more than one, a history of older versions.
 - A file field offers the file of one version for download — for `Expense`, the receipt of that version.
+- The `Correct` action starts a correction workflow from a record.
 
 ![A record page showing the current version's fields on the left and a version-history panel on the right.](img/data-model-detail.png)
 
 *One expense on its record page: the current version's fields next to the version history. When a correction adds a new version, selecting an older entry shows that version's values.*
 
-### Actions
-
-A [data model action](glossary.md#data-model-action) starts a follow-up workflow from a row. Declare it with a key, a label, a target workflow, an optional per-row filter that decides whether the action is offered, and an optional function that builds the start data from the row (the default passes the row id as `source_id`). The `Correct` action above targets an `ExpenseCorrection` workflow and seeds it with the record's id. When a user runs it, the engine loads the row, checks the row filter and the target workflow's own initiator rule, and starts the workflow seeded from the row; the seed reaches the first user task without form validation, so keys without a form field survive. The response is the new workflow instance the browser opens.
-
-Model, field and action labels are gettext message ids, translated per user locale from the model's own catalog; see the translation steps in [Developing workflows](workflows.md).
+Who reads which records is decided in two places only: the roles of the page say who may open it, and the function of the source says which records that user gets. Here the function delivers every expense to whoever opens the page. To narrow them, add conditions on the user to the query, for example the expenses of workflow instances the user took part in. [Data sources](concepts/data-sources.md) explains the rules, and [Build a page](guides/extension-developers/build-a-page.md) shows the steps, the menu entry and a test.
 
 ## Use the model from a service function
 
@@ -176,6 +168,8 @@ New databases are built from the models, so the models and the sum of the revisi
 
 ## Related
 
+- [Data sources](concepts/data-sources.md) — who reads the records of a data model
+- [Build a page](guides/extension-developers/build-a-page.md) — a data source and a page, step by step
 - [Number ranges](number-ranges.md) — a data model whose rows are running business numbers
 - [Developing workflows](workflows.md) — the task helper, service functions and translations
 - [Operations](operations.md) — settings, storage and running the image

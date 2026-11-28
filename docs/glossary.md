@@ -6,9 +6,17 @@ Terms used throughout the documentation. Every page uses these words in exactly 
 
 A workflow that the `WORKFLOWS` setting lists (or all workflows, when the setting contains `__ALL__`). Only activated workflows appear in the start list and can be started; other workflows are installed but invisible.
 
+## aggregate
+
+A count, a sum or an average over the records that a data source delivers to one user, over all of them or per group. It is computed when it is asked for and not stored. See [Data sources](concepts/data-sources.md#aggregates).
+
 ## API v1
 
 The machine-to-machine REST endpoints under `<API_PATH>/wfe/api/v1/`, protected by a bearer token. External systems use it to send messages to workflows. Also called machine API, service API (avoid).
+
+## area
+
+A group of entries in the menu under a string id. Extensions declare areas and add entries to them; declarations with the same id are merged. A user sees an area if it holds an entry for them. See [Areas](concepts/areas.md).
 
 ## attachment
 
@@ -20,11 +28,23 @@ An OAuth2 access token that an external client obtains from the IdP and sends in
 
 ## BFF
 
-"Backend for frontend": the REST endpoints under `<API_PATH>/wfe/bff/user/`, `<API_PATH>/wfe/bff/user/workflow-data/` and `<API_PATH>/wfe/bff/admin/` that the browser application calls. They are protected by the session cookie and require the role `wf-user`.
+"Backend for frontend": the REST endpoints that the browser application calls. They are `<API_PATH>/wfe/bff/user/` and `<API_PATH>/wfe/bff/admin/` for workflows, `<API_PATH>/data/bff/user/` for data models and `<API_PATH>/pages/bff/user/` for pages. They are protected by the session cookie and require the role `wf-user`. The data model endpoints also still answer under their earlier path `<API_PATH>/wfe/bff/user/workflow-data/`.
+
+## block
+
+A part of a page, such as an input, a table widget or a timeline. A page function calls blocks to describe the page; the browser application draws each type of block. See [Pages](concepts/pages.md).
 
 ## catalog
 
-A gettext translation catalog: a `.pot` template with all texts, and one `.po` file per locale that translators edit and the engine reads directly. Every workflow and every data model has its own catalog in its `i18n/` folder; the engine has a global catalog for mail texts. See [ADR 001](adr/adr_001_form_i18n.md).
+A gettext translation catalog: a `.pot` template with all texts, and one `.po` file per locale that translators edit and the engine reads directly. Every workflow has its own catalog in its `i18n/` folder; the engine has a global catalog for mail texts. Data sources, pages and areas name a catalog that the extension registers under an id. See [ADR 001](adr/adr_001_form_i18n.md).
+
+## chart
+
+A block that draws an aggregate with one value per group: bars for the values of a field, columns or a line for spans of time.
+
+## component
+
+A function that calls blocks, so that several pages can share a part of a page. An extension can write its own; the engine ships the course.
 
 ## connector
 
@@ -38,17 +58,21 @@ One configured connection of a connector type in a deployment, set through env v
 
 The value that tells the engine which waiting workflow instance a message belongs to. The BPMN attribute `zeebe:subscription correlationKey` holds an expression; the engine evaluates it per instance and the sender must pass the same value with the message.
 
+## course
+
+The steps a workflow instance went through: the user tasks it reached, who worked on each and when, and the technical steps that failed. A page shows it for a workflow instance that one of its data sources delivers.
+
 ## custom property
 
 A key/value pair a workflow author sets in the Camunda Modeler: on a process, lane or user task in the BPMN file (`zeebe:property`), or on a form field ("Custom properties" panel). The engine reads its own keywords from there, for example `roles`, `initiator`, `wf-owner`, `options_function`, `custom_type`.
 
 ## data model
 
-A database table that an extension defines and the engine hosts in its own database. Workflows read and write it through service functions; a data model can also be shown to users on the Data page. Also called data entity, data-model entity (avoid). See [ADR 004](adr/adr_004_data_entity_persistence.md) and [ADR 006](adr/adr_006_data_model_rest_api.md).
+A database table that an extension defines and the engine hosts in its own database. Workflows read and write it through service functions. Users read its records through a data source. Also called data entity, data-model entity (avoid). See [ADR 004](adr/adr_004_data_entity_persistence.md) and [ADR 006](adr/adr_006_data_model_rest_api.md).
 
-## data model action
+## data source
 
-A follow-up workflow that a user can start from a row of a data model on the Data page. The row's data is passed into the first form of that workflow. Also called action, follow-up workflow (avoid unless the context is clearly a data model).
+A registered query that delivers records to one user. An extension writes a function that receives the user and parameters and returns the query; the query decides which records and fields that user gets. See [Data sources](concepts/data-sources.md).
 
 ## devcontainer
 
@@ -61,6 +85,10 @@ A form component that repeats a group of fields as a list of rows; the user can 
 ## engine
 
 The workflow engine itself: the backend that runs workflows, the browser application, the scheduler and the REST endpoints, shipped together as the runtime image. Extensions build on top of it. Also called workflow engine, WFE, core (avoid).
+
+## entry
+
+A line in an area of the menu. An entry opens a page or starts a workflow.
 
 ## entry point
 
@@ -94,6 +122,14 @@ The identity provider: the external OpenID Connect server (Keycloak in the devel
 
 The user who started a workflow instance. A lane with the custom property `initiator` is the initiator lane: its user tasks are assigned to the initiator automatically, and if the property lists roles, only members of those roles may start the workflow. Also called creator, starter (avoid).
 
+## input
+
+A block in which the user chooses or enters a value, such as a selection. The page function gets the current value and can use it for the blocks that follow.
+
+## key figure
+
+A block that shows one number: an aggregate over the records of a data source.
+
 ## lane
 
 A BPMN lane of a workflow. Its custom property `roles` names the roles whose members see and may take the lane's user tasks; a service function can replace these roles for a single task. Also called swimlane, pool lane (avoid).
@@ -126,9 +162,29 @@ A data model whose rows are the running business numbers it has issued — there
 
 The choices of a select field. Static options are listed in the form file; dynamic options come from a CSV file in the `options/` folder of the workflow directory (custom property `options_file`) or from a function in the workflow module (custom property `options_function`) and are loaded while the user fills the form. Also called select values, choices, lookup values (avoid).
 
+## page
+
+A view in the web UI that an extension defines in Python. The extension registers a page function that describes the page by calling blocks; the engine draws it. See [Pages](concepts/pages.md) and [ADR 015](adr/adr_015_overview_pages.md).
+
+## projection
+
+Rows that the engine derives from the stored state of a workflow instance, with a function an extension registers. The rows live in tables of the extension and follow a change of the instance in the background. They can be built anew at any time. See [Projections](concepts/projections.md).
+
+## record
+
+One row that a data source delivers. A record has a key that identifies it within its data source.
+
+## record action
+
+A follow-up workflow that a user can start from a record of a data source. Data of the record is passed into the first form of that workflow. Also called data model action, action, follow-up workflow (avoid unless the context is clearly a record).
+
+## record overview
+
+The standard way a page shows the records of a data model: a table with search and export, in which a record opens with its versions and files. See [Data sources](concepts/data-sources.md#the-records-of-a-data-model).
+
 ## role
 
-A named group of users, for example `wf-user` or `purchasing`. Roles come from the IdP claims at login and are copied into the engine; the engine has no role management of its own. Roles control access to the application (`wf-user`, `wf-admin`, `wf-api`), to lanes, to data models and to workflow ownership. Also called realm role, workflow role, group (avoid).
+A named group of users, for example `wf-user` or `purchasing`. Roles come from the IdP claims at login and are copied into the engine; the engine has no role management of its own. Roles control access to the application (`wf-user`, `wf-admin`, `wf-api`), to lanes, to data models, to pages and to workflow ownership. Also called realm role, workflow role, group (avoid).
 
 ## row id
 
@@ -149,6 +205,10 @@ A task the engine executes itself by calling a service function; the BPMN attrib
 ## service user
 
 The user record the engine creates for an external client that calls API v1 with a bearer token. It has no e-mail and no browser session; workflow instances started by a message have it as initiator. Also called technical user, API user, machine user (avoid).
+
+## table widget
+
+A block that shows the records of a data source as a table with paging, sorting, search and column filters. If the page allows it, the user can select a record.
 
 ## task
 
@@ -176,6 +236,10 @@ The state of a task in a workflow instance. The docs use these names:
 
 A workflow instance is completed when no task is ready or waiting any more; a cancelled instance therefore counts as completed. An erroneous task keeps the instance open until the task succeeds or the instance is cancelled. This does not apply when the instance has moved on past the task, for example through a terminate end event or a boundary event.
 
+## time bucket
+
+A span of time that groups records in an aggregate: a day, a week, a month or a year.
+
 ## timer
 
 A BPMN timer event in a workflow: a date, a duration or a cycle. The engine stores the due time when the timer starts waiting, and a background job fires due timers every 30 seconds. Also called time event, timer task (avoid).
@@ -190,11 +254,11 @@ A function in the workflow module named in a form field's custom property `valid
 
 ## Venusian scan
 
-The pass at engine startup that imports the engine and every extension module named by the entry point `actidoo_wfe.venusian_scan` and runs their registration decorators. Everything registered by a decorator (workflow providers, data models, connector types, cron tasks, hooks) exists only after this scan. Also called startup scan, extension scan, module scan (avoid).
+The pass at engine startup that imports the engine and every extension module named by the entry point `actidoo_wfe.venusian_scan` and runs their registration decorators. Everything registered by a decorator (workflow providers, data models, data sources, pages, connector types, cron tasks, hooks) exists only after this scan. Also called startup scan, extension scan, module scan (avoid).
 
 ## versioned data model
 
-A data model that keeps every change as a new version of the same record. The record keeps one stable id, the newest version is the current one, and older versions form its history. Data models written by workflows are versioned and remember which workflow instance wrote each version; they are the ones the Data page shows. Also called workflow-managed model, history table (avoid unless the distinction to plain versioned models matters).
+A data model that keeps every change as a new version of the same record. The record keeps one stable id, the newest version is the current one, and older versions form its history. Data models written by workflows are versioned and remember which workflow instance wrote each version; their records are the ones a page can open with versions and files. Also called workflow-managed model, history table (avoid unless the distinction to plain versioned models matters).
 
 ## wf-admin
 
@@ -235,3 +299,7 @@ A member of the role named in the process-level custom property `wf-owner` of a 
 ## workflow provider
 
 An object an extension registers with `@register_workflow_provider` to tell the engine where its workflow directories are. Each provider has a name and a priority; when two providers serve the same workflow name, the one with the higher priority wins. Also called provider, workflow source (avoid).
+
+## workflow view
+
+One of two database views with stable columns over the workflow tables: one of the workflow instances, one of the user tasks they reached. Data sources read them instead of the internal tables. See [Workflow views](concepts/workflow-views.md).

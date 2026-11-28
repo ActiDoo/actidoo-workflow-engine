@@ -11,42 +11,53 @@ import { formatDataNumber } from '@/utils/format/formatNumber';
 
 type Translate = ReturnType<typeof useTranslation>['t'];
 
-// Attachments are addressed per record version: /{model}/{id}/versions/{version}/attachments/{hash}.
-export const attachmentUrl = (
-  modelName: string,
-  recordId: unknown,
+// The routes of one record, under the page and the source that deliver it.
+export const recordApiPath = (pageName: string, source: string, key: string): string =>
+  `user/pages/${encodeURIComponent(pageName)}/sources/${encodeURIComponent(
+    source
+  )}/records/${encodeURIComponent(key)}`;
+
+// A file is addressed by the version of the record that holds it. `params` are the
+// parameters of the source as JSON, as for every route of the record.
+export const recordFileUrl = (
+  recordPath: string,
   version: unknown,
-  hash?: string | null
+  hash: string | null | undefined,
+  params: string
 ): string =>
-  `${environment.apiUrl}user/workflow-data/${encodeURIComponent(modelName)}/${String(
-    recordId
-  )}/versions/${String(version)}/attachments/${String(hash)}`;
+  `${environment.pagesApiUrl}${recordPath}/versions/${String(
+    version
+  )}/attachments/${encodeURIComponent(String(hash))}?params=${encodeURIComponent(params)}`;
 
 export interface FormatFieldCtx {
-  modelName: string;
   language: string;
   t: Translate;
-  recordId: unknown;
-  version: unknown;
+  // Where a file of the record is downloaded. Without it, files show their name only.
+  fileUrl?: (ref: DataFileRef) => string;
 }
 
 const renderFileRefs = (refs: DataFileRef[], ctx: FormatFieldCtx): React.ReactNode => {
   if (!Array.isArray(refs) || refs.length === 0) return null;
+  const { fileUrl } = ctx;
   return (
     <div className="flex flex-col">
-      {refs.map((ref, idx) => (
-        // A real anchor: keyboard-focusable, announced as a link, and middle-click/
-        // "open in new tab" work — unlike a span with window.open.
-        <a
-          key={`${ref.hash ?? idx}`}
-          href={attachmentUrl(ctx.modelName, ctx.recordId, ctx.version, ref.hash)}
-          target="_blank"
-          rel="noopener noreferrer"
-          className="text-brand-primary underline inline-flex items-center gap-1">
-          <Icon name="download" className="w-4 h-4" />
-          {ref.filename ?? ref.hash}
-        </a>
-      ))}
+      {refs.map((ref, idx) =>
+        fileUrl ? (
+          // A real anchor: keyboard-focusable, announced as a link, and middle-click/
+          // "open in new tab" work — unlike a span with window.open.
+          <a
+            key={`${ref.hash ?? idx}`}
+            href={fileUrl(ref)}
+            target="_blank"
+            rel="noopener noreferrer"
+            className="text-brand-primary underline inline-flex items-center gap-1">
+            <Icon name="download" className="w-4 h-4" />
+            {ref.filename ?? ref.hash}
+          </a>
+        ) : (
+          <span key={`${ref.hash ?? idx}`}>{ref.filename ?? ref.hash}</span>
+        )
+      )}
     </div>
   );
 };
@@ -54,7 +65,7 @@ const renderFileRefs = (refs: DataFileRef[], ctx: FormatFieldCtx): React.ReactNo
 /**
  * Render a single field value the same way in the table and on the detail page.
  * Type-driven: currency/number via the format hint, localized date/datetime,
- * boolean as yes/no, file as per-version download links, everything else as text.
+ * boolean as yes/no, file as download links, everything else as text.
  */
 export const formatFieldValue = (
   field: DataFieldSchema,
@@ -66,7 +77,12 @@ export const formatFieldValue = (
     case 'decimal':
       return formatDataNumber(value, field.format, ctx.language);
     case 'date':
-      return value ? new Date(String(value)).toLocaleDateString(ctx.language) : null;
+      if (!value) return null;
+      // A day without a time is read as midnight UTC; shown in UTC it stays that day everywhere.
+      return new Date(String(value)).toLocaleDateString(
+        ctx.language,
+        String(value).length === 10 ? { timeZone: 'UTC' } : undefined
+      );
     case 'datetime':
       return value ? new Date(String(value)).toLocaleString(ctx.language) : null;
     case 'boolean':
@@ -75,6 +91,8 @@ export const formatFieldValue = (
     case 'file':
       return renderFileRefs((value ?? []) as DataFileRef[], ctx);
     default:
-      return value === null || value === undefined ? null : String(value);
+      if (value === null || value === undefined) return null;
+      // A field that names its values shows the name; the record keeps the value.
+      return field.values?.[String(value)] ?? String(value);
   }
 };

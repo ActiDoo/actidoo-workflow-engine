@@ -7,11 +7,11 @@ from typing import Any, List, Literal
 
 import sqlalchemy.dialects.mysql as myty
 import sqlalchemy.types as ty
-from sqlalchemy import CheckConstraint, Computed, ForeignKey, Index, UniqueConstraint, and_, event, func, null, or_, select, true
-from sqlalchemy.orm import Mapped, Session, column_property, declared_attr, deferred, mapped_column, relationship, validates
+from sqlalchemy import CheckConstraint, Computed, ForeignKey, Index, UniqueConstraint, event, func, null, or_, select, true
+from sqlalchemy.orm import Mapped, Session, declared_attr, deferred, mapped_column, relationship, validates
 from sqlalchemy_file import File, FileField
 
-from actidoo_wfe.database import Base, FlexibleUuid, JSONBlob, UTCDateTime, ZlibJSONBlob
+from actidoo_wfe.database import Base, FlexibleUuid, JSONBlob, UTCDateTime, UTCDateTimeStoredAsDatetime, ZlibJSONBlob
 from actidoo_wfe.helpers.time import dt_now_naive
 from actidoo_wfe.i18n import get_supported_locales
 from actidoo_wfe.settings import settings
@@ -261,6 +261,9 @@ class WorkflowInstanceTask(Base):
         default=None,
         nullable=True,
     )
+    # When the task first became ready. Empty for a task that was only predicted
+    # and for one that became ready before this was recorded.
+    ready_at: Mapped[datetime.datetime | None] = mapped_column(UTCDateTime(), nullable=True)
     # Deadlines fixed when the task became ready, from the BPMN user-task
     # properties ``urgency``/``critical`` (days) of the definition at that time.
     # A later definition change leaves running tasks alone.
@@ -495,15 +498,17 @@ class WorkflowInstance(Base):
         viewonly=True,
     )
 
-    has_task_in_error_state: Mapped[bool] = column_property(
-        select(WorkflowInstanceTask.id)
-        .where(
-            and_(
-                WorkflowInstanceTask.state_error == true(),
-                WorkflowInstanceTask.workflow_instance_id == id,
-            ),
-        )
-        .exists(),
+    # Counts how often the instance was stored. It names a stored state: whoever
+    # derives something from the instance can tell whether that state is still the latest.
+    revision: Mapped[int] = mapped_column(ty.Integer, nullable=False, default=0, server_default="0")
+
+    # Whether one of its tasks is in error state. Kept up to date when the instance is stored.
+    has_task_in_error_state: Mapped[bool] = mapped_column(
+        ty.Boolean,
+        nullable=False,
+        default=False,
+        server_default="0",
+        index=True,
     )
 
 
@@ -788,21 +793,6 @@ def extension_model_base(namespace: str) -> type:
     return _ExtBase
 
 
-# System columns hidden from the default (inferred) field projection — pure
-# plumbing, not display fields. The stable ``id`` and the record ``title`` stay
-# out of this set so they are projectable and searchable; ``serialize_row``
-# always carries them (and ``version``) for the client.
-_MIXIN_SYSTEM_COLUMNS = frozenset(
-    {
-        "version",
-        "is_current",
-        "workflow_instance_id",
-        "action",
-        "created_at",
-    }
-)
-
-
 class DataModelMixin:
     """Base mixin: a stable surrogate ``id`` for any registry-tracked model.
 
@@ -843,7 +833,7 @@ class VersionedMixin(DataModelMixin):
         sort_order=-98,
     )
     created_at: Mapped[datetime.datetime | None] = mapped_column(
-        ty.DateTime,
+        UTCDateTimeStoredAsDatetime(),
         nullable=True,
         default=dt_now_naive,
         sort_order=-95,
@@ -863,14 +853,15 @@ class VersionedMixin(DataModelMixin):
 
 
 class WorkflowManagedMixin(VersionedMixin):
-    """Versioned data produced by a workflow and exposed via the BFF data API.
+    """Versioned data produced by a workflow, whose records a page can show.
 
-    The precondition for ``register_data_model(api=...)``: such a record carries
-    its workflow provenance (``workflow_instance_id``, mandatory — which workflow
-    instance produced this version), an optional ``action`` label, and a reserved,
-    human-readable ``title`` the API projects and the global search uses. A model
-    declaring its own ``title`` column would silently shadow the reserved one, so
-    registration rejects that (the registry gate keys on the ``info`` marker).
+    The precondition for a data source that delivers the records of the model
+    (``register_data_source(model=...)``): such a record carries its workflow
+    provenance (``workflow_instance_id``, mandatory — which workflow instance
+    produced this version), an optional ``action`` label, and a reserved,
+    human-readable ``title``. A model declaring its own ``title`` column would
+    silently shadow the reserved one, so registration rejects that (the registry
+    gate keys on the ``info`` marker).
     """
 
     # Provenance: which workflow instance produced THIS version (not the identity).
@@ -907,8 +898,8 @@ class NumberRangeMixin:
     concurrent allocations block each other crosswise until the retries
     deadlock - measured at roughly one failed allocation in seven under
     five-way contention, against none with the sequence as the clustered index
-    (ADR 012). Register a range **without** ``api=``; it is numbering machinery, not a
-    Data page record, and has its own administrative view. No user column on
+    (ADR 012). A range is numbering machinery, not a record for a page, and has
+    its own administrative view. No user column on
     purpose: the issuing step may run from cron without a request user, and the
     instance creator is reachable through ``workflow_instance_id``.
 
@@ -958,7 +949,7 @@ class NumberRangeMixin:
 
     #: When the number was issued.
     created_at: Mapped[datetime.datetime | None] = mapped_column(
-        ty.DateTime, nullable=True, default=dt_now_naive, sort_order=-87,
+        UTCDateTimeStoredAsDatetime(), nullable=True, default=dt_now_naive, sort_order=-87,
     )
 
     @declared_attr.directive
@@ -1072,3 +1063,94 @@ def _assign_versions(session: Session, flush_context, instances) -> None:
                     current_head.is_current = False
         obj.version = existing_max + 1 if existing_max is not None else 1
         obj.is_current = True
+
+
+class ProjectionMixin:
+    """The rows a projection derives from one workflow instance.
+
+    A table of a projection belongs to the extension (``extension_model_base``)
+    and takes this mixin. ``row_key`` tells the rows of one instance apart, for
+    example ``"expense"`` or the id of a task. The rows go when their workflow
+    instance is deleted.
+    """
+
+    workflow_instance_id: Mapped[uuid.UUID] = mapped_column(
+        ty.Uuid,
+        ForeignKey("workflow_instances.id", ondelete="CASCADE"),
+        primary_key=True,
+        sort_order=-100,
+    )
+    row_key: Mapped[str] = mapped_column(ty.String(190), primary_key=True, sort_order=-99)
+
+
+class DataProjection(Base):
+    """A projection as the database knows it: its revision and how far its rebuild got."""
+
+    __tablename__ = "data_projections"
+
+    name: Mapped[str] = mapped_column(ty.String(190), primary_key=True)
+    workflow_name: Mapped[str] = mapped_column(ty.String(255), nullable=False)
+    # The revision of the definition that the rows are built with.
+    revision: Mapped[int] = mapped_column(ty.Integer, nullable=False)
+    rebuild_started_at: Mapped[datetime.datetime | None] = mapped_column(UTCDateTime(), nullable=True)
+    rebuild_finished_at: Mapped[datetime.datetime | None] = mapped_column(UTCDateTime(), nullable=True)
+    # The last workflow instance the rebuild asked an update for; it goes through them by id.
+    rebuild_position: Mapped[uuid.UUID | None] = mapped_column(ty.Uuid, nullable=True)
+    last_success_at: Mapped[datetime.datetime | None] = mapped_column(UTCDateTime(), nullable=True)
+
+
+class DataProjectionState(Base):
+    """What one projection is to show of one workflow instance, and what it shows.
+
+    One row per projection and instance. A change of the instance raises
+    ``requested_revision``; publishing records what the rows describe.
+    """
+
+    __tablename__ = "data_projection_states"
+
+    workflow_instance_id: Mapped[uuid.UUID] = mapped_column(
+        ty.Uuid,
+        ForeignKey("workflow_instances.id", ondelete="CASCADE", name="fk_dps_instance"),
+        primary_key=True,
+    )
+    projection: Mapped[str] = mapped_column(ty.String(190), primary_key=True)
+    # pending, failed or current
+    status: Mapped[str] = mapped_column(ty.String(20), nullable=False)
+    # The revision of the instance that was asked for last.
+    requested_revision: Mapped[int] = mapped_column(ty.Integer, nullable=False)
+    pending_since: Mapped[datetime.datetime | None] = mapped_column(UTCDateTime(), nullable=True)
+    next_attempt_at: Mapped[datetime.datetime | None] = mapped_column(UTCDateTime(), nullable=True)
+    attempts: Mapped[int] = mapped_column(ty.Integer, nullable=False, default=0)
+    last_attempt_at: Mapped[datetime.datetime | None] = mapped_column(UTCDateTime(), nullable=True)
+    # The last error in short. The run keeps the detail.
+    error: Mapped[str | None] = mapped_column(ty.String(500), nullable=True)
+    # What the published rows describe: the revision of the instance and of the definition.
+    processed_revision: Mapped[int | None] = mapped_column(ty.Integer, nullable=True)
+    processed_projection_revision: Mapped[int | None] = mapped_column(ty.Integer, nullable=True)
+    processed_at: Mapped[datetime.datetime | None] = mapped_column(UTCDateTime(), nullable=True)
+
+    __table_args__ = (
+        # The work that is due for a projection.
+        Index("ix_dps_due", "projection", "status", "next_attempt_at"),
+    )
+
+
+class DataProjectionRun(Base):
+    """One finished attempt to project a workflow instance. History, limited in time and number."""
+
+    __tablename__ = "data_projection_runs"
+
+    id: Mapped[int] = mapped_column(ty.BigInteger, primary_key=True, autoincrement=True)
+    projection: Mapped[str] = mapped_column(ty.String(190), nullable=False)
+    # No foreign key: the history of an instance outlives it until the cleanup.
+    workflow_instance_id: Mapped[uuid.UUID] = mapped_column(ty.Uuid, nullable=False)
+    # published or failed
+    outcome: Mapped[str] = mapped_column(ty.String(20), nullable=False)
+    workflow_revision: Mapped[int] = mapped_column(ty.Integer, nullable=False)
+    projection_revision: Mapped[int] = mapped_column(ty.Integer, nullable=False)
+    finished_at: Mapped[datetime.datetime] = mapped_column(UTCDateTime(), nullable=False)
+    duration_ms: Mapped[int] = mapped_column(ty.Integer, nullable=False)
+    row_count: Mapped[int | None] = mapped_column(ty.Integer, nullable=True)
+    detail: Mapped[str | None] = mapped_column(ty.Text, nullable=True)
+
+    __table_args__ = (Index("ix_dpr_projection", "projection", "id"),)

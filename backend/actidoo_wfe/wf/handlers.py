@@ -6,7 +6,6 @@ import logging
 from fastapi import Request
 from sqlalchemy.orm import Session
 
-import actidoo_wfe.wf.bff.deps as deps
 import actidoo_wfe.wf.service_user as service_user
 from actidoo_wfe.database import get_db_contextmanager
 from actidoo_wfe.wf import events
@@ -30,7 +29,7 @@ log = logging.getLogger(__name__)
 def wf_on_login(request: Request, db: Session, login_state: LoginStateSchema):
     """This is called on every successful login. We UPSERT the WFEUser according to the user login information."""
     if login_state.can_access_wf and login_state.roles is not None:
-        user = deps.get_user(request=request)
+        user = service_user.resolve_current_user(request)
         resolve_user_attributes_on_login(
             db=db,
             user=user,

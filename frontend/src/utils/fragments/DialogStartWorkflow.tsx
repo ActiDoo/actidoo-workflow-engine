@@ -20,21 +20,22 @@ import { WeDataKey } from '@/store/generic-data/setup';
 import { State } from '@/store';
 import { createPortal } from 'react-dom';
 import { addToast } from '@/store/ui/actions';
-import { Link, useNavigate } from 'react-router-dom';
+import { Link, useLocation, useNavigate } from 'react-router-dom';
 import { WeToastContent } from '@/utils/components/WeToast';
 import '@ui5/webcomponents-icons/dist/org-chart';
 import '@ui5/webcomponents-icons/dist/pushpin-on';
 import '@ui5/webcomponents-icons/dist/pushpin-off';
 import '@ui5/webcomponents-icons/dist/course-book';
-import { WorkflowState } from '@/models/models';
 import { environment } from '@/environment';
 import { useTranslation } from '@/i18n';
-import { refreshWorkflowInstancesWithTasks } from '@/utils/hooks/useInfiniteWorkflowInstances';
+import { instancesChanged } from '@/utils/hooks/useInfiniteWorkflowInstances';
+import { instancePath } from '@/utils/instancePath';
 
 export const DialogStartWorkflow: React.FC = () => {
   const { t } = useTranslation();
   const dispatch = useDispatch();
   const navigate = useNavigate();
+  const { pathname } = useLocation();
   const [open, setDialogOpen] = useState(false);
   const [search, setSearch] = useState('');
   const dialogRef = useRef<DialogDomRef>(null);
@@ -138,11 +139,11 @@ export const DialogStartWorkflow: React.FC = () => {
 
   useEffect(() => {
     if (startData?.postResponse === 200) {
-      dispatch(refreshWorkflowInstancesWithTasks(WorkflowState.READY));
+      instancesChanged();
       dispatch(addToast(<WeToastContent type="success" text={t('dialogStartWorkflow.success')} />));
       closeDialog();
       if (startData.data?.workflow_instance_id)
-        navigate(`/tasks/open/${startData.data?.workflow_instance_id}`);
+        navigate(instancePath(pathname, startData.data.workflow_instance_id));
     } else if (startData?.postResponse && startData?.postResponse !== 200) {
       dispatch(addToast(<>{t('dialogStartWorkflow.error')}</>));
     }

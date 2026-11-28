@@ -6,7 +6,8 @@ import typer
 from actidoo_wfe.wf import providers as workflow_providers
 from actidoo_wfe.wf import service_i18n
 
-app = typer.Typer(help="i18n CLI for WFE processes and data models (extract and update catalogs; the engine reads .po files directly)")
+# The developer CLI mounts these commands as ``python -m actidoo_wfe.cli i18n``.
+app = typer.Typer(help="Extract and update translation catalogs (the engine reads .po files directly)")
 
 
 @app.callback()
@@ -37,18 +38,6 @@ def extract_all():
         typer.echo(f"Extracted {name} → {pot_path}")
 
 
-@app.command("extract-datamodels")
-def extract_datamodels():
-    """Extract .pot files with the declared labels of every API-exposed data model"""
-    from actidoo_wfe.wf.registry_data_model import data_model_registry
-
-    for descriptor in data_model_registry.list_models():
-        if descriptor.api is None or descriptor.i18n_dir is None:
-            continue
-        pot_path = service_i18n.extract_messages_for_datamodel(descriptor)
-        typer.echo(f"Extracted {descriptor.name} → {pot_path}")
-
-
 @app.command("update")
 def update(process: str, locale: str):
     """Update or create .po file for a process"""
@@ -62,15 +51,6 @@ def update_all(locale: str):
     for name in workflow_providers.iter_workflow_names():
         po_path = service_i18n.update_process(name, locale)
         typer.echo(f"Updated {name} → {po_path}")
-
-
-@app.command("update-datamodel")
-def update_datamodel(name: str, locale: str):
-    """Update or create the .po file of a data model for a locale"""
-    from actidoo_wfe.wf.registry_data_model import data_model_registry
-
-    po_path = service_i18n.update_datamodel(data_model_registry.get(name), locale)
-    typer.echo(f"Updated catalog: {po_path}")
 
 
 if __name__ == "__main__":

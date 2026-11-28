@@ -6,6 +6,7 @@
  * Normally you have to handle each new request/response and its payload separately and you would have to write separate actions, sagas, reducers and selectors.
  * Therefore the handling is abstracted here and you just have to add new definitions for new routes. */
 
+import { environment } from '@/environment';
 import {
   FetchMethods,
   GenericDataAction,
@@ -21,7 +22,10 @@ import {
   ExecuteErroneousTaskRequestData,
   GetSystemInformationResponse,
   GetNumberRangesResponse,
+  GetProjectionsResponse,
   NumberRangeAllocation,
+  ProjectionFailure,
+  ProjectionRun,
   GetUserDetailResponse,
   GetUserTasksResponse,
   GetWorkflowResponse,
@@ -44,12 +48,6 @@ import {
   FormTemplateSummary,
   ResolveTemplateResponse,
 } from '@/models/models';
-import {
-  DataModelSchema,
-  DataProcessRef,
-  DataRowsResponse,
-  DataVersionChainResponse,
-} from '@/models/dataViewer';
 
 // KEY DEFINITION
 export enum WeDataKey {
@@ -90,17 +88,15 @@ export enum WeDataKey {
   ADMIN_GET_SYSTEM_INFORMATION = 'admin_get_system_information',
   ADMIN_GET_NUMBER_RANGES = 'admin_get_number_ranges',
   ADMIN_GET_NUMBER_RANGE_ALLOCATIONS = 'admin_get_number_range_allocations',
+  ADMIN_GET_PROJECTIONS = 'admin_get_projections',
+  ADMIN_GET_PROJECTION_FAILURES = 'admin_get_projection_failures',
+  ADMIN_GET_PROJECTION_RUNS = 'admin_get_projection_runs',
   ADMIN_GET_TASK_STATES_PER_WORKFLOW = 'admin_get_task_states_per_workflow',
   FORM_TEMPLATES_LIST = 'form_templates_list',
   FORM_TEMPLATE_SAVE = 'form_template_save',
   FORM_TEMPLATE_PREVIEW = 'form_template_preview',
   FORM_TEMPLATE_RESOLVE = 'form_template_resolve',
   FORM_TEMPLATE_DELETE = 'form_template_delete',
-  WORKFLOW_DATA_MODELS = 'workflow_data_models',
-  WORKFLOW_DATA_ROWS = 'workflow_data_rows',
-  WORKFLOW_DATA_PROCESSES = 'workflow_data_processes',
-  WORKFLOW_DATA_VERSION_CHAIN = 'workflow_data_version_chain',
-  START_WORKFLOW_FOR_DATA = 'start_workflow_for_existing_data_model',
 }
 
 interface WorkflowInstanceTable extends CursorItemsResponse<WorkflowInstance> {}
@@ -159,17 +155,19 @@ export interface WeDataState {
   [WeDataKey.ADMIN_GET_SYSTEM_INFORMATION]: GenericDataEntry<GetSystemInformationResponse> | null;
   [WeDataKey.ADMIN_GET_NUMBER_RANGES]: GenericDataEntry<GetNumberRangesResponse> | null;
   [WeDataKey.ADMIN_GET_NUMBER_RANGE_ALLOCATIONS]: GenericDataEntry<NumberRangeAllocationsTable> | null;
+  [WeDataKey.ADMIN_GET_PROJECTIONS]: GenericDataEntry<GetProjectionsResponse> | null;
+  [WeDataKey.ADMIN_GET_PROJECTION_FAILURES]: GenericDataEntry<
+    ItemsAndCountResponse<ProjectionFailure>
+  > | null;
+  [WeDataKey.ADMIN_GET_PROJECTION_RUNS]: GenericDataEntry<
+    ItemsAndCountResponse<ProjectionRun>
+  > | null;
   [WeDataKey.ADMIN_GET_TASK_STATES_PER_WORKFLOW]: GenericDataEntry<GetTaskStatesPerWorkflowResponse> | null;
   [WeDataKey.FORM_TEMPLATES_LIST]: GenericDataEntry<FormTemplateListResponse> | null;
   [WeDataKey.FORM_TEMPLATE_SAVE]: GenericDataEntry<FormTemplateSummary> | null;
   [WeDataKey.FORM_TEMPLATE_PREVIEW]: GenericDataEntry<ResolveTemplateResponse> | null;
   [WeDataKey.FORM_TEMPLATE_RESOLVE]: GenericDataEntry<ResolveTemplateResponse> | null;
   [WeDataKey.FORM_TEMPLATE_DELETE]: GenericDataEntry<object> | null;
-  [WeDataKey.WORKFLOW_DATA_MODELS]: GenericDataEntry<DataModelSchema[]> | null;
-  [WeDataKey.WORKFLOW_DATA_ROWS]: GenericDataEntry<DataRowsResponse> | null;
-  [WeDataKey.WORKFLOW_DATA_PROCESSES]: GenericDataEntry<DataProcessRef[]> | null;
-  [WeDataKey.WORKFLOW_DATA_VERSION_CHAIN]: GenericDataEntry<DataVersionChainResponse> | null;
-  [WeDataKey.START_WORKFLOW_FOR_DATA]: GenericDataEntry<StartWorkflowResponse> | null;
 }
 
 // API DEFINITION
@@ -251,6 +249,12 @@ export const WeApiUrl = (
       return 'admin/number_ranges';
     case WeDataKey.ADMIN_GET_NUMBER_RANGE_ALLOCATIONS:
       return 'admin/number_range_allocations';
+    case WeDataKey.ADMIN_GET_PROJECTIONS:
+      return 'admin/projections';
+    case WeDataKey.ADMIN_GET_PROJECTION_FAILURES:
+      return 'admin/projection_failures';
+    case WeDataKey.ADMIN_GET_PROJECTION_RUNS:
+      return 'admin/projection_runs';
     case WeDataKey.ADMIN_GET_TASK_STATES_PER_WORKFLOW:
       return `admin/get_task_states_per_workflow?wf_name=${params?.wf_name}`;
     case WeDataKey.FORM_TEMPLATES_LIST:
@@ -263,18 +267,20 @@ export const WeApiUrl = (
       return 'user/form_templates/resolve';
     case WeDataKey.FORM_TEMPLATE_DELETE:
       return 'user/form_templates/delete';
-    case WeDataKey.WORKFLOW_DATA_MODELS:
-      return 'user/workflow-data';
-    case WeDataKey.WORKFLOW_DATA_ROWS:
-      return `user/workflow-data/${params?.modelName}`;
-    case WeDataKey.WORKFLOW_DATA_PROCESSES:
-      return `user/workflow-data/${params?.modelName}/processes`;
-    case WeDataKey.WORKFLOW_DATA_VERSION_CHAIN:
-      return `user/workflow-data/${params?.modelName}/${params?.recordId}`;
-    case WeDataKey.START_WORKFLOW_FOR_DATA:
-      return 'user/workflow-data/start_workflow';
     default:
       return undefined;
+  }
+};
+
+// The BFF that serves a key: the data module for projection administration, the workflow module otherwise.
+export const WeApiBase = (key: string): string => {
+  switch (key) {
+    case WeDataKey.ADMIN_GET_PROJECTIONS:
+    case WeDataKey.ADMIN_GET_PROJECTION_FAILURES:
+    case WeDataKey.ADMIN_GET_PROJECTION_RUNS:
+      return environment.dataApiUrl;
+    default:
+      return environment.apiUrl;
   }
 };
 
@@ -316,17 +322,15 @@ export const initState: WeDataState = {
   [WeDataKey.ADMIN_GET_SYSTEM_INFORMATION]: null,
   [WeDataKey.ADMIN_GET_NUMBER_RANGES]: null,
   [WeDataKey.ADMIN_GET_NUMBER_RANGE_ALLOCATIONS]: null,
+  [WeDataKey.ADMIN_GET_PROJECTIONS]: null,
+  [WeDataKey.ADMIN_GET_PROJECTION_FAILURES]: null,
+  [WeDataKey.ADMIN_GET_PROJECTION_RUNS]: null,
   [WeDataKey.ADMIN_GET_TASK_STATES_PER_WORKFLOW]: null,
   [WeDataKey.FORM_TEMPLATES_LIST]: null,
   [WeDataKey.FORM_TEMPLATE_SAVE]: null,
   [WeDataKey.FORM_TEMPLATE_PREVIEW]: null,
   [WeDataKey.FORM_TEMPLATE_RESOLVE]: null,
   [WeDataKey.FORM_TEMPLATE_DELETE]: null,
-  [WeDataKey.WORKFLOW_DATA_MODELS]: null,
-  [WeDataKey.WORKFLOW_DATA_ROWS]: null,
-  [WeDataKey.WORKFLOW_DATA_PROCESSES]: null,
-  [WeDataKey.WORKFLOW_DATA_VERSION_CHAIN]: null,
-  [WeDataKey.START_WORKFLOW_FOR_DATA]: null,
 };
 
 // ACTION DEFINITION

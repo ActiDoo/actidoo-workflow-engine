@@ -1,6 +1,6 @@
 # ADR 006: Workflow Data REST API
 
-**Status:** Implemented
+**Status:** Implemented; who reads a data model was moved to data sources on 2026-11-27, see Amendments
 **Date:** 2026-02-11
 
 ## Context
@@ -62,13 +62,11 @@ Besides the surrogate `id`, every data model carries a reserved, nullable `title
 
 Executing an action is conceptually a workflow start that happens to be seeded with an existing row's data, so it lives with the workflow-start endpoints rather than in the data API, and it reuses the existing start service — the target workflow's own initiator roles still apply on top of the action's `row_filter`.
 
-[ADR 015](adr_015_overview_pages.md) proposes moving data-model HTTP access, including its action endpoints, to a dedicated Data BFF while preserving the existing routes for compatibility. Workflow starts would still be executed and authorized by the workflow module.
-
 System columns — `version`, `is_current`, the provenance workflow instance, `action`, `created_at` — are excluded from the field schema by default. The stable `id` stays, since it is the record's identity.
 
 ### Label localization
 
-Declared labels (model, fields, actions) are gettext msgids, resolved server-side to the requesting user's locale against the data model's own Babel catalog (`i18n/locales/<locale>/LC_MESSAGES/<name>.po` next to the model module) — the same extraction/update toolchain the workflows use, extended by data-model CLI commands. The alternative, per-locale dicts at the declaration, was rejected: it would introduce a second i18n mechanism beside gettext and move translations out of the `.po` files translators work with. The wire schema always carries plain strings; a missing catalog or translation falls back to the msgid.
+Declared labels (model, fields, actions) are gettext msgids, resolved server-side to the requesting user's locale with a Babel catalog that the extension registers under an id and names in the declaration — the same `.po` files and the same extraction and update steps as for workflows. The alternative, per-locale dicts at the declaration, was rejected: it would introduce a second i18n mechanism beside gettext and move translations out of the `.po` files translators work with. The wire schema always carries plain strings; a missing catalog or translation falls back to the msgid.
 
 ### Authorization
 
@@ -135,3 +133,9 @@ Workflow projects expose data via the API by adding a parameter to the decorator
 The frontend receives a semantic, typed field schema and, per row, the follow-up workflows available on it; data tables render dynamically from the declaration, including computed fields. System columns are hidden by default, keeping the API focused on business data.
 
 The tradeoff of the dynamic router is that responses are generic dictionaries, not typed per model; the query schema is built per request from the declaration instead of being part of the OpenAPI specification.
+
+## Amendments
+
+**2026-11-13:** A data model names its translation catalog; the extension registers the catalog under an id. Before, the engine looked for a catalog next to the model module. Pages and data sources ([ADR 015](adr_015_overview_pages.md)) name catalogs the same way, so one catalog can serve a model and the pages that show it.
+
+**2026-11-27:** A data model no longer declares who reads it. The `api` declaration with its read roles, row filter, fields and actions is gone, and so are the routes of this ADR. A data source ([ADR 015](adr_015_overview_pages.md)) is now the only place that decides what a user reads. It names the data model whose records it delivers, and a page shows them with their versions and files. Before, a model and a data source could each declare access to the same records, and which rule applied depended on the path a page took. Access stays denied by default: a data model is readable only through a data source on a page, and a page names the roles that may open it. Identity, versioning and the record title of this ADR are unchanged.

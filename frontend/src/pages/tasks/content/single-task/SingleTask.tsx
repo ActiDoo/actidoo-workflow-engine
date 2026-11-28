@@ -3,7 +3,7 @@
 
 import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { useDispatch, useSelector } from 'react-redux';
-import { useNavigate, useParams } from 'react-router-dom';
+import { useLocation, useNavigate, useParams } from 'react-router-dom';
 import _ from 'lodash';
 import { BusyIndicator, Button, ButtonDesign, Text, TextArea } from '@ui5/webcomponents-react';
 import { ErrorSchema, RJSFSchema, UiSchema } from '@rjsf/utils';
@@ -33,7 +33,8 @@ import {
   isRealFile,
 } from '@/rjsf-customs/custom-fields/multiFileField/attachments';
 import { useTranslation } from '@/i18n';
-import { refreshWorkflowInstancesWithTasks } from '@/utils/hooks/useInfiniteWorkflowInstances';
+import { instancesChanged } from '@/utils/hooks/useInfiniteWorkflowInstances';
+import { tasksHome } from '@/utils/instancePath';
 import { StringDict } from '@/ui5-components';
 
 import {
@@ -174,6 +175,7 @@ const SingleTask: React.FC<SingleTaskProps> = props => {
   const dispatch = useDispatch();
 
   const task = useSelectCurrentTask(taskId);
+  const { pathname } = useLocation();
   const [scrollToTop] = useScrollTop();
 
   const [progress, setProgress] = useState(0);
@@ -389,12 +391,8 @@ const SingleTask: React.FC<SingleTaskProps> = props => {
       t('taskContent.submitSuccess'),
       t('taskContent.submitError'),
       () => {
-        dispatch(refreshWorkflowInstancesWithTasks(WorkflowState.READY));
-        // A task submit may have created/removed data-model rows (workflow-managed
-        // models), which flips the "Daten" nav entry on/off — that catalog is
-        // otherwise fetched only once on shell mount, so refresh it here.
-        dispatch(getRequest(WeDataKey.WORKFLOW_DATA_MODELS));
-        navigate('/tasks/open');
+        instancesChanged();
+        navigate(tasksHome(pathname));
 
         // Delete the draft for the task that was actually submitted (prevents deleting the wrong one on fast navigation)
         const submittedId = submittedTaskIdRef.current;
@@ -649,8 +647,8 @@ const SingleTask: React.FC<SingleTaskProps> = props => {
               loadTasks();
             }}
             backToList={() => {
-              dispatch(refreshWorkflowInstancesWithTasks(WorkflowState.READY));
-              navigate('/tasks/open');
+              instancesChanged();
+              navigate(tasksHome(pathname));
             }}
           />
           <div className="bg-white pt-4 px-3 md:px-12 pc-form pb-20">

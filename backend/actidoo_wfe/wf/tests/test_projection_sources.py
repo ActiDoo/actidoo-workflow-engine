@@ -1,0 +1,160 @@
+# SPDX-License-Identifier: Apache-2.0
+# Copyright (c) 2026 ActiDoo GmbH
+
+"""A data source that reads a projection: its rows, and how current they are."""
+
+import uuid
+
+import pytest
+import sqlalchemy.types as ty
+from sqlalchemy import select, update
+from sqlalchemy.orm import Mapped, mapped_column
+from starlette.datastructures import QueryParams
+
+from actidoo_wfe.database import SessionLocal, SessionMaker
+from actidoo_wfe.wf import repository, service_application, service_data_sources, service_projections
+from actidoo_wfe.wf.exceptions import DataSourceResourceError
+from actidoo_wfe.wf.models import DataProjectionState, ProjectionMixin, extension_model_base
+from actidoo_wfe.wf.registry_data_source import FieldDef, register_data_source
+from actidoo_wfe.wf.service_projections import register_projection
+from actidoo_wfe.wf.tests.helpers.workflow_dummy import WorkflowDummy
+
+TestBase = extension_model_base("projtest")
+
+
+class SourceFact(TestBase, ProjectionMixin):
+    _ext_table = "source_fact"
+    status: Mapped[str | None] = mapped_column(ty.String(20), nullable=True)
+
+
+class SourceStep(TestBase, ProjectionMixin):
+    _ext_table = "source_step"
+
+
+# Set by a test to make the projection fail.
+_broken: list = []
+
+
+@pytest.fixture(autouse=True)
+def _registrations(isolated_projection_registry, isolated_data_source_registry, isolated_catalogs):
+    @register_projection(name="facts", workflow="TestFlowBff", revision=1, tables=[SourceFact])
+    def facts(state):
+        if _broken:
+            raise RuntimeError("no fact today")
+        return [SourceFact(row_key="instance", status=state.status)]
+
+    register_projection(name="steps", workflow="TestFlowBff", revision=1, tables=[SourceStep, TestBaseNote])(lambda state: [])
+
+    @register_data_source(name="fact_list", projections=["facts"], key="workflow_instance_id", fields=[FieldDef("status"), FieldDef("projected")])
+    def fact_list(src, user):
+        fact, state = src.projection("facts"), src.projection_state("facts")
+        return select(fact.c.workflow_instance_id, fact.c.status, state.c.status.label("projected")).join(state, state.c.workflow_instance_id == fact.c.workflow_instance_id)
+
+    yield
+    _broken.clear()
+
+
+class TestBaseNote(TestBase, ProjectionMixin):
+    _ext_table = "source_note"
+
+
+def _users(db) -> WorkflowDummy:
+    for model in (SourceFact, SourceStep, TestBaseNote):
+        model.__table__.create(bind=SessionMaker.kw["bind"], checkfirst=True)
+    return WorkflowDummy(db_session=db, users_with_roles={"anna": ["wf-user"], "admin": ["wf-admin"]})
+
+
+def _start(db, users: WorkflowDummy) -> uuid.UUID:
+    instance_id = service_application.start_workflow(db=db, name="TestFlowBff", user_id=users.user("anna").user.id)
+    db.commit()
+    return instance_id
+
+
+def _records(db, users: WorkflowDummy, source="fact_list"):
+    stored = repository.load_user(db, users.user("anna").user.id)
+    response = service_data_sources.list_records(db=db, user=stored, source_name=source, params={}, query_params=QueryParams(""))
+    db.rollback()
+    return response
+
+
+def _shown(response) -> tuple[list[dict], list[tuple]]:
+    return [record.data for record in response.ITEMS], [(projection.name, projection.status) for projection in response.projections]
+
+
+def test_the_records_of_a_projection_tell_how_current_it_is(db_engine_ctx):
+    with db_engine_ctx():
+        db = SessionLocal()
+        users = _users(db)
+        instance_id = _start(db, users)
+
+        # The projection is new: until its rows are built there is nothing to read.
+        service_projections.sync_projections(db)
+        assert _shown(_records(db, users)) == ([], [("facts", "rebuilding")])
+
+        service_projections.sweep(db)
+        response = _records(db, users)
+        assert (response.ITEMS[0].key, _shown(response)) == (str(instance_id), ([{"status": "running", "projected": "current"}], [("facts", "up_to_date")]))
+
+        # A change is stored at once and shown by the projection a little later.
+        service_application.admin_cancel_workflow(db=db, user_id=users.user("admin").user.id, workflow_instance_id=instance_id, reason="test")
+        db.commit()
+        assert _shown(_records(db, users)) == ([{"status": "running", "projected": "pending"}], [("facts", "updating")])
+
+        service_projections.sweep(db)
+        assert _shown(_records(db, users)) == ([{"status": "cancelled", "projected": "current"}], [("facts", "up_to_date")])
+
+
+def test_a_projection_that_failed_for_an_instance_is_not_up_to_date(db_engine_ctx):
+    with db_engine_ctx():
+        db = SessionLocal()
+        users = _users(db)
+        instance_id = _start(db, users)
+        service_projections.sync_projections(db)
+        _broken.append(True)
+        for _ in range(3):
+            service_projections.sweep(db)
+            # As if the time until the next attempt had passed.
+            db.execute(update(DataProjectionState).values(next_attempt_at=service_projections._now()))
+            db.commit()
+
+        with SessionMaker() as session:
+            assert session.get(DataProjectionState, (instance_id, "facts")).status == "failed"
+        # Nobody works on it any more, but its rows are not what was stored either.
+        assert _shown(_records(db, users)) == ([], [("facts", "updating")])
+
+
+def test_a_source_without_projections_names_none(db_engine_ctx):
+    with db_engine_ctx():
+        db = SessionLocal()
+        users = _users(db)
+        register_data_source(name="plain", workflows=["TestFlowBff"], key="id", fields=[])(lambda src, user: select(src.workflow_instances.c.id))
+
+        assert _records(db, users, source="plain").projections == []
+
+
+def test_a_source_reads_only_the_projections_it_declares(db_engine_ctx):
+    with db_engine_ctx():
+        db = SessionLocal()
+        users = _users(db)
+
+        def source(name, query, **declared):
+            register_data_source(name=name, key="workflow_instance_id", fields=[], **declared)(query)
+            return lambda: _records(db, users, source=name)
+
+        undeclared = source("undeclared", lambda src, user: select(src.projection("facts").c.workflow_instance_id), workflows=["TestFlowBff"])
+        with pytest.raises(DataSourceResourceError, match="does not declare the projection 'facts'"):
+            undeclared()
+        unasked = source("unasked", lambda src, user: select(src.projection_state("facts").c.workflow_instance_id), workflows=["TestFlowBff"])
+        with pytest.raises(DataSourceResourceError, match="does not declare the projection 'facts'"):
+            unasked()
+        # The table itself is no way around the declaration.
+        direct = source("direct", lambda src, user: select(SourceFact.__table__.c.workflow_instance_id), workflows=["TestFlowBff"])
+        with pytest.raises(DataSourceResourceError, match="reads 'ext_projtest_source_fact', which the source does not declare"):
+            direct()
+
+        # A projection with several tables is asked which one.
+        unnamed = source("unnamed", lambda src, user: select(src.projection("steps").c.workflow_instance_id), projections=["steps"])
+        with pytest.raises(DataSourceResourceError, match="name one of the tables of the projection 'steps': SourceStep, TestBaseNote"):
+            unnamed()
+        named = source("named", lambda src, user: select(src.projection("steps", SourceStep).c.workflow_instance_id), projections=["steps"])
+        assert named().COUNT == 0

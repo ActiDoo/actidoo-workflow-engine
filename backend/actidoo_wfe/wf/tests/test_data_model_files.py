@@ -17,7 +17,6 @@ from sqlalchemy.orm import Mapped, mapped_column
 from actidoo_wfe.database import SessionMaker, setup_db
 from actidoo_wfe.settings import settings
 from actidoo_wfe.wf import repository, repository_data_model
-from actidoo_wfe.wf.config_data_model import READ_ALL_WORKFLOW_USERS, FieldDef, WorkflowDataApiConfig
 from actidoo_wfe.wf.data_model_files import record_file_intent
 from actidoo_wfe.wf.models import (
     DataModelFile,
@@ -25,7 +24,6 @@ from actidoo_wfe.wf.models import (
     VersionedMixin,
     WorkflowInstance,
     WorkflowInstanceAttachment,
-    WorkflowManagedMixin,
     extension_model_base,
 )
 from actidoo_wfe.wf.registry_data_model import DataModelDescriptor, data_model_registry
@@ -43,14 +41,6 @@ class VersionedDoc(_Base, VersionedMixin):
 
 class PlainDoc(_Base, DataModelMixin):
     _ext_table = "pdoc"
-    __abstract__ = False
-    name: Mapped[str | None] = mapped_column(String(100), nullable=True)
-
-
-class ManagedDoc(_Base, WorkflowManagedMixin):
-    """WorkflowManagedMixin model — the only kind the api= gate accepts."""
-
-    _ext_table = "mdoc"
     __abstract__ = False
     name: Mapped[str | None] = mapped_column(String(100), nullable=True)
 
@@ -74,10 +64,6 @@ def _register(model_class, name, *, versioned):
             model_class=model_class,
             namespace="dmf",
             is_versioned=versioned,
-            api=WorkflowDataApiConfig(
-                read_roles=[READ_ALL_WORKFLOW_USERS],
-                fields=[FieldDef("name"), FieldDef("doc", type="file")],
-            ),
         ),
     )
 
@@ -145,6 +131,26 @@ class TestMaterializer:
             with SessionMaker() as db:
                 v2 = _files(db, "Docs", record_id, 2)
                 assert len(v2) == 1 and v2[0].workflow_attachment_id == att
+
+    def test_update_copies_forward_the_fields_it_leaves_untouched(self, db_engine_ctx):
+        """A model does not declare its file fields: whatever the last version held goes along."""
+        with db_engine_ctx():
+            _create_tables()
+            _register(VersionedDoc, "Docs", versioned=True)
+            doc, contract, new_doc = _store_attachment("h1"), _store_attachment("h2"), _store_attachment("h3")
+            with SessionMaker() as db, db.begin():
+                row = VersionedDoc(name="A")
+                db.add(row)
+                record_file_intent(db, row, "doc", _ref(doc, hash="h1"))
+                record_file_intent(db, row, "contract", _ref(contract, hash="h2"))
+                db.flush()
+                record_id = row.id
+            with SessionMaker() as db, db.begin():
+                row2 = VersionedDoc(id=record_id, name="B")
+                db.add(row2)
+                record_file_intent(db, row2, "doc", _ref(new_doc, hash="h3"))
+            with SessionMaker() as db:
+                assert {file.field_name: file.workflow_attachment_id for file in _files(db, "Docs", record_id, 2)} == {"doc": new_doc, "contract": contract}
 
     def test_clear_files_suppresses_copy_forward(self, db_engine_ctx):
         with db_engine_ctx():
@@ -334,16 +340,3 @@ class TestRegistryHelpers:
             assert data_model_registry.name_for_class(VersionedDoc) == "Docs"
             assert data_model_registry.descriptors_for_class(PlainDoc) == []
             assert data_model_registry.name_for_class(PlainDoc) is None
-
-    def test_computed_file_field_is_rejected(self):
-        from actidoo_wfe.wf.registry_data_model import register_data_model
-
-        # WorkflowManagedMixin so the api gate passes and the computed-file check is reached.
-        with pytest.raises(ValueError, match="computed file field"):
-            register_data_model(
-                name="BadComputedFile",
-                api=WorkflowDataApiConfig(
-                    read_roles=[READ_ALL_WORKFLOW_USERS],
-                    fields=[FieldDef("doc", type="file", compute=lambda row: [])],
-                ),
-            )(ManagedDoc)

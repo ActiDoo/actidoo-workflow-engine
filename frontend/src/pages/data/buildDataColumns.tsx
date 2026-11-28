@@ -16,24 +16,58 @@ import '@ui5/webcomponents-icons/dist/resize-horizontal';
 import '@ui5/webcomponents-icons/dist/overflow';
 import { PcDateColumn, PcInputColumn, PcTableData } from '@/ui5-components';
 import { PcArrowLink } from '@/ui5-components/utils/PcArrowLink';
-import { DataActionSchema, DataFieldSchema } from '@/models/dataViewer';
+import { DataActionSchema, DataFieldSchema, DataFileRef } from '@/models/dataViewer';
 import { type useTranslation } from '@/i18n';
-import { FormatFieldCtx, formatFieldValue } from '@/pages/data/formatFieldValue';
+import { formatFieldValue, recordApiPath, recordFileUrl } from '@/pages/data/formatFieldValue';
 
 type Translate = ReturnType<typeof useTranslation>['t'];
+type Row = Record<string, unknown>;
 
-interface ColumnContext {
-  modelName: string;
-  onAction: (row: Record<string, unknown>, action: DataActionSchema) => void;
+interface ActionsColumn {
+  onAction: (row: Row, action: DataActionSchema) => void;
+  // Row actions either fit inline or are collapsed into a per-row menu; the
+  // decision is made once for the whole column so all rows look alike.
+  asMenu: boolean;
+  onOpenMenu: (row: Row, openerId: string) => void;
+  width: number;
+}
+
+export interface DataColumnOptions {
   // ID column display: compact (8 chars + ellipsis) by default, toggleable to the
   // full value via the icon in the column header (for copying/searching).
   showFullIds: boolean;
   onToggleIdDisplay: () => void;
-  // Row actions either fit inline or are collapsed into a per-row menu; the
-  // decision is made once for the whole column so all rows look alike.
-  actionsAsMenu: boolean;
-  onOpenActionMenu: (row: Record<string, unknown>, openerId: string) => void;
+  // Where a file of a row is downloaded. Without it, files show their name only.
+  fileUrl?: (row: Row, ref: DataFileRef) => string;
+  // Adds a trailing arrow that opens this link.
+  detailLink?: (row: Row) => string;
+  // Adds a column with the actions each row carries in ``__actions``.
+  actions?: ActionsColumn;
+  // How narrow a text column may get before the table scrolls sideways. Default 150.
+  textMinWidth?: number;
 }
+
+// The links of a record of a data model: its files, and the view that opens it with
+// its versions. `params` are the parameters of the source as JSON.
+export const recordLinks = (
+  pageName: string,
+  pagePath: string,
+  source: string,
+  params: string
+): Pick<DataColumnOptions, 'fileUrl' | 'detailLink'> => {
+  const detailPath = `${pagePath.replace(/\/$/, '')}/records/${encodeURIComponent(source)}`;
+  const query = params === '{}' ? '' : `?params=${encodeURIComponent(params)}`;
+  return {
+    fileUrl: (row, ref) =>
+      recordFileUrl(
+        recordApiPath(pageName, source, String(row.__key)),
+        row.version,
+        ref.hash,
+        params
+      ),
+    detailLink: row => `${detailPath}/${encodeURIComponent(String(row.__key))}${query}`,
+  };
+};
 
 const booleanFilter = (
   tableData: PcTableData,
@@ -51,24 +85,67 @@ const booleanFilter = (
   </Select>
 );
 
-// Render a cell value through the shared formatter, deriving the per-version
-// download context (id/version) from the row.
-const cell = (field: DataFieldSchema, modelName: string, language: string, t: Translate) => (
-  instance: any
-): React.ReactNode => {
-  const row = instance.row.original;
-  const ctx: FormatFieldCtx = { modelName, language, t, recordId: row.id, version: row.version };
-  return <>{formatFieldValue(field, row[field.name], ctx)}</>;
-};
+// A field that names its values is filtered by picking one of them.
+const valuesFilter = (
+  tableData: PcTableData,
+  columnId: string,
+  values: Record<string, string>,
+  t: Translate
+): React.ReactElement => (
+  <Select
+    className="w-full"
+    onChange={e => {
+      tableData.onFilter(columnId, e.detail.selectedOption?.dataset?.value ?? '');
+    }}>
+    <Option data-value="">{t('data.filter.all')}</Option>
+    {Object.entries(values).map(([value, label]) => (
+      <Option key={value} data-value={value} selected={tableData.filter[columnId] === value}>
+        {label}
+      </Option>
+    ))}
+  </Select>
+);
+
+// Render a cell value through the shared formatter.
+const cell = (
+  field: DataFieldSchema,
+  language: string,
+  t: Translate,
+  fileUrl: DataColumnOptions['fileUrl']
+) =>
+  function FormattedCell(instance: any): React.ReactNode {
+    const row = instance.row.original;
+    return (
+      <>
+        {formatFieldValue(field, row[field.name], {
+          language,
+          t,
+          fileUrl: fileUrl && (ref => fileUrl(row, ref)),
+        })}
+      </>
+    );
+  };
+
+// A text is cut with an ellipsis where its column ends, and shows in full as a tooltip.
+// The cell of the table is a flex container, which cuts its text without either.
+const textCell = (field: DataFieldSchema, language: string, t: Translate) =>
+  function TruncatedTextCell(instance: any): React.ReactNode {
+    const text = formatFieldValue(field, instance.row.original[field.name], { language, t });
+    return typeof text === 'string' ? (
+      <span className="truncate min-w-0" title={text}>
+        {text}
+      </span>
+    ) : null;
+  };
 
 const fieldColumn = (
   field: DataFieldSchema,
   tableData: PcTableData,
   t: Translate,
-  ctx: ColumnContext,
+  ctx: DataColumnOptions,
   language: string
 ): AnalyticalTableColumnDefinition => {
-  const { modelName } = ctx;
+  const formatted = cell(field, language, t, ctx.fileUrl);
   const common = {
     disableSortBy: !field.sortable,
     disableFilters: !field.filterable,
@@ -126,14 +203,14 @@ const fieldColumn = (
         ...PcDateColumn(field.name, field.label, tableData),
         ...common,
         minWidth: 170,
-        Cell: cell(field, modelName, language, t),
+        Cell: formatted,
       };
     case 'date':
       return {
         ...PcDateColumn(field.name, field.label, tableData),
         ...common,
         minWidth: 130,
-        Cell: cell(field, modelName, language, t),
+        Cell: formatted,
       };
     case 'number':
     case 'decimal':
@@ -144,7 +221,7 @@ const fieldColumn = (
         ...common,
         minWidth: 120,
         hAlign: TextAlign.End,
-        Cell: cell(field, modelName, language, t),
+        Cell: formatted,
       };
     case 'boolean':
       return {
@@ -152,7 +229,7 @@ const fieldColumn = (
         ...common,
         minWidth: 110,
         hAlign: TextAlign.Center,
-        Cell: cell(field, modelName, language, t),
+        Cell: formatted,
         Filter: field.filterable ? (d: any) => booleanFilter(tableData, d.column.id, t) : undefined,
       };
     case 'file':
@@ -160,30 +237,34 @@ const fieldColumn = (
         ...PcInputColumn(field.name, field.label, tableData),
         ...common,
         minWidth: 180,
-        Cell: cell(field, modelName, language, t),
+        Cell: formatted,
       };
     default:
-      return { ...PcInputColumn(field.name, field.label, tableData), ...common, minWidth: 150 };
+      return {
+        ...PcInputColumn(field.name, field.label, tableData),
+        ...common,
+        minWidth: ctx.textMinWidth ?? 150,
+        Cell: textCell(field, language, t),
+        ...(field.values && field.filterable
+          ? { Filter: (d: any) => valuesFilter(tableData, d.column.id, field.values ?? {}, t) }
+          : {}),
+      };
   }
 };
 
-const actionsColumn = (
-  t: Translate,
-  ctx: ColumnContext,
-  width: number
-): AnalyticalTableColumnDefinition => ({
+const actionsColumn = (t: Translate, ctx: ActionsColumn): AnalyticalTableColumnDefinition => ({
   accessor: '__actions',
   Header: () => <>{t('data.actions')}</>,
   disableFilters: true,
   disableSortBy: true,
-  width,
+  width: ctx.width,
   Cell: (instance: any) => {
     const row = instance.row.original;
     const actions = (row.__actions ?? []) as DataActionSchema[];
     if (actions.length === 0) return null;
     // Table rows have a fixed height: buttons must never wrap, or they spill
     // over the neighbouring rows. Long or many labels go into a menu instead.
-    if (ctx.actionsAsMenu) {
+    if (ctx.asMenu) {
       const openerId = `data-actions-opener-${String(instance.row.id)}`;
       // Icon only: the column header already says "actions", and the narrow
       // trigger leaves the width to the data columns.
@@ -195,7 +276,7 @@ const actionsColumn = (
           accessibleName={t('data.actions')}
           title={t('data.actions')}
           onClick={() => {
-            ctx.onOpenActionMenu(row, openerId);
+            ctx.onOpenMenu(row, openerId);
           }}
         />
       );
@@ -219,17 +300,15 @@ const actionsColumn = (
   },
 });
 
-// Trailing arrow opening the record's detail/version page.
-const detailColumn = (modelName: string): AnalyticalTableColumnDefinition => ({
+// Trailing arrow opening the record's detail page.
+const detailColumn = (link: (row: Row) => string): AnalyticalTableColumnDefinition => ({
   accessor: '__detail',
   Header: () => null,
   disableFilters: true,
   disableSortBy: true,
   width: 60,
   hAlign: TextAlign.Center,
-  Cell: (instance: any) => (
-    <PcArrowLink link={`/data/${encodeURIComponent(modelName)}/${String(instance.row.original.id)}`} />
-  ),
+  Cell: (instance: any) => <PcArrowLink link={link(instance.row.original)} />,
 });
 
 export const buildDataColumns = (
@@ -237,12 +316,10 @@ export const buildDataColumns = (
   tableData: PcTableData,
   t: Translate,
   language: string,
-  ctx: ColumnContext,
-  hasActions: boolean,
-  actionsWidth = 220
+  options: DataColumnOptions
 ): AnalyticalTableColumnDefinition[] => {
-  const columns = fields.map(field => fieldColumn(field, tableData, t, ctx, language));
-  if (hasActions) columns.push(actionsColumn(t, ctx, actionsWidth));
-  columns.push(detailColumn(ctx.modelName));
+  const columns = fields.map(field => fieldColumn(field, tableData, t, options, language));
+  if (options.actions) columns.push(actionsColumn(t, options.actions));
+  if (options.detailLink) columns.push(detailColumn(options.detailLink));
   return columns;
 };

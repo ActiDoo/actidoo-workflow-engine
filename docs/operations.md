@@ -115,6 +115,7 @@ Every backend setting is an environment variable of the same name. The backend r
 | `FRONTEND_BASE_URL` | string | `http://localhost:3000` | Public URL of the browser application; used for links in mails. The runtime image sets it from `BASE_URL` and `FRONTEND_PATH`. |
 | `API_PATH` | string | `/api` | Path prefix of all backend routes; `/` means no prefix. In the runtime image this is the container's `API_PATH`. |
 | `LOG_LEVEL` | string | `INFO` | Logging level for the server and the CLI. |
+| `TIME_ZONE` | IANA time zone | `UTC` | Zone in which pages count days, weeks, months and years, e.g. `Europe/Berlin`. Any other zone than `UTC` needs the time zone tables of MySQL; without them the engine does not start. |
 | `SHOW_TEST_WORKFLOWS` | bool | `false` | Registers the engine's bundled demo workflows and demo data models. Development and tests only. |
 | `CORS_ORIGINS` | JSON list | `[]` | Allowed CORS origins (credentials allowed). An empty list disables CORS. |
 | `PROXY_TRUSTED_NETWORKS` | JSON list of CIDRs | `["127.0.0.0/8","10.0.0.0/8","172.16.0.0/12","192.168.0.0/16"]` | Networks whose `X-Forwarded-*` headers are trusted. The runtime image fixes this to `["127.0.0.1/32"]` (see the runtime-image table). |
@@ -204,6 +205,13 @@ The session cookie `wfesess` is fixed by the engine: it is a server-side record,
 | `EMAIL_RECEIVERS_ERRONEOUS_TASKS` | JSON list | `[]` | Fixed addresses that get the erroneous-task mail and the daily reminder in `DEFAULT_LOCALE`; they cannot opt out. |
 | `EMAIL_ERRONEOUS_TASKS_REMINDER_CRON` | cron | `0 7 * * *` | Schedule of the erroneous-task reminder, in the fixed time zone Europe/Berlin. Empty or invalid disables it. |
 | `EMAIL_SIGNATURE` | text | `Best regards, / Workflow Engine` | Plain-text signature appended to every mail; not translated. |
+
+### Projections
+
+| Name | Type | Default | Meaning |
+|---|---|---|---|
+| `PROJECTION_HISTORY_RETENTION_DAYS` | int | `10` | Days after which a finished attempt leaves the history of a [projection](concepts/projections.md). |
+| `PROJECTION_HISTORY_MAX_ROWS` | int | `100000` | The most finished attempts the history keeps over all projections; the oldest go first. |
 
 ### Locale
 

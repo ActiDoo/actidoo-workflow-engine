@@ -3,8 +3,7 @@ requires = ["setuptools>=61.0", "wheel"]
 build-backend = "setuptools.build_meta"
 
 [tool.setuptools]
-# wf/testdata holds dev/test-only workflows + demo data models; exclude it from
-# the production wheel (it stays importable in editable/dev installs from source).
+# wf/testdata contains development workflows, data sources and pages.
 packages = { find = { include = ["actidoo_wfe", "actidoo_wfe.*"], exclude = ["actidoo_wfe.wf.testdata", "actidoo_wfe.wf.testdata.*"] } }
 include-package-data = true
 
@@ -65,7 +64,7 @@ dev = [
     "pytest>=8.4.0",
     "pytest-asyncio>=0.25.0",
     "pytest-timeout>=2.4.0",
-    "import-linter>=2.3.0",
+    "import-linter>=2.13",
 ]
 
 [tool.pytest.ini_options]
@@ -106,14 +105,11 @@ root_package = "actidoo_wfe"
 [[tool.importlinter.contracts]]
 name = "Domain contract"
 type = "independence"
-modules = [
-    "actidoo_wfe.auth",
-    "actidoo_wfe.wf",
-]
+modules = ["actidoo_wfe.auth", "actidoo_wfe.wf"]
 ignore_imports = [
-    "actidoo_wfe.fastapi -> actidoo_wfe.auth.fastapi",
-    "actidoo_wfe.fastapi -> actidoo_wfe.wf.fastapi",
     "actidoo_wfe.wf.cross_context.imports -> actidoo_wfe.auth.cross_context.exports",
+    # helpers.http asks testing.utils whether a test is running.
+    "actidoo_wfe.testing.utils -> actidoo_wfe.wf.constants",
 ]
 
 [[tool.importlinter.contracts]]
@@ -122,9 +118,8 @@ type = "layers"
 layers = [
     "actidoo_wfe.wf.bff",
     "actidoo_wfe.wf.service_application",
-    "actidoo_wfe.wf.service_workflow : actidoo_wfe.wf.spiff_customized : actidoo_wfe.wf.service_task_helper",
-    "actidoo_wfe.wf.service_form",
-]
-ignore_imports = [
-    "actidoo_wfe.wf.service_form -> actidoo_wfe.wf.service_workflow",
+    "actidoo_wfe.wf.service_pages",
+    "actidoo_wfe.wf.service_data_sources",
+    "actidoo_wfe.wf.service_workflow : actidoo_wfe.wf.spiff_customized : actidoo_wfe.wf.service_task_helper : actidoo_wfe.wf.service_projections",
+    "actidoo_wfe.wf.service_form : actidoo_wfe.wf.stored_state : actidoo_wfe.wf.service_data_models",
 ]

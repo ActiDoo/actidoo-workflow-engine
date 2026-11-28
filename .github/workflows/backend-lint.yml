@@ -1,0 +1,35 @@
+name: Backend Lint
+
+# Import Linter checks the module boundaries declared in backend/pyproject.toml
+# ([tool.importlinter]). It reads the source files only, so the backend does not
+# have to be installed.
+
+on:
+  push:
+    branches: [main]
+    paths:
+      - 'backend/**'
+      - '.github/workflows/backend-lint.yml'
+  pull_request:
+    paths:
+      - 'backend/**'
+      - '.github/workflows/backend-lint.yml'
+
+jobs:
+  imports:
+    runs-on: ubuntu-latest
+    defaults:
+      run:
+        working-directory: backend
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.13'
+
+      - name: Install Import Linter
+        run: pip install 'import-linter>=2.13'
+
+      - name: Check module boundaries
+        run: lint-imports

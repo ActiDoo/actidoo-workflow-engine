@@ -56,6 +56,8 @@ export async function finalFetch(params: FetchParams): Promise<FetchDataResponse
       method: params.method,
       data: params.body,
       params: params.params,
+      // A list is sent as the same parameter several times (a=1&a=2), as the backend reads it.
+      paramsSerializer: { indexes: null },
       headers: {
         'Cache-Control': 'no-cache',
         'Content-Type': 'application/json',

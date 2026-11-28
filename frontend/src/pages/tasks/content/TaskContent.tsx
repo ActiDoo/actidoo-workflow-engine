@@ -51,7 +51,9 @@ const TaskContent: React.FC<{ state: WorkflowState }> = props => {
         setShouldNavigate(() => false);
       }
     }
-  }, [userTasks]);
+    // Whatever settles last decides: the tasks may arrive before the request counts as
+    // done, or before this component has noted that it is to navigate.
+  }, [userTasks, userTasksLoadState, shouldNavigate]);
 
   // if it is a single task, then the useeffect navigates directly to the task
   if (userTasksLoadState || (userTasks && userTasks.length === 1))

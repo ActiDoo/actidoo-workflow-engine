@@ -1,33 +1,40 @@
 # SPDX-License-Identifier: Apache-2.0
 # Copyright (c) 2025 ActiDoo GmbH
 
-"""
-This module implements the application services (services which must be used by the APIs).
-"""
+"""Application services used by workflow APIs."""
+
+from __future__ import annotations
 
 import datetime
 import hashlib
 import logging
 import uuid
+from collections.abc import Iterator, Mapping
+from contextlib import contextmanager
 from copy import deepcopy
 from typing import Any, Literal, NamedTuple
 
+from sqlalchemy import Engine, text
 from sqlalchemy.exc import NoResultFound
 from sqlalchemy.orm import Session
+from starlette.datastructures import QueryParams
 
-from actidoo_wfe.helpers.bff_table import BffTableQuerySchemaBase
+from actidoo_wfe.helpers.bff_table import BffTableQuerySchemaBase, PaginatedData
 from actidoo_wfe.helpers.datauri import DataURI
 from actidoo_wfe.helpers.modules import env_from_module
 from actidoo_wfe.helpers.schema import CursorPaginatedDataSchema, PaginatedDataSchema
 from actidoo_wfe.helpers.time import dt_now_naive
-from actidoo_wfe.storage import get_file_content
+from actidoo_wfe.i18n import translate_label
+from actidoo_wfe.settings import settings
+from actidoo_wfe.storage import FileContent, get_file_content
 from actidoo_wfe.wf import providers as workflow_providers
-from actidoo_wfe.wf import repository, service_form, service_i18n, service_user, service_workflow, views, views_data_model
+from actidoo_wfe.wf import repository, service_data_sources, service_form, service_i18n, service_projections, service_user, service_workflow, views, views_number_ranges
 from actidoo_wfe.wf.constants import RetryOutcome
 from actidoo_wfe.wf.error_schema import set_nested_error
 from actidoo_wfe.wf.exceptions import (
     AttachmentNotFoundException,
     InvalidWorkflowSpecException,
+    PageNotFoundError,
     TaskAlreadyAssignedToDifferentUserException,
     TaskCannotBeUnassignedException,
     TaskIsNotInReadyUsertasksException,
@@ -45,6 +52,8 @@ from actidoo_wfe.wf.models import (
     WorkflowInstanceTaskAttachment,
     WorkflowMessage,
 )
+from actidoo_wfe.wf.registry_data_model import create_registered_data_model_tables
+from actidoo_wfe.wf.registry_data_source import data_source_registry
 from actidoo_wfe.wf.repository import (
     store_attachment,
     store_attachment_for_task,
@@ -55,6 +64,7 @@ from actidoo_wfe.wf.service_form import (
     iterate_and_replace_datauri,
     make_uischema_read_only,
 )
+from actidoo_wfe.wf.service_pages import Area, AreaEntry, Page, PageDescriptor, area_registry, page_registry, validate_pages
 from actidoo_wfe.wf.types import (
     Attachment,
     ReactJsonSchemaFormData,
@@ -71,8 +81,36 @@ from actidoo_wfe.wf.types import (
     WorkflowStateResponse,
     WorkflowStatisticsRepresentation,
 )
+from actidoo_wfe.wf.types_data_source import AggregateResponse, RecordsResponse, VersionChainResponse
+from actidoo_wfe.wf.types_page import AreaEntryResponse, AreaResponse, PageResponse, TaskFormResponse
 
 log = logging.getLogger(__name__)
+
+
+def initialize_workflow_extensions(engine: Engine) -> None:
+    """Validate all declarations after extension discovery and schedule new projection revisions."""
+    for kind, errors in (
+        ("data sources", data_source_registry.validate(workflow_exists=service_workflow.can_load_workflow)),
+        ("projections", service_projections.projection_registry.validate(workflow_exists=service_workflow.can_load_workflow)),
+        ("pages", validate_pages()),
+    ):
+        if errors:
+            raise ValueError(f"Invalid {kind}:\n  " + "\n  ".join(errors))
+    for warning in area_registry.disagreements():
+        log.warning("Menu: %s", warning)
+
+    # Day buckets need MySQL's named time zone tables.
+    if settings.time_zone != "UTC":
+        with engine.connect() as connection:
+            if connection.scalar(text("SELECT CONVERT_TZ('2000-01-01 00:00:00', '+00:00', :zone)"), {"zone": settings.time_zone}) is None:
+                raise ValueError(f"TIME_ZONE '{settings.time_zone}' is unknown to the database: load its time zone tables.")
+
+    # Bundled demo tables have no extension migration.
+    if settings.show_test_workflows:
+        create_registered_data_model_tables(engine)
+        service_projections.create_registered_projection_tables(engine)
+    with Session(engine) as db:
+        service_projections.sync_projections(db)
 
 
 def _resolve_workflow_start(db: Session, name: str | None, user_id: uuid.UUID, copy_from: uuid.UUID | None):
@@ -245,15 +283,15 @@ def _build_workflow_preview(db: Session, name: str, user_rep: UserRepresentation
     )
 
     if enriched_task.uischema and enriched_task.jsonschema:
+        form_data = enriched_task.data if isinstance(enriched_task.data, dict) else None
         (
             enriched_task.uischema,
             enriched_task.jsonschema,
         ) = make_uischema_read_only(
             enriched_task.uischema,
             jsonschema=enriched_task.jsonschema,
-            workflow=workflow,
-            task_id=first_task.id,
-            form_data=enriched_task.data if isinstance(enriched_task.data, dict) else None,
+            resolve_options=lambda path: service_workflow.get_options_for_property(workflow=workflow, task_id=first_task.id, property_path=path, form_data=form_data),
+            form_data=form_data,
         )
 
     workflow_rep.task = enriched_task
@@ -497,10 +535,13 @@ def bff_get_workflows_with_usertasks(
     bff_table_request_params: BffTableQuerySchemaBase,
     user_id: uuid.UUID,
     state: Literal["ready", "completed"],
+    workflow_names: set[str] | None = None,
 ):
     user = get_user(db=db, user_id=user_id)
     delegate_targets = _get_delegate_targets_for_user(db=db, user_id=user_id)
-    instances: CursorPaginatedDataSchema[WorkflowInstanceRepresentation] = views.bff_get_workflows_with_usertasks(db=db, bff_table_request_params=bff_table_request_params, user_id=user_id, state=state)
+    instances: CursorPaginatedDataSchema[WorkflowInstanceRepresentation] = views.bff_get_workflows_with_usertasks(
+        db=db, bff_table_request_params=bff_table_request_params, user_id=user_id, state=state, workflow_names=workflow_names
+    )
 
     for instance in instances.ITEMS:
         if not workflow_providers.workflow_definition_available(instance.name):
@@ -1644,8 +1685,8 @@ def _number_range_visibility(db: Session, user_id: uuid.UUID) -> set[str] | None
     return get_workflow_names_the_user_is_admin_for(db=db, user_id=user_id)
 
 
-def bff_admin_get_number_ranges(db: Session, user_id: uuid.UUID) -> list[views_data_model.NumberRangeSummary]:
-    return views_data_model.number_range_summaries(db=db, allowed_workflow_names=_number_range_visibility(db, user_id))
+def bff_admin_get_number_ranges(db: Session, user_id: uuid.UUID) -> list[views_number_ranges.NumberRangeSummary]:
+    return views_number_ranges.number_range_summaries(db=db, allowed_workflow_names=_number_range_visibility(db, user_id))
 
 
 def bff_admin_get_number_range_allocations(
@@ -1654,5 +1695,184 @@ def bff_admin_get_number_range_allocations(
     range_name: str,
     bff_table_request_params: BffTableQuerySchemaBase,
 ):
-    descriptor = views_data_model.get_visible_number_range(range_name, _number_range_visibility(db, user_id))
-    return views_data_model.number_range_allocations(db=db, model=descriptor.model_class, bff_table_request_params=bff_table_request_params)
+    descriptor = views_number_ranges.get_visible_number_range(range_name, _number_range_visibility(db, user_id))
+    return views_number_ranges.number_range_allocations(db=db, model=descriptor.model_class, bff_table_request_params=bff_table_request_params)
+
+
+def _open_page(db: Session, user_id: uuid.UUID, page_name: str) -> tuple[PageDescriptor, UserRepresentation]:
+    """The page and the requesting user, if the user may open the page."""
+    descriptor = page_registry.get(page_name)
+    user = get_user(db, user_id)
+    if not user.roles & set(descriptor.roles):
+        raise PageNotFoundError(f"Page '{page_name}' is not open to the user")
+    return descriptor, user
+
+
+@contextmanager
+def _discarding_changes(db: Session) -> Iterator[None]:
+    """Roll back side effects of extension code during a read request."""
+    savepoint = db.begin_nested()
+    try:
+        yield
+    finally:
+        savepoint.rollback()
+
+
+def render_page(*, db: Session, user_id: uuid.UUID, page_name: str, values: Mapping[str, str]) -> PageResponse:
+    """The page as a list of blocks. ``values`` are the inputs and selections from the address of the page."""
+    descriptor, user = _open_page(db, user_id, page_name)
+    page = Page(descriptor=descriptor, user=user, db=db, values=values)
+    with _discarding_changes(db):
+        descriptor.render(page)
+        return PageResponse(
+            name=descriptor.name,
+            title=translate_label(descriptor.title, descriptor.catalog, user.locale) if descriptor.title else descriptor.name,
+            blocks=page.blocks,
+            time_zone=settings.time_zone,
+        )
+
+
+@contextmanager
+def _read_page_source(db: Session, user_id: uuid.UUID, page_name: str, source_name: str) -> Iterator[UserRepresentation]:
+    page, user = _open_page(db, user_id, page_name)
+    page.require_source(source_name)
+    with _discarding_changes(db):
+        yield user
+
+
+def list_page_records(*, db: Session, user_id: uuid.UUID, page_name: str, source_name: str, params: dict, query_params: QueryParams) -> RecordsResponse:
+    """One page of the records of a source that the page declares."""
+    with _read_page_source(db, user_id, page_name, source_name) as user:
+        return service_data_sources.list_records(db=db, user=user, source_name=source_name, params=params, query_params=query_params)
+
+
+def get_page_aggregate(
+    *,
+    db: Session,
+    user_id: uuid.UUID,
+    page_name: str,
+    source_name: str,
+    params: dict,
+    measure: str,
+    field: str | None = None,
+    group_by: str | None = None,
+    bucket: str | None = None,
+) -> AggregateResponse:
+    """A count, sum or average over the records of a source that the page declares."""
+    with _read_page_source(db, user_id, page_name, source_name) as user:
+        return service_data_sources.aggregate(db=db, user=user, source_name=source_name, params=params, measure=measure, field=field, group_by=group_by, bucket=bucket)
+
+
+def export_page_records(*, db: Session, user_id: uuid.UUID, page_name: str, source_name: str, params: dict, query_params: QueryParams) -> tuple[str, str]:
+    """The records of a source that the page declares as CSV, and a name for the file."""
+    with _read_page_source(db, user_id, page_name, source_name) as user:
+        return service_data_sources.export_records_csv(db=db, user=user, source_name=source_name, params=params, query_params=query_params)
+
+
+def get_page_record_versions(*, db: Session, user_id: uuid.UUID, page_name: str, source_name: str, params: dict, key: str) -> VersionChainResponse:
+    """The versions of a record of a data model that a declared source delivers to the user."""
+    with _read_page_source(db, user_id, page_name, source_name) as user:
+        return service_data_sources.record_versions(db=db, user=user, source_name=source_name, params=params, key=key)
+
+
+def get_page_record_file(*, db: Session, user_id: uuid.UUID, page_name: str, source_name: str, params: dict, key: str, version: int, file_hash: str) -> FileContent:
+    """A file that one version of such a record holds."""
+    with _read_page_source(db, user_id, page_name, source_name) as user:
+        return service_data_sources.load_record_file(db=db, user=user, source_name=source_name, params=params, key=key, version=version, file_hash=file_hash)
+
+
+def start_page_record_action(*, db: Session, user_id: uuid.UUID, page_name: str, source_name: str, params: dict, key: str, action: str) -> uuid.UUID:
+    """Start the follow-up workflow that a record of a declared source offers the user."""
+    with _read_page_source(db, user_id, page_name, source_name) as user:
+        target, seed = service_data_sources.record_action(db=db, user=user, source_name=source_name, params=params, key=key, action_key=action)
+    return start_workflow(db=db, name=target, user_id=user.id, initial_task_data=seed, trusted_seed=True)
+
+
+def get_page_task_form(*, db: Session, user_id: uuid.UUID, page_name: str, source_name: str, params: dict, instance_id: uuid.UUID, task_id: uuid.UUID) -> TaskFormResponse:
+    """The read-only form of a completed user task of an instance that the source delivers."""
+    with _read_page_source(db, user_id, page_name, source_name) as user:
+        form = service_data_sources.source_task_form(db=db, user=user, source_name=source_name, params=params, instance_id=instance_id, task_id=task_id)
+    return TaskFormResponse(task_id=str(form.task_id), title=form.title, jsonschema=form.jsonschema, uischema=form.uischema, data=form.data)
+
+
+def get_page_task_form_file(*, db: Session, user_id: uuid.UUID, page_name: str, source_name: str, params: dict, instance_id: uuid.UUID, task_id: uuid.UUID, file_hash: str) -> FileContent:
+    """A file of such a form."""
+    with _read_page_source(db, user_id, page_name, source_name) as user:
+        return service_data_sources.source_task_file(db=db, user=user, source_name=source_name, params=params, instance_id=instance_id, task_id=task_id, file_hash=file_hash)
+
+
+def list_areas(*, db: Session, user_id: uuid.UUID) -> list[AreaResponse]:
+    """The areas of the menu with the entries the user may use.
+
+    A page needs one of its roles and a workflow must be startable by the user.
+    An area without a visible entry is left out.
+
+    An area also names its workflows: those it starts, whether or not the user
+    may start them, since they may still have tasks in them, and those that the
+    sources of its pages read, for the pages the user may open.
+    """
+    user = get_user(db, user_id)
+    pages = {page.name: page for page in page_registry.all() if user.roles & set(page.roles)}
+    startable = set(service_workflow.get_allowed_workflow_names_to_start(user))
+
+    def entry_label(area: Area, entry: AreaEntry) -> str | None:
+        """The label of the entry, or ``None`` if the user may not use what it leads to."""
+        if entry.kind == "page":
+            page = pages.get(entry.target)
+            own = (translate_label(page.title, page.catalog, user.locale) if page.title else page.name) if page else None
+        else:
+            own = service_workflow.get_workflow_title_cached(entry.target, user.locale) if entry.target in startable else None
+        if own is None:
+            return None
+        return translate_label(entry.label, area.catalog, user.locale) if entry.label else own
+
+    def workflows_of(area: Area) -> list[str]:
+        names: list[str] = []
+        for entry in area.entries:
+            if entry.kind == "workflow_start":
+                names.append(entry.target)
+            elif entry.kind == "page" and entry.target in pages:
+                names += [workflow for source in pages[entry.target].sources for workflow in data_source_registry.get(source).workflows]
+        # Each once, in the order of the entries.
+        return list(dict.fromkeys(names))
+
+    result: list[tuple[tuple, AreaResponse]] = []
+    for area in area_registry.areas():
+        entries = [AreaEntryResponse(kind=entry.kind, target=entry.target, label=label) for entry in area.entries if (label := entry_label(area, entry)) is not None]
+        if entries:
+            label = translate_label(area.label, area.catalog, user.locale) if area.label else None
+            # Areas with an order come first, by it; the rest follow by name.
+            result.append(((area.order is None, area.order or 0, (label or area.id).lower()), AreaResponse(id=area.id, label=label, entries=entries, workflows=workflows_of(area))))
+    return [area for _, area in sorted(result, key=lambda ordered: ordered[0])]
+
+
+def _require_projection_admin(db: Session, user_id: uuid.UUID, projection: str | None = None) -> None:
+    if not is_global_admin(db, user_id):
+        raise UserMayNotAdministrateThisWorkflowException("Projection administration requires wf-admin")
+    if projection is not None:
+        service_projections.projection_registry.get(projection)
+
+
+def admin_list_projections(db: Session, user_id: uuid.UUID) -> list[service_projections.ProjectionStatus]:
+    _require_projection_admin(db, user_id)
+    return service_projections.overview(db)
+
+
+def admin_projection_failures(db: Session, user_id: uuid.UUID, projection: str, params: BffTableQuerySchemaBase) -> PaginatedData:
+    _require_projection_admin(db, user_id, projection)
+    return service_projections.failures(db, projection, params)
+
+
+def admin_projection_runs(db: Session, user_id: uuid.UUID, projection: str, params: BffTableQuerySchemaBase) -> PaginatedData:
+    _require_projection_admin(db, user_id, projection)
+    return service_projections.runs(db, projection, params)
+
+
+def admin_retry_projection(db: Session, user_id: uuid.UUID, projection: str, instance_id: uuid.UUID | None) -> int:
+    _require_projection_admin(db, user_id, projection)
+    return service_projections.retry(db, projection, instance_id)
+
+
+def admin_rebuild_projection(db: Session, user_id: uuid.UUID, projection: str) -> bool:
+    _require_projection_admin(db, user_id, projection)
+    return service_projections.request_rebuild(db, projection)

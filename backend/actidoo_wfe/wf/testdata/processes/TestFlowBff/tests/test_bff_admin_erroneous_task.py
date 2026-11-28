@@ -98,6 +98,17 @@ def _get_task(client: Client, task_id: uuid.UUID):
     return tasks[0]
 
 
+def _instance_has_error(client: Client, workflow_instance_id: uuid.UUID) -> bool:
+    response = client.root_client.post(
+        url=client.root_client.app.url_path_for("bff_admin_get_all_workflow_instances"),
+        params={"f_id": str(workflow_instance_id)},
+        json={},
+    )
+    assert response.status_code == 200
+    (instance,) = response.json()["ITEMS"]
+    return instance["has_task_in_error_state"]
+
+
 def _edit_task_data(client: Client, task_id: uuid.UUID, **flags) -> None:
     """What an administrator does in the task's data editor before a retry:
     take the data as it is and set ``flags`` for what should fail next."""
@@ -203,6 +214,20 @@ class TestRetryOutcome:
             # Read through the endpoint: the dummy's own session still sees its
             # pre-retry snapshot.
             assert task.workflow_instance.is_completed
+
+    def test_the_instance_shows_the_error_only_while_a_task_is_erroneous(self, db_engine_ctx, probe):
+        with db_engine_ctx():
+            workflow, task_id = _start_with_erroneous_task(SessionLocal())
+
+            client = Client()
+            with override_get_user(client=client, user=workflow.user("admin").user), disable_role_check(client):
+                while_erroneous = _instance_has_error(client, workflow.workflow_instance_id)
+                probe.external_down = False
+                _retry(client, task_id)
+                after_the_retry = _instance_has_error(client, workflow.workflow_instance_id)
+
+            assert while_erroneous is True
+            assert after_the_retry is False
 
     def test_retrying_a_step_that_already_succeeded_is_rejected_without_a_500(self, db_engine_ctx, probe):
         """A second click while the first request already completed the step:

@@ -32,6 +32,7 @@ import { useTranslation } from '@/i18n';
 import { addToast } from '@/store/ui/actions';
 import { WeToastContent } from '@/utils/components/WeToast';
 import { getApiUrl } from '@/services/ApiService';
+import { showsOpenTask } from '@/utils/instancePath';
 import {
   buildEvaluationContext,
   buildMaskedParentContext,
@@ -132,7 +133,7 @@ export default function CustomArrayFieldTemplate<
     const defaultRepetitions =
       typeof defaultRepetitionsRaw === 'number' ? defaultRepetitionsRaw : 0;
 
-    if (defaultRepetitions > 0 && location?.pathname?.includes('/tasks/open/')) {
+    if (defaultRepetitions > 0 && showsOpenTask(location?.pathname ?? '')) {
       // uiOptions["defaultRepetitions"] -> the initial number of displayed items in a dynamic list as the user configured it
       // props.schema.minItems -> the minimum number of items the user has to submit
       // props.items -> the actual display items how RJSF calculated it (unfortunately based on props.schema.minItems)

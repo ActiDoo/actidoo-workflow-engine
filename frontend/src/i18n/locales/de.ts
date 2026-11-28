@@ -13,6 +13,7 @@ export const de = {
     tasks: 'Aufgaben',
     myWorkflows: 'Meine Workflows',
     data: 'Daten',
+    areas: 'Bereiche',
     admin: 'Admin',
     adminWorkflows: 'Workflows',
     adminTasks: 'Aufgaben',
@@ -20,6 +21,7 @@ export const de = {
     adminUsers: 'Benutzer',
     statistics: 'Statistiken',
     numberRanges: 'Nummernkreise',
+    projections: 'Projektionen',
     systemInformation: 'Systeminformationen',
     userSettings: 'Benutzereinstellungen',
   },
@@ -393,6 +395,56 @@ export const de = {
     noScopes: 'Noch keine Nummer vergeben.',
     notFound: 'Nummernkreis nicht gefunden.',
   },
+  projections: {
+    title: 'Projektionen',
+    intro:
+      'Tabellen, die Extensions aus Workflow-Instanzen ableiten. Die Engine aktualisiert sie im Hintergrund.',
+    projection: 'Projektion',
+    workflow: 'Workflow',
+    revision: 'Revision',
+    state: 'Zustand',
+    status: {
+      rebuilding: 'Neuaufbau ({{done}} von {{of}})',
+      updating: 'Wird aktualisiert',
+      up_to_date: 'Aktuell',
+    },
+    pending: 'Offen',
+    oldestPending: 'Ältester offener Stand seit',
+    failed: 'Fehlgeschlagen',
+    lastSuccess: 'Letzter Erfolg',
+    noProjections: 'Es sind keine Projektionen registriert.',
+    notFound: 'Projektion nicht gefunden.',
+    refresh: 'Aktualisieren',
+    rebuild: 'Neu aufbauen',
+    rebuildConfirm:
+      'Die Zeilen dieser Projektion für jede Workflow-Instanz neu aufbauen? Bis eine Instanz neu aufgebaut ist, sehen Leser ihre bisherigen Zeilen.',
+    rebuildStarted: 'Der Neuaufbau wurde angefordert.',
+    rebuildRunning: 'Ein Neuaufbau läuft bereits.',
+    retryAll: 'Alle fehlgeschlagenen wiederholen',
+    retry: 'Wiederholen',
+    retried: 'Aktualisierungen, die erneut versucht werden: {{count}}',
+    actionError: 'Die Aktion ist fehlgeschlagen.',
+    failures: 'Fehlgeschlagene Workflow-Instanzen',
+    noFailures: 'Keine Aktualisierung ist fehlgeschlagen.',
+    instance: 'Workflow-Instanz',
+    attempts: 'Versuche',
+    lastAttempt: 'Letzter Versuch',
+    error: 'Fehler',
+    runs: 'Verlauf',
+    runsNote:
+      'Der Verlauf hält abgeschlossene Versuche für eine begrenzte Zeit. Was fehlgeschlagen ist, bleibt oben aufgeführt, bis es erneut versucht wird.',
+    finishedAt: 'Beendet',
+    outcome: 'Ergebnis',
+    outcomes: {
+      published: 'Veröffentlicht',
+      failed: 'Fehlgeschlagen',
+    },
+    workflowRevision: 'Revision der Instanz',
+    duration: 'Dauer',
+    rows: 'Zeilen',
+    detail: 'Detail',
+    showDetail: 'Anzeigen',
+  },
   adminUsers: {
     list: {
       username: 'Benutzername',
@@ -565,11 +617,6 @@ export const de = {
     modelName: 'Name',
     rowCount: 'Anzahl',
     exportCsv: 'CSV exportieren',
-    processes: 'Prozesse',
-    processesHeader: 'Beteiligte Prozesse',
-    processesInfo:
-      'Diese Prozesse arbeiten mit den hier angezeigten Daten - sie legen Datensätze an oder ändern sie. Diese Liste ist rein informativ: Aktionen löst du direkt in den Tabellenzeilen aus. Ein Klick auf einen Eintrag öffnet das zugehörige Prozessdiagramm.',
-    processesEmpty: 'Kein von dir startbarer Prozess nutzt dieses Datenmodell.',
     startSuccess: 'Workflow gestartet.',
     startError: 'Workflow konnte nicht gestartet werden.',
     confirmStartHeader: 'Workflow starten',
@@ -585,7 +632,6 @@ export const de = {
     actionsOnlyOnCurrent: 'Aktionen sind nur auf der aktuellen Version verfügbar.',
     backToCurrent: 'Zur aktuellen Version',
     notFound: 'Datensatz nicht gefunden.',
-    openDiagramHint: 'Prozessdiagramm öffnen',
     showFullIds: 'Vollständige IDs anzeigen',
     shortenIds: 'IDs verkürzt anzeigen',
     versionAction: {
@@ -595,5 +641,43 @@ export const de = {
     filter: {
       all: 'Alle',
     },
+  },
+  pages: {
+    notFound: 'Diese Seite gibt es nicht, oder du darfst sie nicht öffnen.',
+    loadingError: 'Die Seite konnte nicht geladen werden. Bitte lade die Seite neu.',
+    unknownBlock:
+      'Dieser Teil der Seite kann nicht angezeigt werden. Bitte lade die Seite neu, um die aktuelle Version zu erhalten.',
+    formUnavailable: 'Das Formular kann nicht angezeigt werden.',
+    timeZone: 'Tage werden in der Zeitzone {{zone}} gezählt.',
+    table: {
+      behind:
+        'Die Daten werden gerade aktualisiert. Einige Datensätze zeigen möglicherweise noch nicht ihren letzten Stand.',
+    },
+    figure: {
+      error: 'Konnte nicht geladen werden',
+    },
+    chart: {
+      error: 'Das Diagramm konnte nicht geladen werden.',
+      empty: 'Es gibt nichts anzuzeigen.',
+      noValue: 'Ohne Angabe',
+      moreGroups: 'Es werden nur die Gruppen mit den höchsten Werten angezeigt.',
+      moreBuckets: 'Es wird nur der jüngste Zeitraum angezeigt.',
+    },
+    timeline: {
+      state: {
+        ready: 'Offen',
+        completed: 'Erledigt',
+        error: 'Fehlgeschlagen',
+        cancelled: 'Abgebrochen',
+      },
+      showForm: 'Formular anzeigen',
+    },
+  },
+  areas: {
+    empty: 'Hier gibt es noch nichts für dich.',
+    notFound: 'Diesen Bereich gibt es nicht, oder er enthält nichts für dich.',
+    confirmStart: 'Möchtest du diesen Workflow starten?',
+    tasks: 'Meine Aufgaben',
+    tasksEmpty: 'Hier wartet keine Aufgabe auf dich.',
   },
 };

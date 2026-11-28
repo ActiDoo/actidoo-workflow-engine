@@ -7,8 +7,8 @@ from typing import Type, TypeVar
 from fastapi.testclient import TestClient
 from pydantic import BaseModel
 
-from actidoo_wfe.fastapi import app as root_app
 from actidoo_wfe.wf.constants import BFF_CLIENT_VERSION_HEADER, BFF_CONTRACT_VERSION
+from actidoo_wfe.fastapi import app as root_app
 
 log: logging.Logger = logging.getLogger(__name__)
 

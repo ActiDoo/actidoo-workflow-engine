@@ -9,15 +9,13 @@ import {
   Route,
 } from 'react-router-dom';
 
-import React, { Suspense, useEffect } from 'react';
+import React, { Suspense } from 'react';
 import { PcErrorView, type PcNavigationLink, PcPageWrapper } from '@/ui5-components';
 import { BusyIndicator } from '@ui5/webcomponents-react';
 import { logout } from '@/services/AuthService';
 import { environment } from '@/environment';
-import { useDispatch, useSelector } from 'react-redux';
+import { useSelector } from 'react-redux';
 import { type State } from '@/store';
-import { WeDataKey } from '@/store/generic-data/setup';
-import { getRequest } from '@/store/generic-data/actions';
 import { AuthWrapper } from '@/auth/AuthWrapper';
 import { DialogStartWorkflow } from '@/utils/fragments/DialogStartWorkflow';
 import { WorkflowState } from '@/models/models';
@@ -26,11 +24,19 @@ import Statistics from '@/pages/statistics/Statistics';
 import AdminInfo from '@/pages/admin/info/AdminInfo';
 import UserSettings from '@/pages/user-settings/UserSettings';
 import { useTranslation } from '@/i18n';
+import { AreaIndex, AreaNoTask } from '@/pages/areas/AreaLayout';
+import { useAreas } from '@/pages/areas/useAreas';
 const AdminNumberRanges = React.lazy(
   async () => await import('@/pages/admin/number-ranges/AdminNumberRanges')
 );
 const AdminNumberRangeDetails = React.lazy(
   async () => await import('@/pages/admin/number-ranges/AdminNumberRangeDetails')
+);
+const AdminProjections = React.lazy(
+  async () => await import('@/pages/admin/projections/AdminProjections')
+);
+const AdminProjectionDetails = React.lazy(
+  async () => await import('@/pages/admin/projections/AdminProjectionDetails')
 );
 
 // Actually lazy loading is not necessary, but it will help to keep the initial JS file(s) smaller and speed up the initial loading
@@ -78,27 +84,18 @@ const StartWorkflowPreview = React.lazy(
 const About = React.lazy(async () => await import('@/pages/about/About'));
 const AboutHelp = React.lazy(async () => await import('@/pages/about/AboutHelp'));
 const AboutNotices = React.lazy(async () => await import('@/pages/about/AboutNotices'));
-const DataModels = React.lazy(async () => await import('@/pages/data/DataModels'));
-const DataModelTable = React.lazy(async () => await import('@/pages/data/DataModelTable'));
-const DataModelDetail = React.lazy(async () => await import('@/pages/data/DataModelDetail'));
+const AreasOverview = React.lazy(async () => await import('@/pages/areas/AreasOverview'));
+const AreaLayout = React.lazy(async () => await import('@/pages/areas/AreaLayout'));
+const RecordDetail = React.lazy(async () => await import('@/pages/extension-pages/RecordDetail'));
+const PageView = React.lazy(async () => await import('@/pages/extension-pages/PageView'));
 const Wrapper: React.FC = () => {
   const { t } = useTranslation();
-  const dispatch = useDispatch();
   const loginState = useSelector((state: State) => state.auth.loginState.data);
   const user = useSelector((state: State) => state.data['wfe-user']?.data);
-  const dataModels = useSelector(
-    (state: State) => state.data[WeDataKey.WORKFLOW_DATA_MODELS]?.data
-  );
+  const areas = useAreas();
   const brandLogoUrl = `${import.meta.env.BASE_URL}branding/logo.svg`;
   // Deployment-configurable app title (APP_TITLE); falls back to the i18n default.
   const appTitle = environment.appTitle ?? t('layout.appTitle');
-
-  // The data viewer only makes sense when the user actually sees content; fetch
-  // the visible models once (Wrapper renders authenticated only) and gate the
-  // nav entry on the result. The /data route itself stays reachable via URL.
-  useEffect(() => {
-    dispatch(getRequest(WeDataKey.WORKFLOW_DATA_MODELS));
-  }, [dispatch]);
 
   const navigation: PcNavigationLink[] = [
     {
@@ -113,11 +110,13 @@ const Wrapper: React.FC = () => {
     },
   ];
 
-  if ((dataModels?.length ?? 0) > 0) {
+  // The areas hold what extensions offer: pages and workflow starts.
+  // The entry only makes sense when there is something in them for the user.
+  if ((areas.data?.length ?? 0) > 0) {
     navigation.push({
-      title: t('navigation.data'),
-      to: '/data',
-      activeRoute: '/data',
+      title: t('navigation.areas'),
+      to: '/areas',
+      activeRoute: '/areas',
     });
   }
 
@@ -132,6 +131,7 @@ const Wrapper: React.FC = () => {
     ];
 
     if (loginState?.can_access_wf_admin) {
+      subNav.push({ title: t('navigation.projections'), to: '/admin/projections' });
       subNav.push({ title: t('navigation.statistics'), to: '/statistics' });
       subNav.push({ title: t('navigation.systemInformation'), to: '/admin/sysinfo' });
     }
@@ -320,6 +320,16 @@ const router = createBrowserRouter(
           errorElement={<PcErrorView />}
         />
         <Route
+          path="/admin/projections"
+          element={<AdminProjections />}
+          errorElement={<PcErrorView />}
+        />
+        <Route
+          path="/admin/projections/:projectionName"
+          element={<AdminProjectionDetails />}
+          errorElement={<PcErrorView />}
+        />
+        <Route
           path="/workflow-diagram/:name"
           element={<WorkflowDiagram />}
           errorElement={<PcErrorView />}
@@ -334,17 +344,32 @@ const router = createBrowserRouter(
           <Route path="help" element={<AboutHelp />} errorElement={<PcErrorView />} />
           <Route path="notices" element={<AboutNotices />} errorElement={<PcErrorView />} />
         </Route>
-        <Route path="/data" element={<DataModels />} errorElement={<PcErrorView />} />
+        <Route path="/areas" element={<AreasOverview />} errorElement={<PcErrorView />} />
+        <Route path="/areas/:areaId" element={<AreaLayout />} errorElement={<PcErrorView />}>
+          <Route index element={<AreaIndex />} />
+          {/* The tasks of the area's workflows open beside the navigation. */}
+          <Route path="instances" element={<AreaNoTask />} />
+          <Route
+            path="instances/:workflowId"
+            element={<TaskContent state={WorkflowState.READY} />}
+          />
+          <Route
+            path="instances/:workflowId/:taskId"
+            element={<SingleTask state={WorkflowState.READY} />}
+          />
+          <Route path="pages/:pageName" element={<PageView />} errorElement={<PcErrorView />} />
+          <Route
+            path="pages/:pageName/records/:sourceName/:recordId"
+            element={<RecordDetail />}
+            errorElement={<PcErrorView />}
+          />
+        </Route>
         <Route
-          path="/data/:modelName"
-          element={<DataModelTable />}
+          path="/pages/:pageName/records/:sourceName/:recordId"
+          element={<RecordDetail />}
           errorElement={<PcErrorView />}
         />
-        <Route
-          path="/data/:modelName/:recordId"
-          element={<DataModelDetail />}
-          errorElement={<PcErrorView />}
-        />
+        <Route path="/pages/:pageName" element={<PageView />} errorElement={<PcErrorView />} />
       </Route>
     </Route>
   ),

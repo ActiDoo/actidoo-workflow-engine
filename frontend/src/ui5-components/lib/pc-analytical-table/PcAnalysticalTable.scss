@@ -26,6 +26,12 @@
 }
 
 
+/* The selected row carries a bar in the brand color. Its background alone is the
+   one of a row under the pointer. */
+[class*='AnalyticalTable_tr_'][data-is-selected] {
+   box-shadow: inset 0.25rem 0 0 var(--color-brand-primary);
+}
+
 div[class*='TableColumnHeader'] > ui5-icon[name='sort-ascending'],
 div[class*='TableColumnHeader'] > ui5-icon[name='sort-descending']
 {

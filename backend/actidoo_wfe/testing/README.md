@@ -11,6 +11,11 @@ Provided fixtures:
 - `db_engine_ctx` – wraps tests in an isolated database lifecycle.
 - `clear_cache` – autouse fixture clearing `actidoo_wfe.cache.Namespace`.
 - `mock_send_text_mail` – captures outgoing text mails for assertions.
+- `isolated_data_model_registry`, `isolated_data_source_registry`, `isolated_projection_registry`, `isolated_page_registry`, `isolated_area_registry`, `isolated_catalogs` – give a test that registers its own data models, data sources, projections, pages, areas or translation catalogs an empty registry and restore the registered ones afterwards.
+
+Provided helpers:
+- `actidoo_wfe.testing.pages.render_page` – renders a registered page for a user. The result gives the blocks by key, the records a table shows and the numbers a key figure or a chart shows.
+- `actidoo_wfe.testing.projections.update_projections` – brings the registered projections up to date at once, as the background work does otherwise.
 
 Provided tests:
 - Every `LC_MESSAGES/*.po` under the collected paths is a test item of its own

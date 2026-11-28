@@ -31,7 +31,7 @@ import pathlib
 import re
 from functools import cache, lru_cache
 from pathlib import Path
-from typing import Callable, List, Optional, Union
+from typing import Callable, Iterable, List, Optional, Union
 
 import pycountry
 from babel import Locale as BabelLocale
@@ -223,6 +223,88 @@ def load_catalog(po_file: Path) -> gettext.GNUTranslations | gettext.NullTransla
     except OSError:
         return gettext.NullTranslations()
     return _load_catalog_cached(str(po_file), mtime_ns)
+
+
+def load_catalog_for_locale(locales_dir: Path, name: str, locale: Optional[str]) -> gettext.GNUTranslations | gettext.NullTranslations:
+    """Load ``<locales_dir>/<locale>/LC_MESSAGES/<name>.po`` for the best matching locale."""
+    available = []
+    if locales_dir.exists():
+        available = [p.name for p in locales_dir.iterdir() if p.is_dir() and (p / "LC_MESSAGES" / f"{name}.po").exists()]
+    chosen = match_translation(user_locale=locale or settings.default_locale, available=available)
+    return load_catalog(locales_dir / chosen / "LC_MESSAGES" / f"{name}.po")
+
+
+# --- Registered catalogs -------------------------------------------------------
+
+_registered_catalogs: dict[str, Path] = {}
+
+
+def register_catalog(catalog_id: str, directory: Union[str, Path]) -> None:
+    """Make a translation catalog known under ``catalog_id``.
+
+    ``directory`` holds ``locales/<locale>/LC_MESSAGES/<catalog_id>.po``. What
+    carries labels names the id to have them translated, see ``translate_label``.
+    """
+    directory = Path(directory)
+    if not directory.is_dir():
+        raise FileNotFoundError(f"Catalog '{catalog_id}': the directory {directory} does not exist")
+    registered = _registered_catalogs.setdefault(catalog_id, directory)
+    if registered != directory:
+        raise ValueError(f"Catalog '{catalog_id}' is already registered with the directory {registered}")
+
+
+def is_catalog_registered(catalog_id: str) -> bool:
+    return catalog_id in _registered_catalogs
+
+
+def translate_label(label: str, catalog_id: Optional[str], locale: Optional[str]) -> str:
+    """A declared label in the user's locale. Without a catalog it stays as written."""
+    if not catalog_id or not label.strip():
+        return label
+    return load_catalog_for_locale(_registered_catalogs[catalog_id] / "locales", catalog_id, locale).gettext(label)
+
+
+def _catalog_directory(catalog_id: str) -> Path:
+    try:
+        return _registered_catalogs[catalog_id]
+    except KeyError:
+        raise KeyError(f"Catalog '{catalog_id}' is not registered. Registered: {sorted(_registered_catalogs)}") from None
+
+
+def write_catalog_template(catalog_id: str, messages: Iterable[str]) -> Path:
+    """Write the template of a registered catalog, ``<directory>/<catalog_id>.pot``, with these message ids."""
+    template = Catalog(locale=None, project=catalog_id)
+    for message in dict.fromkeys(message for message in messages if message.strip()):
+        template.add(id=message)
+    pot_path = _catalog_directory(catalog_id) / f"{catalog_id}.pot"
+    with open(pot_path, "wb") as f:
+        write_po(f, template)
+    return pot_path
+
+
+def update_registered_catalog(catalog_id: str, locale: str) -> Path:
+    """Create or update the ``.po`` of a registered catalog for a locale from its template.
+
+    A translation is kept by its message id. A message the template no longer
+    holds is dropped, a new one starts untranslated.
+    """
+    directory = _catalog_directory(catalog_id)
+    with open(directory / f"{catalog_id}.pot", "rb") as f:
+        template = read_po(f)
+    po_path = directory / "locales" / locale / "LC_MESSAGES" / f"{catalog_id}.po"
+    existing: dict[str, str] = {}
+    if po_path.exists():
+        with open(po_path, "rb") as f:
+            existing = {message.id: message.string for message in read_po(f) if message.id}
+
+    updated = Catalog(locale=locale, project=catalog_id, fuzzy=False)
+    for message in template:
+        if message.id:
+            updated.add(id=message.id, string=existing.get(message.id, ""))
+    po_path.parent.mkdir(parents=True, exist_ok=True)
+    with open(po_path, "wb") as f:
+        write_po(f, updated)
+    return po_path
 
 
 def extract_global_messages() -> Path:

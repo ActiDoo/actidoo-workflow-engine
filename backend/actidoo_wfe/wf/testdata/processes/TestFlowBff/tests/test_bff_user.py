@@ -359,10 +359,10 @@ def test_submit_400_pattern_message_uses_user_locale(db_engine_ctx, monkeypatch,
     po = tmp_path / "Demo.po"
     with po.open("wb") as output:
         write_po(output, catalog)
-    load_translations = service_application.service_i18n._load_translations
+    load_catalog_for_locale = service_application.service_i18n.load_catalog_for_locale
     monkeypatch.setattr(
-        service_application.service_i18n, "_load_translations",
-        lambda process, locale, workflow_dir: load_catalog(po) if locale.startswith("de") else load_translations(process, locale, workflow_dir),
+        service_application.service_i18n, "load_catalog_for_locale",
+        lambda locales_dir, name, locale: load_catalog(po) if locale.startswith("de") else load_catalog_for_locale(locales_dir, name, locale),
     )
     with db_engine_ctx():
         db = SessionLocal()
@@ -612,6 +612,30 @@ def test_get_workflow_instances_with_tasks_ready(db_engine_ctx):
         assert any(i.id == workflow.workflow_instance_id for i in parsed.ITEMS)
         # cursor responses carry no total count
         assert "COUNT" not in response.json()
+
+
+def test_the_list_of_instances_with_tasks_can_be_limited_to_workflows(db_engine_ctx):
+    with db_engine_ctx():
+        db = SessionLocal()
+        workflow = _start_bff_workflow(db)
+        user = workflow.user("initiator").user
+        other = service_application.start_workflow(db=db, name="TestFlow_SelectOne", user_id=user.id)
+        db.commit()
+
+        client = Client()
+
+        def ids(params):
+            response = client.root_client.post(client.root_client.app.url_path_for("get_workflow_instances_with_tasks", state="ready"), params=params, json={})
+            assert response.status_code == 200
+            return {item["id"] for item in response.json()["ITEMS"]}
+
+        with override_get_user(client=client, user=user), disable_role_check(client):
+            both = {str(workflow.workflow_instance_id), str(other)}
+            # Without the parameter the list is what it was.
+            assert ids({}) == both
+            assert ids({"workflow_name": [WF_NAME]}) == {str(workflow.workflow_instance_id)}
+            assert ids({"workflow_name": [WF_NAME, "TestFlow_SelectOne"]}) == both
+            assert ids({"workflow_name": ["NoSuchWorkflow"]}) == set()
 
 
 def test_cursor_encode_decode_roundtrip():

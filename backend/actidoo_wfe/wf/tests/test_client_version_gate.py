@@ -16,22 +16,25 @@ from __future__ import annotations
 
 import pytest
 
-from actidoo_wfe.fastapi import app as root_app
 from actidoo_wfe.wf.constants import BFF_CLIENT_VERSION_HEADER, BFF_CLIENT_VERSION_IGNORE, BFF_CONTRACT_VERSION
+from actidoo_wfe.fastapi import app as root_app
 from actidoo_wfe.wf.tests.helpers.client import Client
 
-# A representative route from each of the three gated BFF routers, with the method
+# A representative route from each of the gated BFF routers, with the method
 # it accepts - a wrong method is answered with 405 during routing, before any
 # dependency runs, so it would never reach the gate.
 BFF_ROUTES = [
     ("bff_user", "get_my_wfe_user", "POST"),
     ("bff_admin", "bff_admin_system_information", "GET"),
-    ("bff_user_data_model", "list_models", "GET"),
+    ("data_bff_admin", "data_bff_admin_get_projections", "GET"),
+    ("pages_bff_user", "pages_render_page", "GET"),
 ]
+
+PATH_PARAMS = {"pages_render_page": {"page_name": "any"}}
 
 
 def _call(client: Client, route_name: str, method: str = "GET"):
-    return client.root_client.request(method=method, url=root_app.url_path_for(route_name), json={})
+    return client.root_client.request(method=method, url=root_app.url_path_for(route_name, **PATH_PARAMS.get(route_name, {})), json={})
 
 
 @pytest.mark.parametrize("router,route_name,method", BFF_ROUTES)
@@ -132,8 +135,8 @@ def test_values_that_only_look_like_the_sentinel_are_still_refused(sent):
 @pytest.mark.parametrize(
     "route_name,params",
     [
-        ("export_data_model_csv", {"model_name": "AnyModel"}),
-        ("download_data_model_attachment", {"model_name": "AnyModel", "row_id": "00000000-0000-0000-0000-000000000001", "version": "1", "file_hash": "h"}),
+        ("pages_export_records", {"page_name": "any", "source_name": "any"}),
+        ("pages_download_record_attachment", {"page_name": "any", "source_name": "any", "key": "00000000-0000-0000-0000-000000000001", "version": "1", "file_hash": "h"}),
     ],
 )
 def test_downloads_the_browser_opens_directly_are_ungated(route_name, params):

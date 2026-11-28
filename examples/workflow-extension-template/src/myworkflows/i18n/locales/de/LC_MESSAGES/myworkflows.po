@@ -1,0 +1,98 @@
+# German translations for myworkflows.
+# Copyright (C) 2026 ORGANIZATION
+# This file is distributed under the same license as the myworkflows
+# project.
+# FIRST AUTHOR <EMAIL@ADDRESS>, 2026.
+#
+msgid ""
+msgstr ""
+"Project-Id-Version: myworkflows VERSION\n"
+"Report-Msgid-Bugs-To: EMAIL@ADDRESS\n"
+"POT-Creation-Date: 2026-11-14 11:06+0000\n"
+"PO-Revision-Date: YEAR-MO-DA HO:MI+ZONE\n"
+"Last-Translator: FULL NAME <EMAIL@ADDRESS>\n"
+"Language: de\n"
+"Language-Team: de <LL@li.org>\n"
+"Plural-Forms: nplurals=2; plural=(n != 1);\n"
+"MIME-Version: 1.0\n"
+"Content-Type: text/plain; charset=utf-8\n"
+"Content-Transfer-Encoding: 8bit\n"
+"Generated-By: Babel 2.17.0\n"
+
+msgid "Onboardings"
+msgstr "Onboardings"
+
+msgid "Customer"
+msgstr "Kunde"
+
+msgid "Status"
+msgstr "Status"
+
+msgid "Waits for"
+msgstr "Wartet auf"
+
+msgid "Waits with"
+msgstr "Liegt bei"
+
+msgid "Started"
+msgstr "Gestartet"
+
+msgid "Started by"
+msgstr "Gestartet von"
+
+msgid "Duration (days)"
+msgstr "Dauer (Tage)"
+
+msgid "Onboard again"
+msgstr "Erneut starten"
+
+msgid "All"
+msgstr "Alle"
+
+msgid "Running"
+msgstr "Laufend"
+
+msgid "Completed"
+msgstr "Abgeschlossen"
+
+msgid "Cancelled"
+msgstr "Abgebrochen"
+
+msgid "Owners of the workflow see every onboarding, everyone else their own."
+msgstr "Owner des Workflows sehen jedes Onboarding, alle anderen ihre eigenen."
+
+msgid "More filters"
+msgstr "Weitere Filter"
+
+msgid "Started since"
+msgstr "Gestartet seit"
+
+msgid "List"
+msgstr "Liste"
+
+msgid "Figures"
+msgstr "Kennzahlen"
+
+msgid "Course"
+msgstr "Verlauf"
+
+msgid "Select an onboarding to see its course."
+msgstr "Ein Onboarding auswählen, um seinen Verlauf zu sehen."
+
+msgid "Start an onboarding"
+msgstr "Onboarding starten"
+
+msgid "Still running"
+msgstr "Noch laufend"
+
+msgid "Average duration in days"
+msgstr "Durchschnittliche Dauer in Tagen"
+
+msgid "Started per month"
+msgstr "Gestartet pro Monat"
+
+msgid "By status"
+msgstr "Nach Status"
+
+msgid "Onboarding"
+msgstr "Onboarding"

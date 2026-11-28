@@ -14,6 +14,8 @@ interface MultiFileRowProps {
   file: PcFile;
   disabled: boolean;
   onRemove: () => void;
+  // Where the file is downloaded when the form is not shown as the task of the route.
+  fileUrl?: (file: PcFile) => string;
 }
 export const MultiFileRow: React.FC<MultiFileRowProps> = props => {
   const dispatch = useDispatch();
@@ -22,6 +24,10 @@ export const MultiFileRow: React.FC<MultiFileRowProps> = props => {
 
   // The download endpoint authorizes per task, so it needs the current task id (from the route).
   const downloadFile = (file: PcFile): void => {
+    if (props.fileUrl) {
+      window.open(props.fileUrl(file));
+      return;
+    }
     if (taskId && file.hash) {
       setIsLoading(() => true);
       loadAndShowFile('user/download_attachment', { task_id: taskId, hash: file.hash })

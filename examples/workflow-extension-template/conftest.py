@@ -23,6 +23,11 @@ def pytest_configure(config):
 
     sys._called_from_test = True  # type: ignore
 
+    # Registers what the engine and this extension declare: workflows, data sources, pages.
+    from actidoo_wfe.venusian_scan import run_venusian_scan
+
+    run_venusian_scan()
+
 
 def pytest_unconfigure(config):
     """Clean up global test markers and storage state."""

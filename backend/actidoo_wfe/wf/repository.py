@@ -19,8 +19,10 @@ from sqlalchemy.orm import Session, joinedload, selectinload
 from sqlalchemy_file import File
 
 from actidoo_wfe.database import is_lock_wait_timeout
+from actidoo_wfe.helpers.datauri import sanitize_metadata_value
 from actidoo_wfe.helpers.time import dt_now_naive
-from actidoo_wfe.wf import events, providers as workflow_providers
+from actidoo_wfe.wf import events, service_projections
+from actidoo_wfe.wf import providers as workflow_providers
 from actidoo_wfe.wf.exceptions import InvalidWorkflowSpecException, WorkflowInstanceBusyException
 from actidoo_wfe.wf.models import (
     DataModelFile,
@@ -37,7 +39,6 @@ from actidoo_wfe.wf.models import (
     WorkflowSpecFile,
     WorkflowTimeEvent,
     WorkflowUser,
-    WorkflowUserClaim,
     WorkflowUserRole,
 )
 from actidoo_wfe.wf.service_workflow import (
@@ -62,7 +63,6 @@ from actidoo_wfe.wf.service_workflow import (
 )
 from actidoo_wfe.wf.spiff_customized import MyIntermediateCatchEvent
 from actidoo_wfe.wf.types import TimeEvent, UserRepresentation
-from actidoo_wfe.helpers.datauri import sanitize_metadata_value
 
 
 # Repository
@@ -86,6 +86,10 @@ def store_workflow_instance(db: Session, workflow: BpmnWorkflow, triggered_by: u
         db_workflow.lane_mapping = get_lane_mapping(workflow)
         db_workflow.name = name
         db_workflow.title = title
+        db_workflow.revision = 1
+    else:
+        # Counted by the database, so two stores never produce the same revision.
+        db_workflow.revision = WorkflowInstance.revision + 1
 
     db_workflow.subtitle = subtitle
     db_workflow.data = dump(workflow=workflow)
@@ -101,6 +105,7 @@ def store_workflow_instance(db: Session, workflow: BpmnWorkflow, triggered_by: u
     # TASKS
 
     all_tasks: list[Task] = workflow.get_tasks()
+    db_workflow.has_task_in_error_state = any(task.has_state(TaskState.ERROR) for task in all_tasks)
     lane_mapping = db_workflow.lane_mapping
 
     engine_index = 0
@@ -223,6 +228,9 @@ def store_workflow_instance(db: Session, workflow: BpmnWorkflow, triggered_by: u
             # task has just been set completed
             db_task.completed_at = dt_now_naive()
 
+        if db_task.state_ready and not task_was_ready and db_task.ready_at is None:
+            db_task.ready_at = dt_now_naive()
+
         db_task.data = get_task_data(task)
 
         assigned_user_id = get_assigned_user(workflow=workflow, task_id=task.id)
@@ -294,6 +302,8 @@ def store_workflow_instance(db: Session, workflow: BpmnWorkflow, triggered_by: u
 
     queue_waiting_receive_messages(db=db, workflow=workflow)
     sync_timer_events(db=db, workflow=workflow)
+
+    service_projections.request_updates(db, id, name)
 
 
 def load_workflow_instance(db: Session, workflow_id: uuid.UUID, for_update: bool = False) -> BpmnWorkflow:
@@ -479,17 +489,8 @@ def persist_workflow_spec(db: Session, name: str):
             db.add(db_file)
 
 
-def load_workflow_user(db: Session, user_id: uuid.UUID) -> WorkflowUser:
-    """Load the ORM user. Most callers want ``load_user`` (the representation);
-    the workflow-data service passes the ORM object into ``row_filter`` extension
-    callbacks, which rely on its relationships."""
-    return db.execute(
-        select(WorkflowUser).where(WorkflowUser.id == user_id),
-    ).scalar_one()
-
-
 def load_user(db: Session, user_id: uuid.UUID) -> UserRepresentation:
-    user = load_workflow_user(db, user_id)
+    user = db.execute(select(WorkflowUser).where(WorkflowUser.id == user_id)).scalar_one()
     roles = {r.role.name for r in user.roles}
     claims = {claim.claim_key: claim.claim_value for claim in user.claims}
 

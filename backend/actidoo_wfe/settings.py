@@ -7,6 +7,7 @@ Global Application Settings
 
 import os
 import pathlib
+import zoneinfo
 from typing import List, Literal
 
 from pydantic import field_validator
@@ -31,6 +32,9 @@ class Settings(BaseSettings):
 
     # Load engine-internal test workflows (TestFlow*) into the workflow list?
     show_test_workflows: bool = False
+
+    # Time zone in which pages count days, weeks, months and years, e.g. Europe/Berlin (env: TIME_ZONE)
+    time_zone: str = "UTC"
 
     # Allow CORS request to our APIs?
     cors_origins: List[str] = []
@@ -156,6 +160,14 @@ Workflow Engine
 
     default_locale: str = "en-US"
 
+    ### Projections
+
+    # How long the history of projection runs is kept, in days. What is asked of
+    # a projection and what failed is not history and stays.
+    projection_history_retention_days: int = 10
+    # The most runs the history keeps, the newest ones.
+    projection_history_max_rows: int = 100000
+
     ## Sentry settings
 
     # sentry dsn (sentry provides this after creating a project)
@@ -183,6 +195,15 @@ Workflow Engine
         env_nested_delimiter="__",
         extra="ignore",
     )
+
+    @field_validator("time_zone")
+    @classmethod
+    def _validate_time_zone(cls, value: str) -> str:
+        try:
+            zoneinfo.ZoneInfo(value)
+        except (zoneinfo.ZoneInfoNotFoundError, ValueError):
+            raise ValueError(f"unknown time zone '{value}'") from None
+        return value
 
     @field_validator("api_path", mode="before")
     @classmethod

@@ -23,5 +23,6 @@ include-package-data = true
     "workflows/**/*.json",
     "workflows/**/*.form",
     "workflows/**/*.csv",
-    "workflows/**/*.po"
+    "workflows/**/*.po",
+    "i18n/**/*.po"
 ]

@@ -12,49 +12,18 @@ listing, global ``messages`` catalog) live in :mod:`actidoo_wfe.i18n`.
 """
 
 import copy
-import gettext
 import json
 import pathlib
 import xml.etree.ElementTree as ET
 from pathlib import Path
-from typing import Any, List, Optional, Tuple, Union
+from typing import Any, List, Optional, Tuple
 
 from babel.messages.catalog import Catalog
 from babel.messages.pofile import write_po
 
-from actidoo_wfe.i18n import (
-    load_catalog,
-    match_translation,
-    update_catalogue,
-)
-from actidoo_wfe.settings import settings
+from actidoo_wfe.i18n import load_catalog_for_locale, update_catalogue
 from actidoo_wfe.wf import providers as workflow_providers
 from actidoo_wfe.wf.types import ReactJsonSchemaFormData
-
-
-def _available_locales_for(process: str, workflow_dir: pathlib.Path) -> List[str]:
-    """List the folder names under i18n/locales/ for this process."""
-    locales_dir = workflow_dir / "i18n" / "locales"
-    if not locales_dir.exists():
-        return []
-    return [p.name for p in locales_dir.iterdir() if p.is_dir() and (p / "LC_MESSAGES" / f"{process}.po").exists()]
-
-
-def _load_translations(process: str, locale: str, workflow_dir: pathlib.Path) -> Union[gettext.GNUTranslations, gettext.NullTranslations]:
-    """Load the workflow's catalog for the best matching locale.
-
-    Reads ``<workflow_dir>/i18n/locales/<locale>/LC_MESSAGES/<process>.po``.
-    """
-
-    available = _available_locales_for(process, workflow_dir)
-
-    # pick the best one
-    chosen = match_translation(
-        user_locale=locale or settings.default_locale,
-        available=available,
-    )
-
-    return load_catalog(workflow_dir / "i18n" / "locales" / chosen / "LC_MESSAGES" / f"{process}.po")
 
 
 def _resolve_workflow_directory(process: str, base: Optional[pathlib.Path]) -> Optional[pathlib.Path]:
@@ -83,7 +52,7 @@ def translate_form_data(
     if workflow_dir is None:
         # Workflow definition not available (e.g. extension removed); leave msgids untranslated.
         return copy.deepcopy(form_data)
-    t = _load_translations(workflow_name, locale, workflow_dir)
+    t = load_catalog_for_locale(workflow_dir / "i18n" / "locales", workflow_name, locale)
 
     # 2) Lookup function with context and fallback logic
     def _translate(msgid: str) -> str:
@@ -139,7 +108,7 @@ def translate_string(
     workflow_dir = _resolve_workflow_directory(workflow_name, base_i18n_dir)
     if workflow_dir is None:
         return msgid
-    t = _load_translations(workflow_name, locale, workflow_dir)
+    t = load_catalog_for_locale(workflow_dir / "i18n" / "locales", workflow_name, locale)
 
     # 2) Lookup function with context and fallback logic
     def _translate(msgid: str) -> str:
@@ -237,46 +206,5 @@ def update_process(process: str, locale: str):
         raise FileNotFoundError(f"No workflow named '{process}' found in registered providers.")
     pot = workflow_dir / "i18n" / f"{process}.pot"
     po = workflow_dir / "i18n" / "locales" / locale / "LC_MESSAGES" / f"{process}.po"
-    update_catalogue(template_pot=pot, input_po=po, output_po=po, locale=locale)
-    return po
-
-
-def extract_messages_for_datamodel(descriptor) -> pathlib.Path:
-    """Extract a data model's declared labels (model, fields, actions) into
-    ``<model_dir>/i18n/<name>.pot``.
-
-    Labels are read from the registered descriptor (not parsed from source), so
-    the extraction always matches what the API actually serves. Models without an
-    api config have no labels and raise.
-    """
-    if descriptor.api is None:
-        raise ValueError(f"Data model '{descriptor.name}' has no api config — nothing to extract.")
-    if descriptor.i18n_dir is None:
-        raise FileNotFoundError(f"Data model '{descriptor.name}' has no resolvable module directory.")
-
-    pot_path = descriptor.i18n_dir / "i18n" / f"{descriptor.name}.pot"
-    pot_path.parent.mkdir(parents=True, exist_ok=True)
-
-    catalog = Catalog(locale=None, project=descriptor.name)
-    if descriptor.api.label:
-        catalog.add(id=descriptor.api.label, context="model")
-    for field in descriptor.api.fields or []:
-        if field.label:
-            catalog.add(id=field.label, context=f"field:{field.name}")
-    for action in descriptor.api.actions:
-        if action.label:
-            catalog.add(id=action.label, context=f"action:{action.key}")
-
-    with open(pot_path, "wb") as f:
-        write_po(f, catalog, ignore_obsolete=True)
-    return pot_path
-
-
-def update_datamodel(descriptor, locale: str) -> pathlib.Path:
-    """Update/create the data model's ``.po`` for *locale* from its ``.pot``."""
-    if descriptor.i18n_dir is None:
-        raise FileNotFoundError(f"Data model '{descriptor.name}' has no resolvable module directory.")
-    pot = descriptor.i18n_dir / "i18n" / f"{descriptor.name}.pot"
-    po = descriptor.i18n_dir / "i18n" / "locales" / locale / "LC_MESSAGES" / f"{descriptor.name}.po"
     update_catalogue(template_pot=pot, input_po=po, output_po=po, locale=locale)
     return po

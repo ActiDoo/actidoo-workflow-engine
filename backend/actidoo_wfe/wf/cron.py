@@ -8,6 +8,7 @@ from sqlalchemy.orm import Session
 
 from actidoo_wfe.async_scheduling import CronRetryPolicy, cron_task
 from actidoo_wfe.settings import settings
+from actidoo_wfe.wf import service_projections
 from actidoo_wfe.wf.mail import send_erroneous_tasks_reminder_mail, send_personal_status_mail
 from actidoo_wfe.wf.service_application import handle_messages, handle_timeevents
 
@@ -53,3 +54,15 @@ def cron_handle_messages(db: Session):
 def cron_handle_timeevents(db: Session):
     handle_timeevents(db=db)
     db.commit()
+
+
+# The scheduler runs a task in one process at a time, so one sweep works on the projections of the whole cluster.
+@cron_task(task_name="projection_sweep", cron="* * * * * */10")
+def cron_projection_sweep(db: Session):
+    return service_projections.sweep(db)
+
+
+@cron_task(task_name="projection_history_cleanup", cron="17 * * * *")
+def cron_projection_history_cleanup(db: Session):
+    removed = service_projections.clean_history(db, days=settings.projection_history_retention_days, rows=settings.projection_history_max_rows)
+    return {"removed": removed}

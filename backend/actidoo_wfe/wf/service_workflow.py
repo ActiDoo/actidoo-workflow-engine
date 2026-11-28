@@ -509,7 +509,7 @@ def get_task_data(task: Task) -> dict:
     return task.data
 
 
-def _get_workflow_functions_env(workflow_name: str) -> dict[str, Any]:
+def get_workflow_functions_env(workflow_name: str) -> dict[str, Any]:
     module_path = workflow_providers.get_workflow_module_path(workflow_name)
     if not module_path:
         return {}
@@ -1016,7 +1016,7 @@ def strip_hidden_field_values(
 ) -> dict:
     """Remove values of currently hidden (conditional-hide) fields, preserving everything else."""
     options_folder = workflow_providers.get_workflow_directory(workflow_name) / "options"
-    functions_env = _get_workflow_functions_env(workflow_name)
+    functions_env = get_workflow_functions_env(workflow_name)
     return validate_task_data(
         form=form_spec,
         task_data=data,
@@ -1130,7 +1130,7 @@ def get_options_for_property(
     form_data: dict | None,
 ) -> list[tuple[str, str]]:
     options_folder = workflow_providers.get_workflow_directory(workflow.spec.name) / "options"
-    functions_env = _get_workflow_functions_env(workflow.spec.name)
+    functions_env = get_workflow_functions_env(workflow.spec.name)
     task: Task = workflow.get_task_from_id(task_id)
     formdata = get_react_json_schema_form_data(task=task)
     if formdata is None:
@@ -1155,7 +1155,7 @@ def get_options_detailed_for_property(
     form_data: dict | None,
 ) -> dict[str, dict[str, Any]]:
     options_folder = workflow_providers.get_workflow_directory(workflow.spec.name) / "options"
-    functions_env = _get_workflow_functions_env(workflow.spec.name)
+    functions_env = get_workflow_functions_env(workflow.spec.name)
     task: Task = workflow.get_task_from_id(task_id)
     formdata = get_react_json_schema_form_data(task=task)
     if formdata is None:

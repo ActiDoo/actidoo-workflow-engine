@@ -92,7 +92,7 @@ export const UI_FIELD_LAYOUT = 'layout';
 // Bump BOTH constants IN THE SAME COMMIT as the breaking change. Deliberately a
 // source constant and not a VITE_* variable: it has to be baked into the bundle
 // and reviewed together with the change that makes it necessary.
-export const BFF_CONTRACT_VERSION = 1;
+export const BFF_CONTRACT_VERSION = 2;
 export const BFF_CLIENT_VERSION_HEADER = 'X-WFE-Client-Version';
 
 export interface FormTemplateSummary {
@@ -383,6 +383,52 @@ export interface NumberRangeAllocation {
   workflow_instance_task_id: string;
   alloc_key: string;
   created_at: string | null;
+}
+
+// A projection as an administrator sees it (Admin → Projections).
+export interface ProjectionStatus {
+  name: string;
+  workflow: string;
+  revision: number | null;
+  status: 'rebuilding' | 'updating' | 'up_to_date';
+  rebuild_started_at: string | null;
+  rebuild_finished_at: string | null;
+  // How many workflow instances the rebuild has asked for, and how many there are.
+  rebuilt: number;
+  instances: number;
+  pending: number;
+  oldest_pending_since: string | null;
+  failed: number;
+  last_success_at: string | null;
+}
+
+export interface GetProjectionsResponse {
+  projections: ProjectionStatus[];
+}
+
+// A workflow instance for which a projection gave up.
+export interface ProjectionFailure {
+  workflow_instance_id: string;
+  attempts: number;
+  last_attempt_at: string | null;
+  error: string | null;
+  pending_since: string | null;
+  requested_revision: number;
+  processed_revision: number | null;
+  processed_at: string | null;
+}
+
+// One finished attempt to project a workflow instance.
+export interface ProjectionRun {
+  id: number;
+  workflow_instance_id: string;
+  outcome: 'published' | 'failed';
+  workflow_revision: number;
+  projection_revision: number;
+  finished_at: string;
+  duration_ms: number;
+  row_count: number | null;
+  detail: string | null;
 }
 
 export interface TaskState {

@@ -8,6 +8,8 @@ of a workflow that declares a range sees that range, and everybody else sees
 nothing - including the owner of some *other* workflow.
 """
 
+import datetime
+
 import pytest
 
 from actidoo_wfe.database import SessionLocal
@@ -70,7 +72,8 @@ class TestVisibility:
             assert ranges[RANGE].table == "ext_demo_case_number"
             (scope,) = ranges[RANGE].scopes
             assert (scope.scope_key, scope.count, scope.highest_value, scope.last_formatted) == ("", 2, 1001, "CASE-01001")
-            assert scope.last_issued_at is not None
+            # The time is delivered with its zone, so a browser shows it in the local time of the user.
+            assert scope.last_issued_at.utcoffset() == datetime.timedelta(0)
 
     def test_the_owner_of_a_declaring_workflow_sees_it(self, db_engine_ctx):
         with db_engine_ctx():

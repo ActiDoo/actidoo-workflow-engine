@@ -34,6 +34,7 @@ from actidoo_wfe.venusian_scan import run_venusian_scan
 from actidoo_wfe.wf.constants import BFF_CONTRACT_VERSION
 from actidoo_wfe.wf.exceptions import ClientVersionMismatchError, TaskCannotBeUnassignedException, TaskIsNotInReadyUsertasksException, WorkflowDefinitionMissingError
 from actidoo_wfe.wf.fastapi import router as router_wf
+from actidoo_wfe.wf.service_application import initialize_workflow_extensions
 
 print(f"Setting Log-Level to {settings.log_level}")
 logging.basicConfig(
@@ -54,7 +55,6 @@ if settings.sentry_dsn:
         traces_sample_rate=settings.sentry_traces_sample_rate,
     )
 
-
 @asynccontextmanager
 async def lifespan(app: FastAPI):
     """This function allows to execute before and after the app lifetime. It can be used for initialization and proper shutdown."""
@@ -74,22 +74,7 @@ async def lifespan(app: FastAPI):
     for warning in validate_configured_connectors():
         log.warning("Connector config: %s", warning)
 
-    # Fail fast on data-model actions whose target workflow cannot be loaded — the
-    # target can only be checked once every workflow has been scanned. Symmetric to
-    # the field-schema validation that already fails at registration time.
-    from actidoo_wfe.wf.registry_data_model import data_model_registry
-    from actidoo_wfe.wf.service_workflow import can_load_workflow
-
-    action_target_errors = data_model_registry.validate_action_targets(workflow_exists=can_load_workflow)
-    if action_target_errors:
-        raise ValueError("Invalid data-model action targets:\n  " + "\n  ".join(action_target_errors))
-
-    # Dev/test only: bundled demo data models (wf/testdata) have no migration, so
-    # create their tables now that the scan has registered them. Never in prod.
-    if settings.show_test_workflows:
-        from actidoo_wfe.wf.registry_data_model import create_registered_data_model_tables
-
-        create_registered_data_model_tables(engine)
+    initialize_workflow_extensions(engine)
 
     task_future = None
     if not in_test():
@@ -239,7 +224,7 @@ app.add_middleware(HTTPAccessLogMiddleware)
 # All endpoints should be reachable under settings.api_path + ...
 PATH_PREFIX = "" if settings.api_path == "/" else settings.api_path
 app.include_router(prefix=PATH_PREFIX + "/auth", router=router_auth)
-app.include_router(prefix=PATH_PREFIX + "/wfe", router=router_wf)
+app.include_router(prefix=PATH_PREFIX, router=router_wf)
 
 # Output Build Version
 

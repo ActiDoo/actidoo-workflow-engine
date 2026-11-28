@@ -14,7 +14,11 @@ import typer
 from sqlalchemy import text
 
 import actidoo_wfe.database as database
+from actidoo_wfe import i18n
 from actidoo_wfe.settings import settings
+from actidoo_wfe.wf.catalog_messages import catalog_messages
+from actidoo_wfe.wf.cli_i18n import app as i18n_commands
+from actidoo_wfe.wf.cli_projections import app as projection_commands
 from actidoo_wfe.wf.form_fixtures import DEFAULT_MANIFEST, REPO_ROOT, export_form_fixtures
 
 logging.basicConfig(
@@ -43,6 +47,32 @@ class AsyncTyper(typer.Typer):
 
 app = AsyncTyper()
 
+# One group for all translation catalogs: the workflow commands and those of the registered catalogs.
+app.add_typer(i18n_commands, name="i18n")
+
+
+app.add_typer(projection_commands, name="projections")
+
+
+@i18n_commands.command("extract-catalog")
+def extract_catalog(catalog_id: str):
+    """Extract the .pot of a registered catalog from the data sources and pages that name it"""
+    try:
+        pot_path = i18n.write_catalog_template(catalog_id, catalog_messages(catalog_id))
+    except KeyError as error:
+        raise typer.BadParameter(error.args[0])
+    typer.echo(f"Extracted {catalog_id} → {pot_path}")
+
+
+@i18n_commands.command("update-catalog")
+def update_catalog(catalog_id: str, locale: str):
+    """Update or create the .po file of a registered catalog for a locale"""
+    try:
+        po_path = i18n.update_registered_catalog(catalog_id, locale)
+    except KeyError as error:
+        raise typer.BadParameter(error.args[0])
+    typer.echo(f"Updated catalog: {po_path}")
+
 
 @app.async_command()
 async def reset_db():
@@ -55,10 +85,12 @@ async def reset_db():
     if settings.show_test_workflows:
         from actidoo_wfe.venusian_scan import run_venusian_scan
         from actidoo_wfe.wf.registry_data_model import create_registered_data_model_tables
+        from actidoo_wfe.wf.service_projections import create_registered_projection_tables
 
         engine = database.setup_db(settings)
-        run_venusian_scan()  # registers the bundled data models
+        run_venusian_scan()  # registers the bundled data models and projections
         create_registered_data_model_tables(engine)
+        create_registered_projection_tables(engine)
 
 
 @app.async_command()

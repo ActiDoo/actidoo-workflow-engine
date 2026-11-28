@@ -1,0 +1,81 @@
+{
+  "components": [
+    {
+      "label": "Company",
+      "type": "textfield",
+      "layout": {
+        "row": "Row_company",
+        "columns": null
+      },
+      "id": "Field_company",
+      "key": "company",
+      "disabled": true
+    },
+    {
+      "label": "Segment",
+      "type": "select",
+      "values": [
+        {
+          "label": "Small business",
+          "value": "small"
+        },
+        {
+          "label": "Mid-market",
+          "value": "mid"
+        },
+        {
+          "label": "Enterprise",
+          "value": "enterprise"
+        }
+      ],
+      "layout": {
+        "row": "Row_segment",
+        "columns": null
+      },
+      "id": "Field_segment",
+      "key": "segment",
+      "disabled": true
+    },
+    {
+      "label": "Decision",
+      "type": "select",
+      "values": [
+        {
+          "label": "Approve",
+          "value": "approve"
+        },
+        {
+          "label": "Reject",
+          "value": "reject"
+        }
+      ],
+      "layout": {
+        "row": "Row_decision",
+        "columns": null
+      },
+      "id": "Field_decision",
+      "key": "decision",
+      "validate": {
+        "required": true
+      }
+    },
+    {
+      "label": "Reason",
+      "type": "textarea",
+      "layout": {
+        "row": "Row_reason",
+        "columns": null
+      },
+      "id": "Field_reason",
+      "key": "reason",
+      "conditional": {
+        "hide": "=decision != \"reject\""
+      }
+    }
+  ],
+  "type": "default",
+  "id": "CheckCustomer",
+  "executionPlatform": "Camunda Cloud",
+  "executionPlatformVersion": "8.4.0",
+  "schemaVersion": 16
+}

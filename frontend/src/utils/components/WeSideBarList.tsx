@@ -37,6 +37,14 @@ import {
 interface WeSideBarListProps {
   dataKey: WeDataKey.WORKFLOW_INSTANCES_WITH_TASKS;
   state: WorkflowState;
+  /** Narrows the list to these workflows. */
+  workflowNames?: string[];
+  /** Where a click on an instance leads. Without it: to the instance below the current route. */
+  to?: (instanceId: string) => string;
+  /** The instance that is open. Without it: the one the route names. */
+  selectedId?: string;
+  /** For a narrow column: less room at the sides. */
+  compact?: boolean;
   errorMessage?: string;
   emptyMessage?: string;
   /** Extra classes for the root element, e.g. responsive width/visibility. */
@@ -47,7 +55,7 @@ const COMPLETED_COLOR = '#09AE3B';
 
 export const WeSideBarList: React.FC<WeSideBarListProps> = props => {
   const { t, language } = useTranslation();
-  const { workflowId } = useParams();
+  const { workflowId = props.selectedId } = useParams();
   const navigate = useNavigate();
   const [infoContent, setInfoContent] = useState<{
     title?: string;
@@ -83,7 +91,7 @@ export const WeSideBarList: React.FC<WeSideBarListProps> = props => {
   }, [searchInput]);
 
   const { items, loadingInitial, loadingMore, error, hasMore, loadMore, reload } =
-    useInfiniteWorkflowInstances(props.dataKey, props.state, debouncedSearch);
+    useInfiniteWorkflowInstances(props.dataKey, props.state, debouncedSearch, props.workflowNames);
 
   // Load the next page when the sentinel scrolls into view. The observer root is
   // the sidebar's own scroll container — with the viewport as root the 200px
@@ -148,7 +156,10 @@ export const WeSideBarList: React.FC<WeSideBarListProps> = props => {
   };
 
   const searchBar = (
-    <div className="sticky top-0 z-10 bg-white py-2 pc-pl-responsive pr-3 md:pr-12 border-b border-neutral-200">
+    <div
+      className={`sticky top-0 z-10 bg-white py-2 border-b border-neutral-200 ${
+        props.compact ? 'px-3' : 'pc-pl-responsive pr-3 md:pr-12'
+      }`}>
       <Input
         className="w-full"
         value={searchInput}
@@ -281,12 +292,12 @@ export const WeSideBarList: React.FC<WeSideBarListProps> = props => {
                 <StandardListItem
                   data-pc-task-row=""
                   data-task-selected={isSelected ? 'true' : undefined}
-                  className={` h-auto pc-pl-responsive ${
+                  className={` h-auto ${props.compact ? '' : 'pc-pl-responsive'} ${
                     isDelegationHighlight ? 'bg-orange-50' : ''
                   }`}
                   key={`task-item-${instance.id}`}
                   onClick={() => {
-                    navigate(`${instance.id}`);
+                    navigate(props.to ? props.to(instance.id) : `${instance.id}`);
                   }}>
                   <div className="py-3 min-w-0 w-full flex items-center">
                     <div className="min-w-0 flex-1">
@@ -329,7 +340,10 @@ export const WeSideBarList: React.FC<WeSideBarListProps> = props => {
                         </Text>
                       ) : null}
                     </div>
-                    <span className="shrink-0 flex justify-center w-3 md:w-12">
+                    <span
+                      className={`shrink-0 flex justify-center ${
+                        props.compact ? 'w-6' : 'w-3 md:w-12'
+                      }`}>
                       <Icon
                         name="message-information"
                         accessibleName={t('sidebar.moreInformation')}
@@ -363,7 +377,7 @@ export const WeSideBarList: React.FC<WeSideBarListProps> = props => {
           {renderBottom()}
         </>
       ) : (
-        <div className="p-12 flex items-center gap-2">
+        <div className={`${props.compact ? 'p-4' : 'p-12'} flex items-center gap-2`}>
           <Icon name="activity-2" />
           <Text>
             {' '}

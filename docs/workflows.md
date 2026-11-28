@@ -277,8 +277,8 @@ To mark a task as overdue without cancelling it, add the custom properties `urge
 The engine translates process, lane and user-task names, form labels, descriptions, text views and static option labels at read time, per user [locale](glossary.md#locale), from a gettext [catalog](glossary.md#catalog) in the workflow's `i18n/` folder. So the `Travel` / `Meals` / `Equipment` labels and the form field labels get German translations, while dynamic option labels (from a CSV file or a function) and the workflow instance subtitle do not. Run these commands in the environment where the workflow's provider is registered (the devcontainer):
 
 ```
-python -m actidoo_wfe.wf.cli_i18n extract ExpenseApproval
-python -m actidoo_wfe.wf.cli_i18n update ExpenseApproval de
+python -m actidoo_wfe.cli i18n extract ExpenseApproval
+python -m actidoo_wfe.cli i18n update ExpenseApproval de
 ```
 
 `extract` reads the workflow's `.bpmn` and `.form` files and writes the template `i18n/ExpenseApproval.pot`. `update` creates or merges `i18n/locales/de/LC_MESSAGES/ExpenseApproval.po` for a locale folder — new texts are added untranslated, a changed text keeps its old translation marked `fuzzy` for review. Fill in each `msgstr`, remove the `fuzzy` marker once checked, and commit the `.pot` and `.po` files. Name locale folders with hyphens (`de`, `de-CH`); a user with `de-DE` is served by the `de` folder through base-language matching.

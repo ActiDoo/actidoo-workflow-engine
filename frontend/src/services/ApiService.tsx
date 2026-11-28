@@ -6,8 +6,12 @@ import { generateApiUrlWithParams, StringDict } from '@/ui5-components';
 
 const adminRequest = ['all_tasks'];
 
-export function getApiUrl(url: string, queryParams?: StringDict): string {
-  const apiUrl = adminRequest.includes(url) ? environment.apiUrlAdmin : environment.apiUrl;
+export function getApiUrl(
+  url: string,
+  queryParams?: StringDict,
+  base: string = environment.apiUrl
+): string {
+  const apiUrl = adminRequest.includes(url) ? environment.apiUrlAdmin : base;
   return generateApiUrlWithParams(apiUrl, url, queryParams);
 }
 

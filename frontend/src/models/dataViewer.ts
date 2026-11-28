@@ -24,6 +24,8 @@ export interface DataFieldSchema {
   label: string;
   type: DataDisplayType;
   format?: string | null;
+  // The labels of the values the field can hold. A value without one is shown as it is.
+  values?: Record<string, string> | null;
   nullable: boolean;
   primary_key: boolean;
   virtual: boolean;
@@ -48,14 +50,9 @@ export interface DataModelSchema {
   has_actions?: boolean | null;
 }
 
-// A workflow that uses a data model and that the current user may start
-// (the "involved processes" picker on the data-model detail page).
-export interface DataProcessRef {
-  name: string;
-  title: string;
-}
-
 export interface DataRow {
+  // Identifies the record: the id of a data-model row, the declared key of a data source.
+  key: string;
   data: Record<string, unknown>;
   actions: DataActionSchema[];
 }
@@ -64,6 +61,11 @@ export interface DataRowsResponse {
   ITEMS: DataRow[];
   COUNT: number;
   model: DataModelSchema;
+  // Present on a page's model-backed source, for record history and file links.
+  data_model?: string | null;
+  // The projections a data source reads, each with how current it is: rebuilding,
+  // updating or up_to_date. Not set for the rows of a data model.
+  projections?: Array<{ name: string; status: string }>;
 }
 
 // One version of a record on the detail page (data + metadata independent of the

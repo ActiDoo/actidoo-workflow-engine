@@ -12,7 +12,8 @@ Anything inside a single form belongs to `../workflows/`. Like those, they run i
 - `support/fakeBff.ts` holds a small world of users, instances and tasks, applies admin
   changes to it and answers reads from the current state. It throws for endpoints it does
   not model, so a page that starts calling something new fails loudly instead of silently
-  getting `undefined`.
+  getting `undefined`. For pages that an extension defines, a test hands it stand-ins for
+  the page function and its data sources (`pages`).
 
 A test wires the fake in with the `vi.mock` line for `FetchService` (see an existing test;
 it has to live in the test file because `vi.mock` is hoisted) and

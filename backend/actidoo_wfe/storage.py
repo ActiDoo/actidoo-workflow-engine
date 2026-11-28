@@ -3,12 +3,20 @@
 
 import os
 import pathlib
+from dataclasses import dataclass
 
 from libcloud.storage.drivers.azure_blobs import AzureBlobsStorageDriver
 from libcloud.storage.drivers.local import LocalStorageDriver
 from sqlalchemy_file.storage import StorageManager
 
 from actidoo_wfe.settings import Settings
+
+
+@dataclass(frozen=True)
+class FileContent:
+    filename: str
+    mimetype: str | None
+    data: bytes
 
 
 class UnsupportedStorageException(Exception):

@@ -13,6 +13,7 @@ import { Provider } from 'react-redux';
 import { applyMiddleware, createStore } from 'redux';
 import createSagaMiddleware from 'redux-saga';
 import { createMemoryRouter, RouterProvider, type RouteObject } from 'react-router-dom';
+import { QueryClient, QueryClientProvider } from 'react-query';
 import { ThemeProvider } from '@ui5/webcomponents-react';
 
 import { I18nProvider } from '@/i18n';
@@ -28,12 +29,16 @@ export const renderApp = (routes: RouteObject[], initialPath: string) => {
   store.dispatch(postRequest(WeDataKey.WFE_USER, {}));
 
   const router = createMemoryRouter(routes, { initialEntries: [initialPath] });
+  // A client per render: nothing a test loaded may answer for the next one.
+  const queryClient = new QueryClient();
 
   render(
     <I18nProvider>
       <Provider store={store}>
         <ThemeProvider>
-          <RouterProvider router={router} />
+          <QueryClientProvider client={queryClient}>
+            <RouterProvider router={router} />
+          </QueryClientProvider>
         </ThemeProvider>
       </Provider>
     </I18nProvider>

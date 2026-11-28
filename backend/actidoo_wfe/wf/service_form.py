@@ -15,7 +15,7 @@ import csv
 import logging
 import pathlib
 import re
-import uuid
+from collections.abc import Callable
 from dataclasses import dataclass
 from typing import Any
 
@@ -876,15 +876,17 @@ def make_uischema_read_only(
     uischema: dict,
     *,
     jsonschema: dict,
-    workflow,
-    task_id: uuid.UUID,
+    resolve_options: Callable[[list[str]], list[tuple[Any, str]]],
     form_data: dict | None,
 ) -> tuple[dict, dict]:
-    """Return read-only copies of the ui schema and jsonschema for workflow previews."""
+    """Return read-only copies of the ui schema and jsonschema.
+
+    A select that loads its options on demand becomes a static one that knows
+    the labels of the selected values. ``resolve_options`` delivers the options
+    of the property at a path as ``(value, label)`` pairs.
+    """
     read_only_uischema = copy.deepcopy(uischema)
     read_only_jsonschema = copy.deepcopy(jsonschema)
-
-    from actidoo_wfe.wf import service_workflow as _service_workflow
 
     def _resolve_schema_node(schema: dict, path: list[str]) -> dict:
         node = schema
@@ -923,15 +925,13 @@ def make_uischema_read_only(
             return current
         return [current]
 
-    def _inject_static_options(path: list[str]) -> None:
+    def _inject_static_options(path: list[str], *, multiple: bool) -> None:
         schema_node = _resolve_schema_node(read_only_jsonschema, path)
+        if multiple:
+            # The values of a multi-select are the items of an array.
+            schema_node = schema_node.setdefault("items", {})
 
-        options = _service_workflow.get_options_for_property(
-            workflow=workflow,
-            task_id=task_id,
-            property_path=path,
-            form_data=form_data,
-        )
+        options = resolve_options(path)
         if not options:
             return
 
@@ -957,11 +957,12 @@ def make_uischema_read_only(
                 node["ui:disabled"] = True
 
             widget = node.get("ui:widget")
-            if widget == "SelectDynamic":
-                node["ui:widget"] = "SelectStatic"
+            if widget in ("SelectDynamic", "MultiSelectDynamic"):
+                multiple = widget == "MultiSelectDynamic"
+                node["ui:widget"] = "MultiSelectStatic" if multiple else "SelectStatic"
                 path = node.get("ui:path")
                 if isinstance(path, list):
-                    _inject_static_options(path)
+                    _inject_static_options(path, multiple=multiple)
 
             for value in node.values():
                 _mark_disabled(value)

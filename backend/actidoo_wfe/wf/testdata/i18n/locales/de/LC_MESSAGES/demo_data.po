@@ -1,0 +1,74 @@
+# German translations for demo_data.
+# Copyright (C) 2026 ORGANIZATION
+# This file is distributed under the same license as the demo_data project.
+# FIRST AUTHOR <EMAIL@ADDRESS>, 2026.
+#
+msgid ""
+msgstr ""
+"Project-Id-Version: demo_data VERSION\n"
+"Report-Msgid-Bugs-To: EMAIL@ADDRESS\n"
+"POT-Creation-Date: 2026-11-27 21:31+0000\n"
+"PO-Revision-Date: YEAR-MO-DA HO:MI+ZONE\n"
+"Last-Translator: FULL NAME <EMAIL@ADDRESS>\n"
+"Language: de\n"
+"Language-Team: de <LL@li.org>\n"
+"Plural-Forms: nplurals=2; plural=(n != 1);\n"
+"MIME-Version: 1.0\n"
+"Content-Type: text/plain; charset=utf-8\n"
+"Content-Transfer-Encoding: 8bit\n"
+"Generated-By: Babel 2.17.0\n"
+
+msgid "Expense claims"
+msgstr "Spesenanträge"
+
+msgid "Title"
+msgstr "Titel"
+
+msgid "Amount"
+msgstr "Betrag"
+
+msgid "Category"
+msgstr "Kategorie"
+
+msgid "Process"
+msgstr "Vorgang"
+
+msgid "Status"
+msgstr "Status"
+
+msgid "Running"
+msgstr "Laufend"
+
+msgid "Completed"
+msgstr "Abgeschlossen"
+
+msgid "Cancelled"
+msgstr "Abgebrochen"
+
+msgid "Started"
+msgstr "Gestartet"
+
+msgid "Started by"
+msgstr "Gestartet von"
+
+msgid "Runtime (hours)"
+msgstr "Laufzeit (Stunden)"
+
+msgid "Change"
+msgstr "Ändern"
+
+msgid "Demo Expenses"
+msgstr "Demo-Ausgaben"
+
+msgid "Description"
+msgstr "Beschreibung"
+
+msgid "Created"
+msgstr "Erstellt"
+
+msgid "Receipt"
+msgstr "Beleg"
+
+msgid "Edit"
+msgstr "Bearbeiten"
+

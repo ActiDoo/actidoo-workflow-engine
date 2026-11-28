@@ -1,16 +1,15 @@
 # SPDX-License-Identifier: Apache-2.0
 # Copyright (c) 2025 ActiDoo GmbH
 
-"""Reference BFF integration test for the workflow-data feature.
+"""Reference test of the demo expenses, end to end through the demo page.
 
-Exercises the full feature set end-to-end against the data API:
 - a Create workflow writes a DemoExpense record (incl. a receipt upload),
-- the row + typed schema + per-row action are visible via the data API,
-- read permission (viewer ok, outsider forbidden),
-- the receipt attachment downloads through the read-access-authorized endpoint,
+- the page shows the record with its fields and the action it offers,
+- who may open the page reads the records (viewer ok, outsider not),
+- the receipt downloads through the page,
 - a Change workflow (started via the "edit" action) appends a new version sharing
   the record's stable id,
-- modify permission (a viewer may not start the change workflow).
+- a viewer may not start the change workflow.
 """
 
 import base64
@@ -22,7 +21,10 @@ from sqlalchemy import select
 
 from actidoo_wfe.database import SessionLocal, SessionMaker, setup_db
 from actidoo_wfe.settings import settings
+from actidoo_wfe.wf.models import WorkflowUser
 from actidoo_wfe.wf.testdata.datamodels.demo_expense_model import DemoExpense, register_demo_expense
+from actidoo_wfe.wf.testdata.demo_expense_claims_page import register_demo_expense_claims as register_demo_pages
+from actidoo_wfe.wf.testdata.demo_expenses import register_demo_expenses
 from actidoo_wfe.wf.tests.helpers.client import Client
 from actidoo_wfe.wf.tests.helpers.overrides import disable_role_check, override_get_user
 from actidoo_wfe.wf.tests.helpers.workflow_dummy import WorkflowDummy
@@ -35,14 +37,16 @@ _RECEIPT = {"datauri": f"data:image/png;name=receipt.png;base64,{_PNG_B64}"}
 
 
 @pytest.fixture(autouse=True)
-def _isolate_registry(isolated_data_model_registry):
-    """Empty registry for this module, restored afterwards - the models
+def _isolate_registries(isolated_data_model_registry, isolated_data_source_registry, isolated_page_registry, isolated_area_registry, isolated_catalogs):
+    """Empty registries for this module, restored afterwards - what was
     registered at import time must survive for the rest of the session."""
 
 
 def _setup(db):
-    """Create the ext table, register the model, start the create workflow."""
+    """Create the ext table, register the model, its source and the page, start the create workflow."""
     register_demo_expense()
+    register_demo_expenses()
+    register_demo_pages()
     DemoExpense.__table__.create(bind=SessionMaker.kw["bind"], checkfirst=True)
     return WorkflowDummy(
         db_session=db,
@@ -63,43 +67,36 @@ def _create_record(wf, *, title="Lunch", amount=42.5, category="Food", with_rece
     wf.user("editor").submit(task_data=data, workflow_instance_id=wf.workflow_instance_id)
 
 
-# --- BFF URL helpers (mirroring the data-model test) -----------------------
+# --- The routes of the demo page -------------------------------------------
 
 
-def _base(client):
-    return client.root_client.app.url_path_for("list_models")
-
-
-def _list_models(client):
-    return client.root_client.get(_base(client))
+def _url(client, route, **path):
+    return client.root_client.app.url_path_for(route, page_name="demo_expense_records", source_name="demo_expenses", **path)
 
 
 def _list_rows(client):
-    return client.root_client.get(f"{_base(client)}/DemoExpense")
+    return client.root_client.get(_url(client, "pages_list_records"))
 
 
 def _head_item(client):
-    """The current (head) row of the only DemoExpense record, via the API."""
+    """The only expense, as it is now."""
     return _list_rows(client).json()["ITEMS"][0]
 
 
 def _version_chain(client, record_id):
-    return client.root_client.get(f"{_base(client)}/DemoExpense/{record_id}")
+    return client.root_client.get(_url(client, "pages_record_versions", key=record_id))
 
 
 def _download(client, record_id, version, file_hash):
-    return client.root_client.get(
-        f"{_base(client)}/DemoExpense/{record_id}/versions/{version}/attachments/{file_hash}"
-    )
+    return client.root_client.get(_url(client, "pages_download_record_attachment", key=record_id, version=version, file_hash=file_hash))
 
 
 def _export_csv(client):
-    return client.root_client.get(f"{_base(client)}/DemoExpense/export.csv")
+    return client.root_client.get(_url(client, "pages_export_records"))
 
 
 def _start_edit(client, record_id):
-    url = client.root_client.app.url_path_for("start_workflow_for_existing_data_model")
-    return client.root_client.post(url, json={"model_name": "DemoExpense", "id": record_id, "action": "edit"})
+    return client.root_client.post(_url(client, "pages_start_record_action", key=record_id, action="edit"))
 
 
 def _drop_read_snapshot(db):
@@ -114,10 +111,6 @@ def _drop_read_snapshot(db):
     db.commit()
 
 
-def _list_processes(client):
-    return client.root_client.get(f"{_base(client)}/DemoExpense/processes")
-
-
 # ---------------------------------------------------------------------------
 
 
@@ -129,12 +122,10 @@ def test_create_persists_row_and_typed_schema(db_engine_ctx):
 
         client = Client()
         with override_get_user(client=client, user=wf.user("editor").user), disable_role_check(client):
-            models = _list_models(client).json()
             rows = _list_rows(client).json()
 
-        model = next(m for m in models if m["name"] == "DemoExpense")
-        assert model["label"] == "Demo Expenses"
-        by_name = {f["name"]: f for f in model["fields"]}
+        assert (rows["model"]["label"], rows["data_model"]) == ("Demo Expenses", "DemoExpense")
+        by_name = {f["name"]: f for f in rows["model"]["fields"]}
         assert by_name["amount"]["type"] == "decimal" and by_name["amount"]["format"] == "currency:EUR"
         assert by_name["created_at"]["type"] == "datetime"
         assert by_name["receipt"]["type"] == "file"
@@ -142,7 +133,7 @@ def test_create_persists_row_and_typed_schema(db_engine_ctx):
         assert rows["COUNT"] == 1
         item = rows["ITEMS"][0]
         # The stable id is a fresh surrogate (not the producing workflow instance).
-        assert uuid.UUID(item["data"]["id"])  # parses as a uuid
+        assert uuid.UUID(item["key"])  # parses as a uuid
         assert item["data"]["version"] == 1
         assert item["data"]["title"] == "Lunch"
         assert item["data"]["amount"] == 42.5
@@ -152,40 +143,31 @@ def test_create_persists_row_and_typed_schema(db_engine_ctx):
 
 
 def test_labels_resolve_via_committed_catalog(db_engine_ctx):
-    """A German user gets the labels from datamodels/i18n/.../DemoExpense.po."""
+    """A German user gets the labels from the catalog the source names."""
     with db_engine_ctx():
         db = SessionLocal()
         wf = _setup(db)
         _create_record(wf)
 
         # Switch the viewer to German — the services load the user fresh by id.
-        from actidoo_wfe.wf.models import WorkflowUser
-
         with SessionMaker() as s, s.begin():
             user_row = s.get(WorkflowUser, wf.user("viewer").user.id)
             user_row.locale = "de-DE"
 
         client = Client()
         with override_get_user(client=client, user=wf.user("viewer").user), disable_role_check(client):
-            models = _list_models(client).json()
             rows = _list_rows(client).json()
 
-        model = next(m for m in models if m["name"] == "DemoExpense")
-        assert model["label"] == "Demo-Ausgaben"
+        assert rows["model"]["label"] == "Demo-Ausgaben"
         by_name = {f["name"]: f for f in rows["model"]["fields"]}
-        assert by_name["title"]["label"] == "Titel"
-        assert by_name["amount"]["label"] == "Betrag"
+        assert (by_name["title"]["label"], by_name["amount"]["label"], by_name["receipt"]["label"]) == ("Titel", "Betrag", "Beleg")
 
 
-def test_description_detail_only_and_receipt_excluded_from_csv(db_engine_ctx):
-    """Reference for per-context field visibility (FieldDef include_in_* flags):
+def test_the_opened_expense_and_the_export_show_every_field(db_engine_ctx):
+    """The page chooses the columns of its table; the long description is not among them.
 
-    - ``description`` is verbose, so it is declared detail-only
-      (``include_in_table=False``): absent from the table schema + row payload,
-      present in full on the detail (version-chain) page.
-    - ``receipt`` is a file field with no meaningful CSV cell, so it is excluded
-      from the export (``include_in_csv=False``), while ``description`` (default on)
-      is exported.
+    The source delivers the description all the same: the opened expense shows
+    it in every version, and the export holds it next to the name of the receipt.
     """
     with db_engine_ctx():
         db = SessionLocal()
@@ -199,21 +181,17 @@ def test_description_detail_only_and_receipt_excluded_from_csv(db_engine_ctx):
 
         client = Client()
         with override_get_user(client=client, user=wf.user("editor").user), disable_role_check(client):
-            rows = _list_rows(client).json()
-            record_id = rows["ITEMS"][0]["data"]["id"]
+            page = client.root_client.get(client.root_client.app.url_path_for("pages_render_page", page_name="demo_expense_records")).json()
+            record_id = _head_item(client)["key"]
             chain = _version_chain(client, record_id).json()
-            csv_body = _export_csv(client).text
+            csv_lines = _export_csv(client).content.decode("utf-8-sig").splitlines()
 
-        # Table: the verbose field is gone from both the schema and the row payload.
-        assert "description" not in {f["name"] for f in rows["model"]["fields"]}
-        assert "description" not in rows["ITEMS"][0]["data"]
-        # Detail page: the full description is present.
+        (table,) = page["blocks"]
+        assert (table["export"], "description" in table["columns"]) == (True, False)
         assert "description" in {f["name"] for f in chain["model"]["fields"]}
         assert chain["versions"][0]["data"]["description"] == notes
-        # CSV: no receipt column (include_in_csv=False), but description is exported.
-        header = csv_body.splitlines()[0]
-        assert "Receipt" not in header and "Beleg" not in header
-        assert notes in csv_body
+        assert csv_lines[0] == "Title;Amount;Category;Status;Description;Created;Receipt"
+        assert notes in csv_lines[1] and csv_lines[1].endswith(";receipt.png")
 
 
 def test_read_permission(db_engine_ctx):
@@ -227,11 +205,11 @@ def test_read_permission(db_engine_ctx):
             viewer_rows = _list_rows(client)
         with override_get_user(client=client, user=wf.user("outsider").user), disable_role_check(client):
             outsider_rows = _list_rows(client)
-            outsider_models = _list_models(client).json()
+            outsider_export = _export_csv(client)
 
         assert viewer_rows.status_code == 200 and viewer_rows.json()["COUNT"] == 1
-        assert outsider_rows.status_code == 403
-        assert all(m["name"] != "DemoExpense" for m in outsider_models)
+        # Without a role of the page, the expenses are not there.
+        assert (outsider_rows.status_code, outsider_export.status_code) == (404, 404)
 
 
 def test_receipt_attachment_downloads(db_engine_ctx):
@@ -243,7 +221,7 @@ def test_receipt_attachment_downloads(db_engine_ctx):
         client = Client()
         with override_get_user(client=client, user=wf.user("editor").user), disable_role_check(client):
             row = _head_item(client)
-            record_id, version = row["data"]["id"], row["data"]["version"]
+            record_id, version = row["key"], row["data"]["version"]
             file_hash = row["data"]["receipt"][0]["hash"]
             resp = _download(client, record_id, version, file_hash)
             wrong = _download(client, record_id, version, "does-not-belong")
@@ -262,7 +240,7 @@ def test_change_creates_new_version(db_engine_ctx):
 
         client = Client()
         with override_get_user(client=client, user=wf.user("editor").user), disable_role_check(client):
-            record_id = _head_item(client)["data"]["id"]
+            record_id = _head_item(client)["key"]
             start = _start_edit(client, record_id)
             change_id = start.json()["workflow_instance_id"]  # the new workflow instance
 
@@ -280,16 +258,17 @@ def test_change_creates_new_version(db_engine_ctx):
             chain = _version_chain(client, record_id).json()
 
         assert start.status_code == 200
-        # list_rows returns only the head (latest) version — same id, new version.
+        # The records are the current versions — same id, new version.
         assert rows["COUNT"] == 1
-        head = rows["ITEMS"][0]["data"]
-        assert head["id"] == record_id
-        assert head["version"] == 2
-        assert head["amount"] == 99.0
+        head = rows["ITEMS"][0]
+        assert head["key"] == record_id
+        assert head["data"]["version"] == 2
+        assert head["data"]["amount"] == 99.0
         # The version chain holds both versions of the one record, oldest first.
         assert [v["data"]["version"] for v in chain["versions"]] == [1, 2]
-        assert {v["data"]["id"] for v in chain["versions"]} == {record_id}
         assert [v["data"]["amount"] for v in chain["versions"]] == [42.5, 99.0]
+        # The receipt goes along to the version that did not touch it.
+        assert [v["data"]["receipt"][0]["filename"] for v in chain["versions"]] == ["receipt.png", "receipt.png"]
         # Per-version metadata: each version records what its workflow did.
         assert [v["action"] for v in chain["versions"]] == ["CREATE", "UPDATE"]
         # The chain carries the head's available follow-up actions (editor, open row).
@@ -312,7 +291,7 @@ def test_change_prefills_from_source_before_first_user_task(db_engine_ctx):
 
         client = Client()
         with override_get_user(client=client, user=wf.user("editor").user), disable_role_check(client):
-            record_id = _head_item(client)["data"]["id"]
+            record_id = _head_item(client)["key"]
             change_id = _start_edit(client, record_id).json()["workflow_instance_id"]
 
         _drop_read_snapshot(db)  # see the change instance the action endpoint just committed
@@ -342,7 +321,7 @@ def test_change_ignores_injected_source_id(db_engine_ctx):
 
         client = Client()
         with override_get_user(client=client, user=wf.user("editor").user), disable_role_check(client):
-            record_id = _head_item(client)["data"]["id"]
+            record_id = _head_item(client)["key"]
             change_id = _start_edit(client, record_id).json()["workflow_instance_id"]
 
         _drop_read_snapshot(db)  # see the change instance the action endpoint just committed
@@ -369,57 +348,10 @@ def test_modify_permission_viewer_forbidden(db_engine_ctx):
 
         client = Client()
         with override_get_user(client=client, user=wf.user("viewer").user), disable_role_check(client):
-            rows = _list_rows(client).json()
-            record_id = rows["ITEMS"][0]["data"]["id"]
-            resp = _start_edit(client, record_id)
+            row = _head_item(client)
+            resp = _start_edit(client, row["key"])
 
-        # The "edit" action row_filter requires demo-editor → the viewer gets no
-        # edit action on the row, and triggering it anyway is forbidden.
-        assert rows["ITEMS"][0]["actions"] == []
-        assert resp.status_code == 403
-
-
-def test_list_models_row_count_and_hides_empty(db_engine_ctx):
-    with db_engine_ctx():
-        db = SessionLocal()
-        wf = _setup(db)  # model registered + table created, but no rows yet
-
-        client = Client()
-        with override_get_user(client=client, user=wf.user("editor").user), disable_role_check(client):
-            empty = _list_models(client).json()
-        # No visible rows yet → the model is hidden from the overview.
-        assert all(m["name"] != "DemoExpense" for m in empty)
-
-        _create_record(wf, title="Lunch")
-
-        with override_get_user(client=client, user=wf.user("editor").user), disable_role_check(client):
-            models = _list_models(client).json()
-        model = next(m for m in models if m["name"] == "DemoExpense")
-        assert model["row_count"] == 1
-
-
-def test_processes_filtered_by_execute_permission(db_engine_ctx):
-    with db_engine_ctx():
-        db = SessionLocal()
-        wf = _setup(db)
-        _create_record(wf)
-
-        client = Client()
-        with override_get_user(client=client, user=wf.user("editor").user), disable_role_check(client):
-            editor = _list_processes(client)
-        with override_get_user(client=client, user=wf.user("viewer").user), disable_role_check(client):
-            viewer = _list_processes(client)
-        with override_get_user(client=client, user=wf.user("outsider").user), disable_role_check(client):
-            outsider = _list_processes(client)
-
-        # Both demo workflows declare DemoExpense in DATA_MODELS; the editor may
-        # start both (demo-editor initiator).
-        assert editor.status_code == 200
-        assert {p["name"] for p in editor.json()} == {
-            "TestFlowDemoExpenseCreate",
-            "TestFlowDemoExpenseChange",
-        }
-        # The viewer may read the model but may start neither workflow.
-        assert viewer.status_code == 200 and viewer.json() == []
-        # The outsider has no read access to the model at all.
-        assert outsider.status_code == 403
+        # The "edit" action needs demo-editor: the viewer's record offers no such
+        # action, and asking for it anyway finds none.
+        assert row["actions"] == []
+        assert resp.status_code == 404

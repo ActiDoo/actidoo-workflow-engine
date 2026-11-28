@@ -1,0 +1,70 @@
+{
+  "components": [
+    {
+      "label": "Company",
+      "type": "textfield",
+      "layout": {
+        "row": "Row_company",
+        "columns": null
+      },
+      "id": "Field_company",
+      "key": "company",
+      "validate": {
+        "required": true,
+        "maxLength": 120
+      }
+    },
+    {
+      "label": "Segment",
+      "type": "select",
+      "values": [
+        {
+          "label": "Small business",
+          "value": "small"
+        },
+        {
+          "label": "Mid-market",
+          "value": "mid"
+        },
+        {
+          "label": "Enterprise",
+          "value": "enterprise"
+        }
+      ],
+      "layout": {
+        "row": "Row_segment",
+        "columns": null
+      },
+      "id": "Field_segment",
+      "key": "segment",
+      "validate": {
+        "required": true
+      }
+    },
+    {
+      "label": "Contact e-mail",
+      "type": "textfield",
+      "layout": {
+        "row": "Row_contact",
+        "columns": null
+      },
+      "id": "Field_contact",
+      "key": "contact_email"
+    },
+    {
+      "label": "Notes",
+      "type": "textarea",
+      "layout": {
+        "row": "Row_notes",
+        "columns": null
+      },
+      "id": "Field_notes",
+      "key": "notes"
+    }
+  ],
+  "type": "default",
+  "id": "EnterCustomer",
+  "executionPlatform": "Camunda Cloud",
+  "executionPlatformVersion": "8.4.0",
+  "schemaVersion": 16
+}

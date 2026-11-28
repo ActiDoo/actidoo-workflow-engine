@@ -142,14 +142,14 @@ def test_all_tasks_page_loads_the_slice_without_unbounded_related_data(db_engine
         assert all("workflow_users.id IN" in s for s in user_selects)
 
 
-def test_all_workflow_instances_loads_the_error_flag_after_pagination(db_engine_ctx):
+def test_all_workflow_instances_reads_the_error_flag_with_the_page(db_engine_ctx):
     with db_engine_ctx():
         from actidoo_wfe.database import SessionLocal
         from actidoo_wfe.wf import views
 
         db = SessionLocal()
         instance, tasks = _seed_tasks_with_assigned_users(db, count=2)
-        tasks[0].state_error = True
+        instance.has_task_in_error_state = True
         db.commit()
         statements = []
 
@@ -174,9 +174,7 @@ def test_all_workflow_instances_loads_the_error_flag_after_pagination(db_engine_
 
         page_selects = [s for s in statements if "ORDER BY" in s and "LIMIT" in s and "FROM workflow_instances" in s]
         assert len(page_selects) == 1
+        assert "workflow_instances.has_task_in_error_state" in page_selects[0]
         assert "workflow_instance_tasks.state_error" not in page_selects[0]
         assert "workflow_instances.data" not in page_selects[0]
         assert "workflow_instances.lane_mapping" not in page_selects[0]
-
-        error_flag_selects = [s for s in statements if "workflow_instances.id IN" in s and "workflow_instance_tasks.state_error" in s]
-        assert len(error_flag_selects) == 1

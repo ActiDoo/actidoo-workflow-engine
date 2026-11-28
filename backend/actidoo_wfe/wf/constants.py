@@ -48,7 +48,7 @@ UI_FIELD_LAYOUT = "layout"
 # Exact match rather than a minimum, so a bundle that is *newer* than the backend
 # is refused too - that is the rollback case. The bump deliberately locks out every
 # tab that is still open, which is the whole point (see ADR 011).
-BFF_CONTRACT_VERSION = 1
+BFF_CONTRACT_VERSION = 2
 
 # Hyphens, never underscores: nginx drops request headers containing underscores
 # by default (underscores_in_headers off), which would lock out every client that
