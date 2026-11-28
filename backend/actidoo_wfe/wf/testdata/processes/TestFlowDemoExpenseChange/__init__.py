@@ -34,6 +34,8 @@ def service_demo_prefill_from_source(sth: ServiceTaskHelper):
     if not source_id:
         return
     source = DemoExpense.get_current_by_id(sth.db, source_id)
+    if source is not None and source.title:
+        sth.set_workflow_instance_subtitle(source.title)
     if source is not None and source.category is not None:
         sth.set_task_data_key("category", source.category)
 

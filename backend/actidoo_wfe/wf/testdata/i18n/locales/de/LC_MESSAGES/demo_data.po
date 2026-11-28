@@ -57,18 +57,36 @@ msgstr "Laufzeit (Stunden)"
 msgid "Change"
 msgstr "Ändern"
 
-msgid "Demo Expenses"
-msgstr "Demo-Ausgaben"
+msgid "Expense register"
+msgstr "Ausgabenregister"
 
 msgid "Description"
 msgstr "Beschreibung"
 
-msgid "Created"
-msgstr "Erstellt"
+msgid "Last submitted"
+msgstr "Zuletzt eingereicht"
 
 msgid "Receipt"
 msgstr "Beleg"
 
-msgid "Edit"
-msgstr "Bearbeiten"
+msgid "Correct expense"
+msgstr "Ausgabe korrigieren"
 
+
+msgid "Request type"
+msgstr "Antragsart"
+
+msgid "Original claim"
+msgstr "Erstantrag"
+
+msgid "Change request"
+msgstr "Änderungsantrag"
+
+msgid "Version"
+msgstr "Version"
+
+msgid "Submitted"
+msgstr "Eingereicht am"
+
+msgid "Open"
+msgstr "Offen"

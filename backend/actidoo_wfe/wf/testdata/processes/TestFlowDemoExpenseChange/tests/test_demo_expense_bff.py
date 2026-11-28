@@ -123,7 +123,7 @@ def test_create_persists_row_and_typed_schema(db_engine_ctx):
         with override_get_user(client=client, user=wf.user("editor").user), disable_role_check(client):
             rows = _list_rows(client).json()
 
-        assert (rows["model"]["label"], rows["data_model"]) == ("Demo Expenses", "DemoExpense")
+        assert (rows["model"]["label"], rows["data_model"]) == ("Expense register", "DemoExpense")
         by_name = {f["name"]: f for f in rows["model"]["fields"]}
         assert by_name["amount"]["type"] == "decimal" and by_name["amount"]["format"] == "currency:EUR"
         assert by_name["created_at"]["type"] == "datetime"
@@ -157,7 +157,7 @@ def test_labels_resolve_via_committed_catalog(db_engine_ctx):
         with override_get_user(client=client, user=wf.user("viewer").user), disable_role_check(client):
             rows = _list_rows(client).json()
 
-        assert rows["model"]["label"] == "Demo-Ausgaben"
+        assert rows["model"]["label"] == "Ausgabenregister"
         by_name = {f["name"]: f for f in rows["model"]["fields"]}
         assert (by_name["title"]["label"], by_name["amount"]["label"], by_name["receipt"]["label"]) == ("Titel", "Betrag", "Beleg")
 
@@ -189,7 +189,7 @@ def test_the_opened_expense_and_the_export_show_every_field(db_engine_ctx):
         assert (table["export"], "description" in table["columns"]) == (True, False)
         assert "description" in {f["name"] for f in chain["model"]["fields"]}
         assert chain["versions"][0]["data"]["description"] == notes
-        assert csv_lines[0] == "Title;Amount;Category;Status;Description;Created;Receipt"
+        assert csv_lines[0] == "Title;Amount;Category;Status;Version;Description;Last submitted;Receipt"
         assert notes in csv_lines[1] and csv_lines[1].endswith(";receipt.png")
 
 

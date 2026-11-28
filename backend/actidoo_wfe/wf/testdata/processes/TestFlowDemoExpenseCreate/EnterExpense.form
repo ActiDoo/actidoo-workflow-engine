@@ -5,21 +5,24 @@
       "type": "textfield",
       "layout": {"row": "Row_1", "columns": null},
       "id": "Field_title",
-      "key": "title"
+      "key": "title",
+      "validate": {"required": true}
     },
     {
       "label": "Amount",
       "type": "number",
       "layout": {"row": "Row_2", "columns": null},
       "id": "Field_amount",
-      "key": "amount"
+      "key": "amount",
+      "validate": {"required": true, "min": 0.01}
     },
     {
       "label": "Category",
       "type": "textfield",
       "layout": {"row": "Row_3", "columns": null},
       "id": "Field_category",
-      "key": "category"
+      "key": "category",
+      "validate": {"required": true}
     },
     {
       "label": "Description",

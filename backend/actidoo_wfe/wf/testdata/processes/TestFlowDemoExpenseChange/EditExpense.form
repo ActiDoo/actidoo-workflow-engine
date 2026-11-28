@@ -21,7 +21,8 @@
         "columns": null
       },
       "id": "Field_amount",
-      "key": "amount"
+      "key": "amount",
+      "validate": {"required": true, "min": 0.01}
     },
     {
       "label": "Category",
@@ -45,6 +46,13 @@
       },
       "id": "Field_description",
       "key": "description"
+    },
+    {
+      "label": "Reason for correction (optional)",
+      "type": "textarea",
+      "layout": {"row": "Row_5"},
+      "id": "Field_change_reason",
+      "key": "change_reason"
     }
   ],
   "type": "default",

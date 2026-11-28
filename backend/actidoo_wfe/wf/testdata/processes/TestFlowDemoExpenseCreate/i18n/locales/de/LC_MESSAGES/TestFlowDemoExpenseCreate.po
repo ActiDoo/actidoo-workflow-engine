@@ -1,0 +1,52 @@
+# German translations for TestFlowDemoExpenseCreate.
+# Copyright (C) 2026 ORGANIZATION
+# This file is distributed under the same license as the
+# TestFlowDemoExpenseCreate project.
+# FIRST AUTHOR <EMAIL@ADDRESS>, 2026.
+#
+msgid ""
+msgstr ""
+"Project-Id-Version: TestFlowDemoExpenseCreate VERSION\n"
+"Report-Msgid-Bugs-To: EMAIL@ADDRESS\n"
+"POT-Creation-Date: 2026-11-11 13:17+0000\n"
+"PO-Revision-Date: YEAR-MO-DA HO:MI+ZONE\n"
+"Last-Translator: FULL NAME <EMAIL@ADDRESS>\n"
+"Language: de\n"
+"Language-Team: de <LL@li.org>\n"
+"Plural-Forms: nplurals=2; plural=(n != 1);\n"
+"MIME-Version: 1.0\n"
+"Content-Type: text/plain; charset=utf-8\n"
+"Content-Transfer-Encoding: 8bit\n"
+"Generated-By: Babel 2.17.0\n"
+
+msgctxt "title.label"
+msgid "Title"
+msgstr "Verwendungszweck"
+
+msgctxt "amount.label"
+msgid "Amount"
+msgstr "Betrag (EUR)"
+
+msgctxt "category.label"
+msgid "Category"
+msgstr "Kategorie"
+
+msgctxt "description.label"
+msgid "Description"
+msgstr "Beschreibung"
+
+msgctxt "receipt.label"
+msgid "Receipt"
+msgstr "Beleg"
+
+msgctxt "TestFlowDemoExpenseCreate.process"
+msgid "Expense claim"
+msgstr "Spesenantrag"
+
+msgctxt "EditorLane.lane"
+msgid "Editor"
+msgstr "Erfassung"
+
+msgctxt "EnterExpense.userTask"
+msgid "Enter Expense"
+msgstr "Ausgabe erfassen"

@@ -4,6 +4,7 @@
 """Expense records, projection, data sources and pages for the demo workflows."""
 
 import datetime
+import uuid
 from decimal import Decimal
 from pathlib import Path
 
@@ -46,7 +47,7 @@ def register_demo_expense_facts() -> None:
 def _expense_records_source(src: Resources, user: UserRepresentation) -> Select:
     expense = src.model("DemoExpense")
     # One row per record: its current version.
-    return select(expense.c.id, expense.c.title, expense.c.amount, expense.c.category, expense.c.status, expense.c.description, expense.c.created_at).where(expense.c.is_current)
+    return select(expense.c.id, expense.c.title, expense.c.amount, expense.c.category, expense.c.status, expense.c.version, expense.c.description, expense.c.created_at).where(expense.c.is_current)
 
 
 def _editable(query: Select, db: Session, user: UserRepresentation) -> Select:
@@ -68,23 +69,27 @@ def register_demo_expenses() -> None:
     register_catalog("demo_data", Path(__file__).parent / "i18n")
     register_data_source(
         name="demo_expenses",
-        label="Demo Expenses",
+        label="Expense register",
         catalog="demo_data",
         model="DemoExpense",
         fields=[
             FieldDef("title", label="Title"),
             FieldDef("amount", label="Amount", type="decimal", format="currency:EUR"),
             FieldDef("category", label="Category"),
-            FieldDef("status", label="Status"),
+            FieldDef("status", label="Status", values={"open": "Open"}),
+            FieldDef("version", label="Version"),
             FieldDef("description", label="Description"),
-            FieldDef("created_at", label="Created"),
+            FieldDef("created_at", label="Last submitted"),
             FieldDef("receipt", label="Receipt", type="file"),
         ],
-        actions=[ActionDef(key="edit", label="Edit", target="TestFlowDemoExpenseChange", row_filter=_editable, payload=_edit_payload)],
+        actions=[ActionDef(key="edit", label="Correct expense", target="TestFlowDemoExpenseChange", row_filter=_editable, payload=_edit_payload)],
     )(_expense_records_source)
 
 
-def _expense_claims_source(src: Resources, user: UserRepresentation, *, status: str | None = None, since: datetime.datetime | None = None, current_only: bool = False) -> Select:
+def _expense_claims_source(
+    src: Resources, user: UserRepresentation, *, status: str | None = None, since: datetime.datetime | None = None,
+    current_only: bool = False, kind: str | None = None, related_to: uuid.UUID | None = None,
+) -> Select:
     instances, expenses, facts = src.workflow_instances, src.model("DemoExpense"), src.projection("demo_expense_facts")
     query = (
         select(
@@ -92,14 +97,18 @@ def _expense_claims_source(src: Resources, user: UserRepresentation, *, status: 
             expenses.c.title,
             expenses.c.amount,
             expenses.c.category,
+            expenses.c.action.label("kind"),
+            expenses.c.version,
             instances.c.title.label("process"),
             instances.c.status,
             instances.c.created_at,
+            expenses.c.created_at.label("submitted_at"),
             instances.c.created_by_name,
             facts.c.runtime_hours,
             # Not shown, but needed to change the expense that a claim recorded.
             expenses.c.id.label("expense_id"),
             expenses.c.description,
+            expenses.c.status.label("expense_status"),
             expenses.c.is_current,
         )
         # Submitting the form writes the expense version belonging to this instance.
@@ -113,7 +122,12 @@ def _expense_claims_source(src: Resources, user: UserRepresentation, *, status: 
     if status is not None:
         query = query.where(instances.c.status == status)
     if since is not None:
-        query = query.where(instances.c.created_at >= since)
+        query = query.where(expenses.c.created_at >= since)
+    if kind is not None:
+        query = query.where(expenses.c.action == kind)
+    if related_to is not None:
+        submission = expenses.alias("submission")
+        query = query.where(expenses.c.id.in_(select(submission.c.id).where(submission.c.workflow_instance_id == related_to)))
     if current_only:
         # A change records the expense anew. This leaves out the versions it replaced.
         query = query.where(expenses.c.is_current.is_(True))
@@ -122,7 +136,7 @@ def _expense_claims_source(src: Resources, user: UserRepresentation, *, status: 
 
 def _changeable(query: Select, db: Session, user: UserRepresentation) -> Select:
     """Editors may change an expense, and only its current version."""
-    return requires_role("demo-editor")(query, db, user).where(column("is_current").is_(True))
+    return requires_role("demo-editor")(query, db, user).where(column("is_current").is_(True), column("expense_status") == "open")
 
 
 def _change_payload(record: Row) -> dict:
@@ -151,14 +165,17 @@ def register_demo_claims_source() -> None:
             FieldDef("title", label="Title"),
             FieldDef("amount", label="Amount", format="currency:EUR"),
             FieldDef("category", label="Category"),
+            FieldDef("kind", label="Request type", values={"CREATE": "Original claim", "UPDATE": "Change request"}),
+            FieldDef("version", label="Version"),
             FieldDef("process", label="Process"),
             # The view delivers a code; the table and the charts show its label.
             FieldDef("status", label="Status", values={"running": "Running", "completed": "Completed", "cancelled": "Cancelled"}),
             FieldDef("created_at", label="Started"),
+            FieldDef("submitted_at", label="Submitted"),
             FieldDef("created_by_name", label="Started by"),
             FieldDef("runtime_hours", label="Runtime (hours)"),
         ],
-        actions=[ActionDef(key="change", label="Change", target="TestFlowDemoExpenseChange", row_filter=_changeable, payload=_change_payload)],
+        actions=[ActionDef(key="change", label="Correct expense", target="TestFlowDemoExpenseChange", row_filter=_changeable, payload=_change_payload)],
     )(_expense_claims_source)
 
 
@@ -168,7 +185,7 @@ EXPENSES = "demo_expenses"
 
 def _expense_records_page(page: Page) -> None:
     # The description is long: the table leaves it out, the opened expense shows it.
-    record_overview(page, source=EXPENSES, columns=["title", "amount", "category", "status", "created_at", "receipt"])
+    record_overview(page, source=EXPENSES, columns=["title", "amount", "category", "version", "created_at", "receipt"])
 
 
 def _expense_claims_page(page: Page) -> None:
@@ -177,7 +194,7 @@ def _expense_claims_page(page: Page) -> None:
         label="Status",
         options=[("", "All"), ("running", "Running"), ("completed", "Completed"), ("cancelled", "Cancelled")],
     )
-    since = page.date("since", label="Started since")
+    since = page.date("since", label="Submitted since")
     params = {"status": status or None, "since": since}
 
     if page.tabs("view", options=[("claims", "Claims"), ("figures", "Figures")]) == "claims":
@@ -185,12 +202,16 @@ def _expense_claims_page(page: Page) -> None:
             "claims",
             source=SOURCE,
             params=params,
-            columns=["title", "amount", "status", "created_at", "created_by_name"],
+            columns=["title", "kind", "version", "amount", "submitted_at", "created_by_name"],
             selectable="detail",
-            sort="created_at.desc",
+            sort="submitted_at.desc",
         )
         if selected:
             course(page, source=SOURCE, params=params, instance=selected, title="Course")
+            page.table(
+                "history", source=SOURCE, params={"related_to": selected}, title="Submissions for this expense",
+                columns=["version", "kind", "submitted_at", "title", "amount"], sort="version.desc", search=False,
+            )
         else:
             page.start_workflow("TestFlowDemoExpenseCreate", label="Enter an expense")
         return
@@ -202,16 +223,17 @@ def _expense_figures(page: Page, *, params: dict | None = None) -> None:
     params = params or {}
     # A change claims an expense anew, so amounts count each expense once: as it is now.
     current = {**params, "current_only": True}
-    page.key_figure(label="Claims", source=SOURCE, params=params)
-    page.key_figure(label="Total amount", source=SOURCE, params=current, measure="sum", field="amount")
-    page.key_figure(label="Average amount", source=SOURCE, params=current, measure="avg", field="amount")
-    page.key_figure(label="Average runtime in hours", source=SOURCE, params=params, measure="avg", field="runtime_hours")
+    page.key_figure(label="Original claims", source=SOURCE, params={**params, "kind": "CREATE"})
+    page.key_figure(label="Change requests", source=SOURCE, params={**params, "kind": "UPDATE"})
+    page.key_figure(label="Current total amount", source=SOURCE, params=current, measure="sum", field="amount")
+    page.key_figure(label="Average current expense", source=SOURCE, params=current, measure="avg", field="amount")
+    page.key_figure(label="Average original claim duration (hours)", source=SOURCE, params=params, measure="avg", field="runtime_hours")
     # The chart over time gets the room: two thirds of the width.
     by_category, per_month = page.columns(1, 2)
     with by_category:
         page.chart(title="Amount per category", source=SOURCE, params=current, group_by="category", measure="sum", field="amount")
     with per_month:
-        page.chart(title="Claims per month", source=SOURCE, params=params, group_by="created_at", bucket="month", kind="line")
+        page.chart(title="Submissions per month", source=SOURCE, params=params, group_by="submitted_at", bucket="month", kind="line")
 
 
 def register_demo_pages() -> None:
@@ -223,7 +245,7 @@ def register_demo_pages() -> None:
         roles=["demo-viewer", "demo-editor"],
         sources=[SOURCE],
     )(_expense_claims_page)
-    register_page(name="demo_expense_records", title="Demo Expenses", catalog="demo_pages", roles=["demo-viewer", "demo-editor"], sources=[EXPENSES])(_expense_records_page)
+    register_page(name="demo_expense_records", title="Expense register", catalog="demo_pages", roles=["demo-viewer", "demo-editor"], sources=[EXPENSES])(_expense_records_page)
     register_page(name="demo_expense_figures", title="Expense summary", catalog="demo_pages", roles=["demo-viewer", "demo-editor"], sources=[SOURCE])(_expense_figures)
     register_area(
         "demo_expenses",

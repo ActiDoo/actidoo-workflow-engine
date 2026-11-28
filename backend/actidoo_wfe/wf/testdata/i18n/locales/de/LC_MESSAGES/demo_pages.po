@@ -36,8 +36,8 @@ msgstr "Abgeschlossen"
 msgid "Cancelled"
 msgstr "Abgebrochen"
 
-msgid "Started since"
-msgstr "Gestartet seit"
+msgid "Submitted since"
+msgstr "Eingereicht seit"
 
 msgid "Claims"
 msgstr "Anträge"
@@ -51,23 +51,23 @@ msgstr "Verlauf"
 msgid "Enter an expense"
 msgstr "Ausgabe erfassen"
 
-msgid "Total amount"
-msgstr "Gesamtbetrag"
+msgid "Current total amount"
+msgstr "Aktueller Gesamtbetrag"
 
-msgid "Average amount"
-msgstr "Durchschnittlicher Betrag"
+msgid "Average current expense"
+msgstr "Durchschnittlicher aktueller Ausgabenbetrag"
 
-msgid "Average runtime in hours"
-msgstr "Durchschnittliche Laufzeit in Stunden"
+msgid "Average original claim duration (hours)"
+msgstr "Durchschnittliche Laufzeit der Erstanträge (Stunden)"
 
 msgid "Amount per category"
 msgstr "Betrag je Kategorie"
 
-msgid "Claims per month"
-msgstr "Anträge pro Monat"
+msgid "Submissions per month"
+msgstr "Einreichungen pro Monat"
 
-msgid "Demo Expenses"
-msgstr "Demo-Ausgaben"
+msgid "Expense register"
+msgstr "Ausgabenregister"
 
 msgid "Expenses"
 msgstr "Ausgaben"
@@ -77,3 +77,12 @@ msgstr "Berichte"
 
 msgid "Expense summary"
 msgstr "Ausgabenübersicht"
+
+msgid "Original claims"
+msgstr "Erstanträge"
+
+msgid "Change requests"
+msgstr "Änderungsanträge"
+
+msgid "Submissions for this expense"
+msgstr "Einreichungen zu dieser Ausgabe"

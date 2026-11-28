@@ -74,7 +74,7 @@ def test_a_user_finds_the_entries_they_may_use(db_engine_ctx):
         assert _areas(db, users, "anna") == {
             "sales": [
                 ("page", "orders", "Open orders"),
-                ("workflow_start", "TestFlowDemoExpenseCreate", "Demo Expense Create"),
+                ("workflow_start", "TestFlowDemoExpenseCreate", "Expense claim"),
                 ("workflow_start", "TestFlowBff", "Test Flow BFF"),
             ],
         }

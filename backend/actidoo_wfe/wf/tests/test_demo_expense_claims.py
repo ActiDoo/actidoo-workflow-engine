@@ -4,6 +4,7 @@
 """The demo page end to end: who sees which claims, the course of a claim, the figures and the demo projection."""
 
 import datetime
+import uuid
 
 import pytest
 
@@ -11,7 +12,7 @@ from actidoo_wfe.database import SessionLocal, SessionMaker
 from actidoo_wfe.testing.pages import render_page
 from actidoo_wfe.testing.projections import update_projections
 from actidoo_wfe.wf import service_application
-from actidoo_wfe.wf.exceptions import PageNotFoundError
+from actidoo_wfe.wf.exceptions import PageNotFoundError, ValidationResultContainsErrors
 from actidoo_wfe.wf.models import WorkflowUser
 from actidoo_wfe.wf.testdata.datamodels.demo_expense_model import DemoExpense, register_demo_expense
 from actidoo_wfe.wf.testdata.demo_expenses import FAILING_TITLE, DemoExpenseFact, register_demo_claims_source, register_demo_expense_facts, register_demo_expenses, register_demo_pages
@@ -63,6 +64,8 @@ def test_a_claim_appears_when_the_editor_submits_it(db_engine_ctx):
         lunch = records[str(claims.lunch)]
         assert (lunch["title"], lunch["amount"], lunch["category"], lunch["status"]) == ("Lunch", 42.5, "Food", "completed")
         assert _page(db, claims, "editor", claims=str(claims.taxi)).block("claims").selected is None
+        with pytest.raises(ValidationResultContainsErrors):
+            claims.user("editor").submit(task_data={"title": "Taxi", "category": "Travel"}, workflow_instance_id=claims.taxi)
         claims.user("editor").submit(task_data={"title": "Taxi", "amount": 12, "category": "Travel"}, workflow_instance_id=claims.taxi)
         assert _page(db, claims, "editor", claims=str(claims.taxi)).block("claims").selected == str(claims.taxi)
 
@@ -103,11 +106,11 @@ def test_the_figures_cover_the_claims_the_user_sees(db_engine_ctx):
             return {block.label: page.aggregate(block).groups[0].value for block in page.of_type("key_figure")}
 
         update_projections(db)
-        assert figures("editor") == {"Claims": 1, "Total amount": 42.5, "Average amount": 42.5, "Average runtime in hours": 0}
+        assert figures("editor") == {"Original claims": 1, "Change requests": 0, "Current total amount": 42.5, "Average current expense": 42.5, "Average original claim duration (hours)": 0}
         # A viewer sees what has been recorded, and the figures count no more than that.
-        assert figures("viewer") == {"Claims": 1, "Total amount": 42.5, "Average amount": 42.5, "Average runtime in hours": 0}
+        assert figures("viewer") == {"Original claims": 1, "Change requests": 0, "Current total amount": 42.5, "Average current expense": 42.5, "Average original claim duration (hours)": 0}
         # The inputs narrow the figures as they narrow the table.
-        assert figures("editor", status="running") == {"Claims": 0, "Total amount": 0, "Average amount": None, "Average runtime in hours": None}
+        assert figures("editor", status="running") == {"Original claims": 0, "Change requests": 0, "Current total amount": 0, "Average current expense": None, "Average original claim duration (hours)": None}
 
         page = _page(db, claims, "editor", view="figures")
         by_category, per_month = page.of_type("chart")
@@ -122,13 +125,34 @@ def test_a_changed_expense_counts_once_in_the_amounts(db_engine_ctx):
         editor = claims.user("editor").user.id
         change = service_application.start_page_record_action(db=db, user_id=editor, page_name="demo_expense_claims", source_name="demo_expense_claims", params={}, key=str(claims.lunch), action="change")
         db.commit()
-        claims.user("editor").submit(task_data={"title": "Lunch", "amount": 50, "category": "Food", "description": ""}, workflow_instance_id=change)
+        with pytest.raises(ValidationResultContainsErrors):
+            claims.user("editor").submit(task_data={"title": "Team lunch", "amount": -1, "category": "Food"}, workflow_instance_id=change)
+        claims.user("editor").submit(task_data={"title": "Team lunch", "amount": 50, "category": "Food", "change_reason": "Tip on the receipt"}, workflow_instance_id=change)
+
+        rows = {row.key: row for row in _page(db, claims, "editor").records("claims").ITEMS}
+        original, correction = rows[str(claims.lunch)], rows[str(change)]
+        assert (original.data["kind"], original.data["version"], original.data["amount"], original.actions) == ("CREATE", 1, 42.5, [])
+        assert (correction.data["kind"], correction.data["version"], correction.data["amount"]) == ("UPDATE", 2, 50)
+        assert [action.key for action in correction.actions] == ["change"]
+        for submission in (original, correction):
+            detail = _page(db, claims, "viewer", claims=submission.key)
+            history = detail.records("history").ITEMS
+            assert [(row.data["title"], row.data["version"], row.data["amount"]) for row in history] == [("Team lunch", 2, 50), ("Lunch", 1, 42.5)]
+        form = _timeline(_page(db, claims, "viewer", claims=correction.key)).items[0].form
+        response = service_application.get_page_task_form(
+            db=db, user_id=claims.user("viewer").user.id, page_name="demo_expense_claims", source_name=form.source,
+            params=form.params, instance_id=change, task_id=uuid.UUID(form.task),
+        )
+        assert response.data["change_reason"] == "Tip on the receipt"
 
         page = _page(db, claims, "editor", view="figures")
         figures = {block.label: page.aggregate(block).groups[0].value for block in page.of_type("key_figure")}
 
         # The change is a claim of its own, but the expense amounts to what it is now.
-        assert (figures["Claims"], figures["Total amount"], figures["Average amount"]) == (2, 50, 50)
+        assert (figures["Original claims"], figures["Change requests"], figures["Current total amount"], figures["Average current expense"]) == (1, 1, 50, 50)
+        claims.user("editor").submit(task_data={"title": "Taxi", "amount": 12, "category": "Travel"}, workflow_instance_id=claims.taxi)
+        assert _page(db, claims, "viewer", claims=str(change)).records("history").COUNT == 2
+        assert [row.key for row in _page(db, claims, "viewer").records("claims", f_kind="UPDATE").ITEMS] == [str(change)]
 
 
 def test_how_long_a_claim_took_follows_in_the_background(db_engine_ctx):
@@ -188,7 +212,8 @@ def test_the_page_is_translated_and_closed_to_other_roles(db_engine_ctx):
         assert _timeline(page).title == "Verlauf"
         described = page.records("claims").model
         assert described.label == "Spesenanträge"
-        assert [field.label for field in described.fields] == ["Titel", "Betrag", "Kategorie", "Vorgang", "Status", "Gestartet", "Gestartet von", "Laufzeit (Stunden)"]
+        assert next(field.values for field in described.fields if field.name == "kind") == {"CREATE": "Erstantrag", "UPDATE": "Änderungsantrag"}
+        assert [field.label for field in described.fields] == ["Titel", "Betrag", "Kategorie", "Antragsart", "Version", "Vorgang", "Status", "Gestartet", "Eingereicht am", "Gestartet von", "Laufzeit (Stunden)"]
 
         with pytest.raises(PageNotFoundError):
             _page(db, claims, "outsider")
@@ -249,9 +274,9 @@ def test_the_demo_area_holds_what_each_user_may_use(db_engine_ctx):
 
         reports = ("demo_reports", "Reports", [("page", "Expense summary")])
         assert menu("editor") == [
-            ("demo_expenses", "Expenses", [("page", "Expense claims"), ("page", "Demo Expenses"), ("workflow_start", "Enter an expense")]),
+            ("demo_expenses", "Expenses", [("page", "Expense claims"), ("page", "Expense register"), ("workflow_start", "Enter an expense")]),
             reports,
         ]
         # A viewer reads the page and the records, but may not enter an expense.
-        assert menu("viewer") == [("demo_expenses", "Expenses", [("page", "Expense claims"), ("page", "Demo Expenses")]), reports]
+        assert menu("viewer") == [("demo_expenses", "Expenses", [("page", "Expense claims"), ("page", "Expense register")]), reports]
         assert menu("outsider") == []
