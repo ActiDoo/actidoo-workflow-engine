@@ -7,6 +7,7 @@ import uuid
 
 from sqlalchemy import event
 
+from actidoo_wfe.wf.bff import tables
 from actidoo_wfe.wf.bff.bff_admin import (
     AdminWorkflowInstancesBffTableQuerySchema,
     AdminWorkflowInstanceTasksBffTableQuerySchema,
@@ -46,7 +47,7 @@ def test_all_users_dedups_the_distinct_role_fanout(db_engine_ctx):
 
         result = views.bff_admin_get_all_users(
             db=db,
-            bff_table_request_params=AdminWorkflowUsersBffTableQuerySchema(),
+            read_page=tables.offset_page(AdminWorkflowUsersBffTableQuerySchema()),
         )
 
         assert result.COUNT == 1
@@ -104,11 +105,11 @@ def test_all_tasks_page_loads_the_slice_without_unbounded_related_data(db_engine
         try:
             result = views.bff_admin_get_all_tasks(
                 db=db,
-                bff_table_request_params=AdminWorkflowInstanceTasksBffTableQuerySchema(
+                read_page=tables.offset_page(AdminWorkflowInstanceTasksBffTableQuerySchema(
                     sort=["assigned_user___full_name.asc"],
                     limit=2,
                     offset=1,
-                ),
+                )),
                 allowed_workflow_names={"wf"},
             )
         finally:
@@ -161,7 +162,7 @@ def test_all_workflow_instances_reads_the_error_flag_with_the_page(db_engine_ctx
         try:
             result = views.bff_admin_get_all_workflow_instances(
                 db=db,
-                bff_table_request_params=AdminWorkflowInstancesBffTableQuerySchema(limit=1),
+                read_page=tables.offset_page(AdminWorkflowInstancesBffTableQuerySchema(limit=1)),
                 allowed_workflow_names={"wf"},
             )
         finally:

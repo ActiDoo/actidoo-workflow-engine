@@ -16,6 +16,7 @@ import pytest
 from actidoo_wfe.database import SessionLocal
 from actidoo_wfe.wf import providers as workflow_providers
 from actidoo_wfe.wf import repository, service_application, service_i18n
+from actidoo_wfe.wf.bff import tables
 from actidoo_wfe.wf.bff.bff_user import WorkflowInstancesBffTableQuerySchema
 from actidoo_wfe.wf.mail import send_personal_status_mail
 from actidoo_wfe.wf.tests.helpers.workflow_dummy import WorkflowDummy
@@ -107,7 +108,7 @@ def test_bff_get_workflows_with_usertasks_marks_orphans_readonly(db_engine_ctx, 
         table_params = WorkflowInstancesBffTableQuerySchema.parse_obj({})
         result = service_application.bff_get_workflows_with_usertasks(
             db=db,
-            bff_table_request_params=table_params,
+            read_page=tables.cursor_page(table_params),
             user_id=user_id,
             state="ready",
         )
@@ -161,7 +162,7 @@ def test_bff_admin_get_all_tasks_marks_orphan_tasks_readonly(db_engine_ctx, rest
         tasks = service_application.bff_admin_get_all_tasks(
             db=db,
             user_id=admin_id,
-            bff_table_request_params=params,
+            read_page=tables.offset_page(params),
         )
 
         orphan_tasks = [t for t in tasks.ITEMS if t.workflow_instance.id == workflow.workflow_instance_id]
@@ -187,7 +188,7 @@ def test_bff_admin_get_all_workflow_instances_marks_orphans_readonly(db_engine_c
         table_params = WorkflowInstancesBffTableQuerySchema.parse_obj({})
         result = service_application.bff_admin_get_all_workflow_instances(
             db=db,
-            bff_table_request_params=table_params,
+            read_page=tables.offset_page(table_params),
             user_id=admin_id,
         )
 
@@ -206,7 +207,7 @@ def test_bff_marks_readonly_only_for_missing_definitions(db_engine_ctx, restore_
         table_params = WorkflowInstancesBffTableQuerySchema.parse_obj({})
         result = service_application.bff_get_workflows_with_usertasks(
             db=db,
-            bff_table_request_params=table_params,
+            read_page=tables.cursor_page(table_params),
             user_id=user_id,
             state="ready",
         )
@@ -311,7 +312,7 @@ def test_orphan_instance_recovers_when_provider_returns(db_engine_ctx, restore_r
         table_params = WorkflowInstancesBffTableQuerySchema.parse_obj({})
         result = service_application.bff_get_workflows_with_usertasks(
             db=db,
-            bff_table_request_params=table_params,
+            read_page=tables.cursor_page(table_params),
             user_id=user_id,
             state="ready",
         )
@@ -322,7 +323,7 @@ def test_orphan_instance_recovers_when_provider_returns(db_engine_ctx, restore_r
         workflow_providers.registry.reload()
         result = service_application.bff_get_workflows_with_usertasks(
             db=db,
-            bff_table_request_params=table_params,
+            read_page=tables.cursor_page(table_params),
             user_id=user_id,
             state="ready",
         )

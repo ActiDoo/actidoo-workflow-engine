@@ -69,13 +69,13 @@ Projection results may lag behind current workflow data. Access rules must use c
 
 ### HTTP access
 
-The workflow BFF serves workflow requests, pages and projection administration. Their existing URL prefixes and shared contract version stay in use. [ADR 011](adr_011_bff_contract_version.md)
+The workflow BFF uses one prefix, `<API_PATH>/wfe/bff/`. Its user routes serve tasks, the menu at `user/areas` and individual pages at `user/pages/{name}`. An extension can therefore name a page `areas`. The admin routes under the same prefix serve projection administration. These routes share the workflow BFF contract version. [ADR 011](adr_011_bff_contract_version.md)
 
 Each page request checks the reader’s roles and the sources declared by the page. The source verifies access to the requested records, completed forms and attachments. Follow-up actions also check whether the user may start the target workflow. Only engine administrators may inspect or repair projections.
 
 ### Workflow views and projections
 
-Facts about the run are read through workflow views owned by the workflow module. A data source needs to know, for example, the status of a workflow instance, its open user task and who worked on which task when. The module provides two database views with stable columns: one of workflow instances and one of their user tasks. These views read the internal database tables without copying their data, so data sources need not depend on the internal schema.
+Facts about the run are read through workflow views owned by the workflow module. A data source needs to know, for example, the status of a workflow instance, its open user task and who worked on which task when. The module provides two database views with stable columns: one of workflow instances and one of their user tasks. These views read the internal database tables without copying their data, so data sources need not depend on the internal schema. Schema migrations update the views together with the tables they read.
 
 Cancellation information is already recorded and can be exposed through these views. The engine must additionally record when a user task becomes ready. Historical readiness times remain unknown; task creation times are not a substitute. Durations measured from readiness are available only where that time was recorded.
 

@@ -5,6 +5,12 @@
 // lives in its address: inputs and selections render the page again, the paging of a
 // table reloads only its records, and a link with the state leads back to the same view.
 
+import { Outlet, type RouteObject } from 'react-router-dom';
+import AreaLayout from '@/pages/areas/AreaLayout';
+import TaskContent from '@/pages/tasks/content/TaskContent';
+import SingleTask from '@/pages/tasks/content/single-task/SingleTask';
+import { WorkflowState } from '@/models/models';
+import { DialogStartWorkflow } from '@/utils/fragments/DialogStartWorkflow';
 import { page, userEvent } from 'vitest/browser';
 
 import RecordDetail from '@/pages/extension-pages/RecordDetail';
@@ -12,7 +18,12 @@ import PageView from '@/pages/extension-pages/PageView';
 import type { DataRowsResponse } from '@/models/dataViewer';
 import type { AggregateResponse, PageResponse, TaskFormResponse } from '@/models/pages';
 import { renderApp, route } from '@/test/app/support/renderApp';
-import { createFakeBff, type FakeBff, type FakePage } from '@/test/app/support/fakeBff';
+import {
+  createFakeBff,
+  type FakeBff,
+  type FakeBffOptions,
+  type FakePage,
+} from '@/test/app/support/fakeBff';
 import { useFakeBackend } from '@/test/support/fakeFetchService';
 
 vi.mock('@/ui5-components/services/FetchService', async () =>
@@ -195,6 +206,17 @@ const ordersPage: FakePage = {
 };
 
 const routes = [route('/pages/:pageName', <PageView />)];
+const withStartDialog = (children: RouteObject[]): RouteObject[] => [
+  {
+    element: (
+      <>
+        <DialogStartWorkflow />
+        <Outlet />
+      </>
+    ),
+    children,
+  },
+];
 const text = (content: string) => page.getByText(content, { exact: true });
 
 describe('A page that an extension defines', () => {
@@ -267,6 +289,7 @@ describe('A page that an extension defines', () => {
   it('opens the records of a data model with their versions, files and export through the page', async () => {
     await page.viewport(1280, 900);
     const stock: FakePage = {
+      act: (key, action) => (key === 'r1' && action === 'move' ? 'moved-instance' : undefined),
       render: () => ({
         name: 'stock',
         title: 'Stock',
@@ -335,11 +358,12 @@ describe('A page that an extension defines', () => {
       pages: { stock },
     });
     useFakeBackend(bff.handle);
-    renderApp(
-      [
+    const app = renderApp(
+      withStartDialog([
         route('/areas/:areaId/pages/:pageName', <PageView />),
         route('/areas/:areaId/pages/:pageName/records/:sourceName/:recordId', <RecordDetail />),
-      ],
+        route('/areas/:areaId/instances/:workflowId', <div>Opened workflow</div>),
+      ]),
       '/areas/sales/pages/stock?items.search=paper&items.offset=20'
     );
     const open = vi.spyOn(window, 'open').mockReturnValue(null);
@@ -347,7 +371,7 @@ describe('A page that an extension defines', () => {
       await page.getByRole('button', { name: 'Export CSV' }).click();
       // The search of the table goes along; the page of the table does not.
       expect(open).toHaveBeenCalledWith(
-        'http://localhost/api/pages/bff/user/pages/stock/sources/stock/export.csv?params=%7B%22site%22%3A%22north%22%7D&search=paper'
+        'http://localhost/api/wfe/bff/user/pages/stock/sources/stock/export.csv?params=%7B%22site%22%3A%22north%22%7D&search=paper'
       );
     } finally {
       open.mockRestore();
@@ -357,7 +381,7 @@ describe('A page that an extension defines', () => {
       .element(page.getByRole('link', { name: 'receipt.pdf' }))
       .toHaveAttribute(
         'href',
-        'http://localhost/api/pages/bff/user/pages/stock/sources/stock/records/r1/versions/3/attachments/hash1?params=%7B%22site%22%3A%22north%22%7D'
+        'http://localhost/api/wfe/bff/user/pages/stock/sources/stock/records/r1/versions/3/attachments/hash1?params=%7B%22site%22%3A%22north%22%7D'
       );
     await page
       .getByCss(
@@ -373,6 +397,14 @@ describe('A page that an extension defines', () => {
     expect(page.getByRole('button', { name: 'Move stock' }).query()).toBeNull();
     await text('Back to current version').click();
     await expect.element(page.getByRole('button', { name: 'Move stock' })).toBeVisible();
+    await page.getByRole('button', { name: 'Move stock' }).click();
+    await page.getByRole('button', { name: 'Start', exact: true }).click();
+    await expect
+      .poll(() => app.router.state.location.pathname)
+      .toBe('/areas/sales/instances/moved-instance');
+    expect(bff.callsTo('user/pages/stock/sources/stock/actions/move')).toEqual([
+      expect.objectContaining({ body: { key: 'r1' }, queryParams: { params: '{"site":"north"}' } }),
+    ]);
   });
 
   it('pages through the table without rendering the page again', async () => {
@@ -448,7 +480,7 @@ describe('A page that an extension defines', () => {
 
     expect(opened).toHaveBeenCalledWith(
       expect.stringMatching(
-        /pages\/bff\/user\/pages\/orders\/sources\/orders\/instances\/order-02\/tasks\/approve-order-02\/attachments\/abc123\?params=%7B%7D$/
+        /wfe\/bff\/user\/pages\/orders\/sources\/orders\/instances\/order-02\/tasks\/approve-order-02\/attachments\/abc123\?params=%7B%7D$/
       )
     );
     opened.mockRestore();
@@ -514,8 +546,80 @@ describe('A page that an extension defines', () => {
       useFakeBackend(bff.handle);
     });
 
+    it('refreshes the area task list after a record starts a workflow in that area', async () => {
+      const instances: FakeBffOptions['instances'] = [];
+      const tasks: FakeBffOptions['tasks'] = [];
+      bff = createFakeBff({
+        currentUser: user,
+        users: [user],
+        instances,
+        tasks,
+        areas: [
+          {
+            id: 'sales',
+            label: 'Sales',
+            workflows: ['Shipping'],
+            entries: [{ kind: 'page', target: 'orders', label: 'Open orders' }],
+          },
+        ],
+        pages: {
+          orders: {
+            ...acting,
+            act: (key, action) => {
+              if (action !== 'ship') return undefined;
+              const id = `shipping-of-${key}`;
+              instances.push({ id, name: 'Shipping', title: 'Shipping for order 01' });
+              tasks.push({
+                id: 'task-shipping',
+                title: 'Dispatch',
+                instanceId: id,
+                assignedUserId: user.id,
+              });
+              return id;
+            },
+          },
+        },
+      });
+      useFakeBackend(bff.handle);
+      const app = renderApp(
+        withStartDialog([
+          {
+            path: '/areas/:areaId',
+            element: <AreaLayout />,
+            children: [
+              { path: 'pages/:pageName', element: <PageView /> },
+              {
+                path: 'instances/:workflowId',
+                element: <TaskContent state={WorkflowState.READY} />,
+              },
+              {
+                path: 'instances/:workflowId/:taskId',
+                element: <SingleTask state={WorkflowState.READY} />,
+              },
+            ],
+          },
+        ]),
+        '/areas/sales/pages/orders'
+      );
+      await expect.element(text('No task is waiting for you here.')).toBeVisible();
+      await page.getByRole('button', { name: 'Ship', exact: true }).first().click();
+      await page.getByRole('button', { name: 'Start', exact: true }).click();
+      await expect.element(page.getByRole('textbox', { name: 'Note' })).toBeVisible();
+      expect(app.router.state.location.pathname).toBe(
+        '/areas/sales/instances/shipping-of-order-01/task-shipping'
+      );
+      await expect
+        .poll(() => bff.callsTo('user/workflow_instances_with_tasks/ready').length)
+        .toBeGreaterThan(1);
+      await expect.element(text('Shipping for order 01').first()).toBeVisible();
+      expect(text('No task is waiting for you here.').query()).toBeNull();
+    });
+
     it('starts the follow-up workflow of a record after a confirmation', async () => {
-      const app = renderApp(routes, '/pages/orders');
+      const app = renderApp(
+        withStartDialog([...routes, route('/tasks/open/:id', <div>Opened workflow</div>)]),
+        '/pages/orders'
+      );
       await expect.element(text('Order 01')).toBeVisible();
       // Orders 01, 02, 04 and 05 are running; the completed order 03 offers nothing.
       expect(page.getByRole('button', { name: 'Ship', exact: true }).elements()).toHaveLength(4);

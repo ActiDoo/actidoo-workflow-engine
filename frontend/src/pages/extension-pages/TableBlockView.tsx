@@ -13,8 +13,12 @@ import {
   TitleLevel,
 } from '@ui5/webcomponents-react';
 import '@ui5/webcomponents-icons/dist/download';
+import { pageSourcePath } from '@/services/ApiService';
+import { startRecordWorkflow } from '@/store/generic-data/actions';
+import { WeDataKey } from '@/store/generic-data/setup';
+import { useSelectUiLoading } from '@/store/ui/selectors';
 import { useDispatch } from 'react-redux';
-import { useLocation, useNavigate } from 'react-router-dom';
+import { useLocation } from 'react-router-dom';
 import { environment } from '@/environment';
 import { useTranslation } from '@/i18n';
 import { type DataRowsResponse } from '@/models/dataViewer';
@@ -30,11 +34,7 @@ import {
 } from '@/pages/extension-pages/urlState';
 import { usePagesQuery } from '@/pages/extension-pages/usePagesQuery';
 import { type UrlState } from '@/pages/extension-pages/useUrlState';
-import { addToast } from '@/store/ui/actions';
 import { PcAnalyticalTable, PcSearch, type PcTableData } from '@/ui5-components';
-import { fetchPost } from '@/ui5-components/services/FetchService';
-import { WeToastContent } from '@/utils/components/WeToast';
-import { instancePath } from '@/utils/instancePath';
 
 interface Props {
   pageName: string;
@@ -49,7 +49,6 @@ const ROW_IDS = { getRowId: (row: { __key: string }) => row.__key, autoResetSele
 export const TableBlockView: React.FC<Props> = ({ pageName, block, urlState }) => {
   const { t, language } = useTranslation();
   const dispatch = useDispatch();
-  const navigate = useNavigate();
   const { pathname } = useLocation();
   // ID column display: compact by default, toggleable to the full value (header icon).
   const [showFullIds, setShowFullIds] = useState(false);
@@ -67,9 +66,7 @@ export const TableBlockView: React.FC<Props> = ({ pageName, block, urlState }) =
     });
   };
 
-  const sourcePath = `user/pages/${encodeURIComponent(pageName)}/sources/${encodeURIComponent(
-    block.source
-  )}`;
+  const sourcePath = pageSourcePath(pageName, block.source);
   const recordsPath = `${sourcePath}/records`;
   const sourceParams = JSON.stringify(block.params);
   const records = usePagesQuery<DataRowsResponse>(recordsPath, {
@@ -78,7 +75,7 @@ export const TableBlockView: React.FC<Props> = ({ pageName, block, urlState }) =
   });
   // The export follows the search, the filters and the order of the table, but holds
   // every record that matches, not one page of them.
-  const exportUrl = `${environment.pagesApiUrl}${sourcePath}/export.csv?${new URLSearchParams({
+  const exportUrl = `${environment.apiUrl}${sourcePath}/export.csv?${new URLSearchParams({
     params: sourceParams,
     ...tableQuery({ ...stored, sort }),
   }).toString()}`;
@@ -109,29 +106,12 @@ export const TableBlockView: React.FC<Props> = ({ pageName, block, urlState }) =
   );
 
   // A follow-up workflow of a record: the page starts it and the first task opens.
-  const [starting, setStarting] = useState(false);
+  const starting = !!useSelectUiLoading(WeDataKey.START_WORKFLOW, 'POST');
   const rowActions = useRowActions(
     rows,
     records.data?.model.has_actions ?? false,
     (row, action) => {
-      setStarting(true);
-      fetchPost(
-        `${environment.pagesApiUrl}${sourcePath}/actions/${encodeURIComponent(action.key)}`,
-        { key: row.__key },
-        { params: sourceParams }
-      )
-        .then(result => {
-          if (result.response !== 200) throw new Error(String(result.response));
-          dispatch(addToast(<WeToastContent type="success" text={t('data.startSuccess')} />));
-          rowActions.close();
-          navigate(instancePath(pathname, String(result.data.workflow_instance_id)));
-        })
-        .catch(() => {
-          dispatch(addToast(<WeToastContent type="error" text={t('data.startError')} />));
-        })
-        .finally(() => {
-          setStarting(false);
-        });
+      dispatch(startRecordWorkflow(sourcePath, String(row.__key), action.key, sourceParams));
     },
     starting
   );

@@ -17,6 +17,7 @@ from typing import Literal
 from sqlalchemy.orm import Session
 
 from actidoo_wfe.i18n import is_catalog_registered, translate_label
+from actidoo_wfe.venusian_scan import register_on_scan
 from actidoo_wfe.wf.exceptions import DataSourceNotFoundError, PageDefinitionError, PageNotFoundError
 from actidoo_wfe.wf.service_data_sources import data_source_registry, has_record, source_course
 from actidoo_wfe.wf.service_workflow import can_load_workflow, get_allowed_workflow_names_to_start, get_workflow_title_cached
@@ -120,9 +121,8 @@ def register_page(
         raise ValueError(f"Page '{name}': name the roles that may open the page.")
 
     def decorator(render: Callable) -> Callable:
-        page_registry.register(
-            PageDescriptor(name=name, render=render, roles=tuple(roles), sources=tuple(sources or []), title=title, catalog=catalog),
-        )
+        descriptor = PageDescriptor(name=name, render=render, roles=tuple(roles), sources=tuple(sources or []), title=title, catalog=catalog)
+        register_on_scan(lambda: page_registry.register(descriptor), render)
         return render
 
     return decorator
@@ -265,16 +265,15 @@ def register_area(
     """
     if not _NAME.fullmatch(id):
         raise ValueError(f"Area '{id}': the id starts with a lowercase letter and holds lowercase letters, digits and underscores only.")
-    area_registry.register(
-        AreaDeclaration(
-            id=id,
-            label=label,
-            catalog=catalog,
-            order=order,
-            entries=tuple(entries or []),
-            module=sys._getframe(1).f_globals.get("__name__", "?"),
-        ),
+    declaration = AreaDeclaration(
+        id=id,
+        label=label,
+        catalog=catalog,
+        order=order,
+        entries=tuple(entries or []),
+        module=sys._getframe(1).f_globals["__name__"],
     )
+    register_on_scan(lambda: area_registry.register(declaration))
 
 
 _MAX_PAGE_SIZE = 200

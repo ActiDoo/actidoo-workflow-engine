@@ -15,6 +15,7 @@ from actidoo_wfe.helpers import bff_table, http
 from actidoo_wfe.helpers.http import streaming_response_with_filecontent
 from actidoo_wfe.helpers.schema import PaginatedDataSchema
 from actidoo_wfe.wf import service_application, views
+from actidoo_wfe.wf.bff import tables
 from actidoo_wfe.wf.bff.bff_admin_schema import (
     AssignUserRequest,
     CancelWorkflowInstanceRequest,
@@ -61,7 +62,7 @@ from actidoo_wfe.wf.exceptions import (
     WorkflowInstanceAlreadyFinishedException,
     WorkflowInstanceBusyException,
 )
-from actidoo_wfe.wf.models import WorkflowUser
+from actidoo_wfe.wf.models import DataProjectionRun, DataProjectionState, WorkflowUser
 from actidoo_wfe.wf.service_user import search_users
 from actidoo_wfe.wf.types import Attachment, ReducedWorkflowInstanceResponse, WorkflowInstanceRepresentation, WorkflowInstanceTaskAdminRepresentation, WorkflowStateResponse
 
@@ -160,7 +161,7 @@ def get_all_tasks(
     tasks: PaginatedDataSchema[WorkflowInstanceTaskAdminRepresentation] = service_application.bff_admin_get_all_tasks(
         db=db,
         user_id=user.id,
-        bff_table_request_params=bff_table_request_params,
+        read_page=tables.offset_page(bff_table_request_params),
     )
 
     return GetAllTasksResponse.model_validate(tasks)
@@ -262,7 +263,7 @@ def get_all_workflow_instances(
     tasks: PaginatedDataSchema[WorkflowInstanceRepresentation] = service_application.bff_admin_get_all_workflow_instances(
         db=db,
         user_id=user.id,
-        bff_table_request_params=bff_table_request_params,
+        read_page=tables.offset_page(bff_table_request_params),
     )
 
     return GetAllWorkflowInstancesResponse.model_validate(tasks)
@@ -281,7 +282,7 @@ def get_all_users(
         users = service_application.bff_admin_get_all_users(
             db=db,
             user_id=user.id,
-            bff_table_request_params=bff_table_request_params,
+            read_page=tables.offset_page(bff_table_request_params),
         )
     except UserMayNotAdministrateUsersException:
         raise HTTPException(status_code=403)
@@ -343,7 +344,7 @@ def replace_task_data(
         )
         task = service_application.admin_get_single_task(db=db, user_id=user.id, task_id=req_data.task_id)
         return GetSingleTaskResponse.model_validate(dict(task=task))
-    except UserMayNotAdministrateThisWorkflowException as ex:
+    except UserMayNotAdministrateThisWorkflowException:
         log.warning(f"User {user.username} is not allowed to call replace_task_data for task_id {req_data.task_id}")
         raise HTTPException(status_code=403)
 
@@ -391,9 +392,9 @@ def execute_erroneous_task(
     tasks = service_application.bff_admin_get_all_tasks(
         db=db,
         user_id=user.id,
-        bff_table_request_params=AdminWorkflowInstanceTasksBffTableQuerySchema.validate(
+        read_page=tables.offset_page(AdminWorkflowInstanceTasksBffTableQuerySchema.validate(
             {"f_workflow_instance_id": str(workflow_instance_id)},
-        ),
+        )),
     )
     response = GetAllTasksResponse.model_validate(tasks)
 
@@ -478,7 +479,7 @@ def assign_user(
         )
         task = views.admin_get_single_task(db=db, task_id=reqdata.task_id)
         return GetSingleTaskResponse.model_validate(dict(task=task))
-    except UserMayNotAdministrateThisWorkflowException as ex:
+    except UserMayNotAdministrateThisWorkflowException:
         log.warning(f"User {user.username} is not allowed to call assign_user for task_id {reqdata.task_id}")
         raise HTTPException(status_code=403)
 
@@ -494,7 +495,7 @@ def unassign_task(
         service_application.admin_unassign_task_without_checks(db=db, admin_user_id=user.id, task_id=reqdata.task_id)
         task = views.admin_get_single_task(db=db, task_id=reqdata.task_id)
         return GetSingleTaskResponse.model_validate(dict(task=task))
-    except UserMayNotAdministrateThisWorkflowException as ex:
+    except UserMayNotAdministrateThisWorkflowException:
         log.warning(f"User {user.username} is not allowed to call unassign_task for task_id {reqdata.task_id}")
         raise HTTPException(status_code=403)
 
@@ -524,7 +525,7 @@ def cancel_workflow_instance(
         )
         return CancelWorkflowInstanceResponse()
 
-    except UserMayNotAdministrateThisWorkflowException as ex:
+    except UserMayNotAdministrateThisWorkflowException:
         log.warning(f"User {user.username} is not allowed to call cancel_workflow_instance for workflow_instance_id {reqdata.workflow_instance_id}")
         raise HTTPException(status_code=403)
     except WorkflowInstanceAlreadyFinishedException as error:
@@ -559,7 +560,7 @@ def delete_workflow_instance(
         )
         return DeleteWorkflowInstanceResponse()
 
-    except UserMayNotAdministrateThisWorkflowException as ex:
+    except UserMayNotAdministrateThisWorkflowException:
         log.warning(f"User {user.username} is not allowed to call delete_workflow_instance for workflow_instance_id {reqdata.workflow_instance_id}")
         raise HTTPException(status_code=403)
     except WorkflowInstanceBusyException as error:
@@ -613,7 +614,7 @@ def get_number_range_allocations(
             db=db,
             user_id=user.id,
             range_name=range_name,
-            bff_table_request_params=bff_table_request_params,
+            read_page=tables.offset_page(bff_table_request_params),
         )
     except DataModelNotFoundError:
         raise HTTPException(status_code=404)
@@ -633,7 +634,7 @@ def _projection_errors():
 
 
 projections_router = APIRouter(
-    tags=["data-bff-admin"],
+    tags=["wfe-bff-admin"],
     # Version check first: a stale tab whose session also expired must see the
     # version error, not a 401 that sends it into a login redirect (ADR 011).
     dependencies=[Depends(require_matching_client_version), Depends(require_realm_role("wf-user")), Depends(_projection_errors)],
@@ -668,7 +669,9 @@ def get_projection_failures(
     bff_table_request_params: Annotated[bff_table.BffTableQuerySchemaBase, Depends(ProjectionFailuresQuerySchema)],  # type: ignore
 ) -> GetProjectionFailuresResponse:
     """The workflow instances for which the projection gave up, with the error of the last attempt."""
-    page = service_application.admin_projection_failures(db, user_id, projection, bff_table_request_params)
+    query = service_application.admin_projection_failures(db, user_id, projection)
+    read_page = tables.offset_page(bff_table_request_params)
+    page = read_page(db, query, order_by=DataProjectionState.last_attempt_at.desc())
     return GetProjectionFailuresResponse(ITEMS=page.items, COUNT=page.count)
 
 
@@ -680,7 +683,9 @@ def get_projection_runs(
     bff_table_request_params: Annotated[bff_table.BffTableQuerySchemaBase, Depends(ProjectionRunsQuerySchema)],  # type: ignore
 ) -> GetProjectionRunsResponse:
     """The finished attempts of the projection, as far as the history reaches."""
-    page = service_application.admin_projection_runs(db, user_id, projection, bff_table_request_params)
+    query = service_application.admin_projection_runs(db, user_id, projection)
+    read_page = tables.offset_page(bff_table_request_params)
+    page = read_page(db, query, order_by=DataProjectionRun.id.desc())
     return GetProjectionRunsResponse(ITEMS=page.items, COUNT=page.count)
 
 

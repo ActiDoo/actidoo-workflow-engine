@@ -145,13 +145,13 @@ The Pages [BFF](../glossary.md#bff). Every path needs the role `wf-user`. All bu
 
 | Method and path | Meaning |
 |---|---|
-| `GET <API_PATH>/pages/bff/user/areas` | The areas with the entries the user may use. |
-| `GET <API_PATH>/pages/bff/user/pages/{page}` | The page as a list of blocks. The query string carries the values of inputs and selections. |
-| `GET <API_PATH>/pages/bff/user/pages/{page}/sources/{source}/records` | A page of the records of a source that the page names. For the parameters see the [data sources reference](data-sources.md#request-for-records). |
-| `GET <API_PATH>/pages/bff/user/pages/{page}/sources/{source}/aggregate` | A count, sum or average over the records of a source that the page names. For the parameters see the [data sources reference](data-sources.md#request-for-an-aggregate). |
-| `GET <API_PATH>/pages/bff/user/pages/{page}/sources/{source}/export.csv` | The download of the records of a source as CSV. It takes the parameters of a request for records. |
-| `GET <API_PATH>/pages/bff/user/pages/{page}/sources/{source}/records/{key}/versions` | The versions of a record of a data model, the oldest first, with the follow-up workflows the current one offers. |
-| `GET <API_PATH>/pages/bff/user/pages/{page}/sources/{source}/records/{key}/versions/{version}/attachments/{hash}` | The download of a file that this version of the record holds. |
-| `POST <API_PATH>/pages/bff/user/pages/{page}/sources/{source}/actions/{action}` | Starts the follow-up workflow for the record identified by `{"key": "..."}` in the JSON body and returns the workflow instance id. |
-| `GET <API_PATH>/pages/bff/user/pages/{page}/sources/{source}/instances/{instance}/tasks/{task}/form` | The read-only form of a completed user task. |
-| `GET <API_PATH>/pages/bff/user/pages/{page}/sources/{source}/instances/{instance}/tasks/{task}/attachments/{hash}` | The download of a file that this form shows. |
+| `GET <API_PATH>/wfe/bff/user/areas` | The areas with the entries the user may use. |
+| `GET <API_PATH>/wfe/bff/user/pages/{page}` | The page as a list of blocks. The query string carries the values of inputs and selections. |
+| `GET <API_PATH>/wfe/bff/user/pages/{page}/sources/{source}/records` | A page of the records of a source that the page names. For the parameters see the [data sources reference](data-sources.md#request-for-records). |
+| `GET <API_PATH>/wfe/bff/user/pages/{page}/sources/{source}/aggregate` | A count, sum or average over the records of a source that the page names. For the parameters see the [data sources reference](data-sources.md#request-for-an-aggregate). |
+| `GET <API_PATH>/wfe/bff/user/pages/{page}/sources/{source}/export.csv` | The download of the records of a source as CSV. It takes the parameters of a request for records. |
+| `GET <API_PATH>/wfe/bff/user/pages/{page}/sources/{source}/records/{key}/versions` | The versions of a record of a data model, the oldest first, with the follow-up workflows the current one offers. |
+| `GET <API_PATH>/wfe/bff/user/pages/{page}/sources/{source}/records/{key}/versions/{version}/attachments/{hash}` | The download of a file that this version of the record holds. |
+| `POST <API_PATH>/wfe/bff/user/pages/{page}/sources/{source}/actions/{action}` | Starts the follow-up workflow for the record identified by `{"key": "..."}` in the JSON body and returns the workflow instance id. |
+| `GET <API_PATH>/wfe/bff/user/pages/{page}/sources/{source}/instances/{instance}/tasks/{task}/form` | The read-only form of a completed user task. |
+| `GET <API_PATH>/wfe/bff/user/pages/{page}/sources/{source}/instances/{instance}/tasks/{task}/attachments/{hash}` | The download of a file that this form shows. |

@@ -22,7 +22,7 @@ from sqlalchemy.orm.session import sessionmaker
 from actidoo_wfe.constants import ALEMBIC_PATH
 
 # load_all_models() is only used dynamically by CLI function, so there's no static dependency to actidoo_wfe.database_models
-from actidoo_wfe.database_models import create_views, load_all_models
+from actidoo_wfe.database_models import load_all_models
 from actidoo_wfe.helpers.wait_for_server import wait_for_server
 from actidoo_wfe.settings import Settings
 
@@ -340,17 +340,20 @@ def _run_main_migrations(engine):
         alembic_cfg.set_main_option("script_location", str(ALEMBIC_PATH))
 
         if not initialized:
-            load_all_models()
-            metadata.create_all(engine)
             from alembic.command import stamp
 
+            from actidoo_wfe.alembic.versions.b73f4c9a602e_workflow_views import create_workflow_views
+
+            # create_all builds tables only. Install the versioned views before stamping.
+            load_all_models()
+            with engine.begin() as connection:
+                metadata.create_all(connection)
+                create_workflow_views(connection)
             stamp(config=alembic_cfg, revision="head")
         else:
             from alembic.command import upgrade
 
             upgrade(config=alembic_cfg, revision="head")
-
-        create_views(engine)
     else:
         raise Exception("Alembic Path not existing")
 

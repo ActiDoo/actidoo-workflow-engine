@@ -11,13 +11,12 @@ import traceback
 import uuid
 from collections.abc import Callable, Sequence
 
-from sqlalchemy import delete, exists, func, literal_column, select, update
+from sqlalchemy import Select, delete, exists, func, literal_column, select, update
 from sqlalchemy.dialects.mysql import insert
 from sqlalchemy.exc import OperationalError
 from sqlalchemy.orm import Session
 
 from actidoo_wfe.database import is_lock_unavailable
-from actidoo_wfe.helpers.bff_table import BFFTable, BffTableQuerySchemaBase, PaginatedData
 from actidoo_wfe.helpers.time import dt_now_naive
 from actidoo_wfe.wf.exceptions import WorkflowInstanceBusyException
 from actidoo_wfe.wf.models import DataProjection, DataProjectionRun, DataProjectionState, WorkflowInstance, workflow_view_instances
@@ -405,31 +404,13 @@ def overview(db: Session, projections: Sequence[ProjectionDescriptor]) -> list[P
     return statuses
 
 
-def failures(db: Session, projection: str, bff_table_request_params: BffTableQuerySchemaBase) -> PaginatedData:
-    """The workflow instances for which the projection gave up, the latest failure first."""
-    state = DataProjectionState
-    return BFFTable(
-        db=db,
-        request_params=bff_table_request_params,
-        query=select(state).where(state.projection == projection, state.status == FAILED),
-        field_to_dbfield_map={},
-        default_order_by=[state.last_attempt_at.desc()],
-    ).get_paginated_data()
+def failed_instances(projection: str) -> Select:
+    return select(DataProjectionState).where(DataProjectionState.projection == projection, DataProjectionState.status == FAILED)
 
 
 def latest_failures(db: Session, projection: str, limit: int) -> list[DataProjectionState]:
-    """The same, as a plain list of the latest ones."""
-    state = DataProjectionState
-    return list(db.scalars(select(state).where(state.projection == projection, state.status == FAILED).order_by(state.last_attempt_at.desc()).limit(limit)))
+    return list(db.scalars(failed_instances(projection).order_by(DataProjectionState.last_attempt_at.desc()).limit(limit)))
 
 
-def runs(db: Session, projection: str, bff_table_request_params: BffTableQuerySchemaBase) -> PaginatedData:
-    """The history of the projection: its finished attempts, the newest first."""
-    run = DataProjectionRun
-    return BFFTable(
-        db=db,
-        request_params=bff_table_request_params,
-        query=select(run).where(run.projection == projection),
-        field_to_dbfield_map={},
-        default_order_by=[run.id.desc()],
-    ).get_paginated_data()
+def runs(projection: str) -> Select:
+    return select(DataProjectionRun).where(DataProjectionRun.projection == projection)

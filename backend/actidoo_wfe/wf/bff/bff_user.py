@@ -15,6 +15,7 @@ from actidoo_wfe import i18n as global_i18n
 from actidoo_wfe.database import get_db
 from actidoo_wfe.helpers.http import HTTPException, streaming_response_with_filecontent
 from actidoo_wfe.wf import service_application
+from actidoo_wfe.wf.bff import tables
 from actidoo_wfe.wf.bff.bff_user_schema import (
     AssignTaskToMeRequest,
     AssignTaskToMeResponse,
@@ -419,7 +420,7 @@ def get_my_initiated_workflow_instances(
     workflows: GetWorkflowInstancesResponse = GetWorkflowInstancesResponse.model_validate(
         service_application.bff_user_get_initiated_workflows(
             db=db,
-            bff_table_request_params=ppp,
+            read_page=tables.offset_page(ppp),
             user_id=user.id,
         ),
     )
@@ -447,7 +448,7 @@ def get_workflow_instances_with_tasks(
     workflows: GetWorkflowInstancesWithTasksResponse = GetWorkflowInstancesWithTasksResponse.model_validate(
         service_application.bff_get_workflows_with_usertasks(
             db=db,
-            bff_table_request_params=ppp,
+            read_page=tables.cursor_page(ppp),
             user_id=user.id,
             state=state,
             workflow_names=set(workflow_names) if workflow_names is not None else None,
@@ -728,7 +729,7 @@ def _source_params(params: str = "{}") -> dict:
 # the version header. They only read, and the bundle never parses what they
 # return, so they stay outside the version check (ADR 011).
 page_downloads_router = APIRouter(
-    tags=["pages-bff-user"],
+    tags=["wfe-bff-user"],
     dependencies=[
         Depends(require_realm_role("wf-user")),
         Depends(_page_errors),
@@ -736,7 +737,7 @@ page_downloads_router = APIRouter(
 )
 
 pages_router = APIRouter(
-    tags=["pages-bff-user"],
+    tags=["wfe-bff-user"],
     # Version check first: a stale tab whose session also expired must see the
     # version error, not a 401 that sends it into a login redirect (ADR 011).
     dependencies=[
@@ -781,7 +782,8 @@ def list_records(
     ``params`` holds the parameters of the source as a JSON object. The other
     query parameters page, sort, search and filter the records.
     """
-    return service_application.list_page_records(db=db, user_id=user_id, page_name=page_name, source_name=source_name, params=source_params, query_params=request.query_params)
+    with service_application.page_records(db=db, user_id=user_id, page_name=page_name, source_name=source_name, params=source_params) as source:
+        return tables.record_page(db, source, request.query_params)
 
 
 @page_downloads_router.get("/pages/{page_name}/sources/{source_name}/export.csv", name="pages_export_records")
@@ -798,7 +800,8 @@ def export_records(
     The parameters are those of the records route. The export follows the
     search, the filters and the order, and holds every record that matches.
     """
-    content, filename = service_application.export_page_records(db=db, user_id=user_id, page_name=page_name, source_name=source_name, params=source_params, query_params=request.query_params)
+    with service_application.page_records(db=db, user_id=user_id, page_name=page_name, source_name=source_name, params=source_params) as source:
+        content, filename = source.csv(db, tables.source_table(db, source, request.query_params).get_all_data())
     # utf-8-sig: with the byte order mark, Excel reads the file as UTF-8.
     return streaming_response_with_filecontent(binary=content.encode("utf-8-sig"), filename=filename, mimetype="text/csv")
 

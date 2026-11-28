@@ -6,7 +6,6 @@
  * Normally you have to handle each new request/response and its payload separately and you would have to write separate actions, sagas, reducers and selectors.
  * Therefore the handling is abstracted here and you just have to add new definitions for new routes. */
 
-import { environment } from '@/environment';
 import {
   FetchMethods,
   GenericDataAction,
@@ -182,7 +181,9 @@ export const WeApiUrl = (
     case WeDataKey.SUBMIT_TASK_DATA:
       return 'user/submit_task_data';
     case WeDataKey.START_WORKFLOW:
-      return 'user/start_workflow';
+      return params?.sourcePath
+        ? `${params.sourcePath}/actions/${encodeURIComponent(params.action)}`
+        : 'user/start_workflow';
     case WeDataKey.WORKFLOWS:
       return 'user/workflows';
     case WeDataKey.PINNED_WORKFLOWS:
@@ -269,18 +270,6 @@ export const WeApiUrl = (
       return 'user/form_templates/delete';
     default:
       return undefined;
-  }
-};
-
-// The BFF that serves a key: the data module for projection administration, the workflow module otherwise.
-export const WeApiBase = (key: string): string => {
-  switch (key) {
-    case WeDataKey.ADMIN_GET_PROJECTIONS:
-    case WeDataKey.ADMIN_GET_PROJECTION_FAILURES:
-    case WeDataKey.ADMIN_GET_PROJECTION_RUNS:
-      return environment.dataApiUrl;
-    default:
-      return environment.apiUrl;
   }
 };
 

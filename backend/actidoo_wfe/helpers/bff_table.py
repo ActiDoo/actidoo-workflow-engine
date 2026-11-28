@@ -23,6 +23,7 @@ from sqlalchemy.orm import Mapper, Session
 from starlette.datastructures import QueryParams
 
 from actidoo_wfe.database import eilike, search_uuid_by_prefix
+from actidoo_wfe.helpers.schema import CursorPaginatedData, PaginatedData
 
 log = logging.getLogger(__name__)
 
@@ -380,20 +381,6 @@ class BffTableQuerySchemaBase(pydantic.v1.BaseModel):
 
     def get_filter_fields(self) -> List[FilterField]:
         raise NotImplementedError()
-
-
-@dataclasses.dataclass
-class PaginatedData:
-    items: list
-    count: int
-
-
-@dataclasses.dataclass
-class CursorPaginatedData:
-    """Cursor pages deliberately carry no total count (see :class:`CursorBFFTable`)."""
-
-    items: list
-    next_cursor: Optional[str] = None
 
 
 class BFFTable:

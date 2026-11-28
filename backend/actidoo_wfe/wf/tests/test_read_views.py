@@ -1,8 +1,11 @@
 # SPDX-License-Identifier: Apache-2.0
 # Copyright (c) 2026 ActiDoo GmbH
 
-from sqlalchemy import select, text
+from alembic import command
+from alembic.config import Config
+from sqlalchemy import inspect, select, text
 
+from actidoo_wfe.constants import ALEMBIC_PATH
 from actidoo_wfe.database import SessionLocal, SessionMaker
 from actidoo_wfe.wf import service_application
 from actidoo_wfe.wf.models import WorkflowUser, workflow_view_instances, workflow_view_user_tasks
@@ -143,3 +146,22 @@ def test_the_views_are_merged_into_the_query_that_reads_them(db_engine_ctx):
                 plan = session.execute(text(f"EXPLAIN SELECT * FROM {view.name} WHERE workflow_name = 'TestFlowBff'")).mappings().all()
                 assert plan
                 assert all(not (step["table"] or "").startswith("<derived") for step in plan), plan
+
+
+def test_workflow_views_follow_the_alembic_revision(db_engine_ctx):
+    with db_engine_ctx():
+        engine = SessionMaker.kw["bind"]
+        config = Config(attributes={"engine": engine})
+        config.set_main_option("script_location", str(ALEMBIC_PATH))
+        views = (workflow_view_instances, workflow_view_user_tasks)
+
+        def check_columns():
+            inspector = inspect(engine)
+            for view in views:
+                assert [c["name"] for c in inspector.get_columns(view.name)] == list(view.c.keys())
+
+        check_columns()  # fresh schema, stamped at head
+        command.downgrade(config, "f6a2c8e4b1d7")
+        assert {view.name for view in views}.isdisjoint(inspect(engine).get_view_names())
+        command.upgrade(config, "head")
+        check_columns()

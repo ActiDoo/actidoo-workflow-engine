@@ -8,14 +8,13 @@ Read-Only queries which work directly on the database instead of domain objects
 import datetime
 import uuid
 from collections.abc import Sequence
-from typing import Literal
+from typing import Literal, Protocol
 
-from sqlalchemy import Row, Select, and_, false, func, null, or_, select, true
+from sqlalchemy import Row, Select, SQLColumnExpression, and_, false, func, null, or_, select, true
 from sqlalchemy.orm import Session, aliased, contains_eager, defer, load_only, selectinload
 from sqlalchemy.orm.attributes import set_committed_value
 
-from actidoo_wfe.helpers.bff_table import BFFTable, BffTableQuerySchemaBase, CursorBFFTable, PaginatedData
-from actidoo_wfe.helpers.schema import CursorPaginatedDataSchema, PaginatedDataSchema
+from actidoo_wfe.helpers.schema import CursorPaginatedData, CursorPaginatedDataSchema, PaginatedData, PaginatedDataSchema
 from actidoo_wfe.helpers.time import dt_now_naive
 from actidoo_wfe.wf import service_i18n
 from actidoo_wfe.wf.exceptions import DataModelForbiddenError, DataModelNotFoundError, TaskNotFoundException
@@ -203,9 +202,17 @@ def _instance_representation(row: WorkflowInstance) -> WorkflowInstanceRepresent
     return rep
 
 
+class ReadPage(Protocol):
+    def __call__(self, db: Session, query: Select, *, order_by: SQLColumnExpression | Sequence[SQLColumnExpression], fields: dict | None = None) -> PaginatedData: ...
+
+
+class ReadCursorPage(Protocol):
+    def __call__(self, db: Session, query: Select, *, cursor_sort: SQLColumnExpression, cursor_id: SQLColumnExpression) -> CursorPaginatedData: ...
+
+
 def bff_get_workflows_with_usertasks(
     db: Session,
-    bff_table_request_params: BffTableQuerySchemaBase,
+    read_page: ReadCursorPage,
     user_id: uuid.UUID,
     state: Literal["ready", "completed"],
     workflow_names: set[str] | None = None,
@@ -250,16 +257,11 @@ def bff_get_workflows_with_usertasks(
     if workflow_names is not None:
         q = q.where(WorkflowInstance.name.in_(workflow_names))
 
-    bff_table = CursorBFFTable(
-        db=db,
-        request_params=bff_table_request_params,
-        query=q,
-        field_to_dbfield_map=dict(),
+    paginated_data = read_page(
+        db, q,
         cursor_sort=WorkflowInstance.created_at,
         cursor_id=WorkflowInstance.id,
     )
-
-    paginated_data = bff_table.get_paginated_data()
 
     for row in paginated_data.items:
         filtered_active_tasks = [t for t in row.active_tasks if t.id in task_ids]
@@ -280,7 +282,7 @@ def bff_get_workflows_with_usertasks(
 
 def bff_user_get_initiated_workflows(
     db: Session,
-    bff_table_request_params: BffTableQuerySchemaBase,
+    read_page: ReadPage,
     user_id: uuid.UUID,
 ):
     user: WorkflowUser = db.execute(
@@ -293,19 +295,13 @@ def bff_user_get_initiated_workflows(
         .where(and_(WorkflowInstance.created_by == user))
     )
 
-    # Create an instance of the BFFTable class which will handle the pagination and querying of workflow instances.
     # Pass the database session, request parameters, the query for workflow instances,
     # an empty dictionary for mapping field names to database fields,
     # and the default order by clause to sort the results by creation date in descending order.
-    bff_table = BFFTable(
-        db=db,
-        request_params=bff_table_request_params,
-        query=q,
-        field_to_dbfield_map=dict(),
-        default_order_by=WorkflowInstance.created_at.desc(),
+    paginated_data = read_page(
+        db, q,
+        order_by=WorkflowInstance.created_at.desc(),
     )
-
-    paginated_data = bff_table.get_paginated_data()
 
     # Iterate through each workflow instance returned in the paginated data
     for row in paginated_data.items:
@@ -328,7 +324,7 @@ def bff_user_get_initiated_workflows(
     return res_representation
 
 
-def bff_admin_get_all_tasks(db: Session, bff_table_request_params: BffTableQuerySchemaBase, allowed_workflow_names: set[str] = set()):
+def bff_admin_get_all_tasks(db: Session, read_page: ReadPage, allowed_workflow_names: set[str] = set()):
     AssignedUser = aliased(WorkflowUser)
     AssignedDelegateUser = aliased(WorkflowUser)
     TriggeredByUser = aliased(WorkflowUser)
@@ -366,11 +362,9 @@ def bff_admin_get_all_tasks(db: Session, bff_table_request_params: BffTableQuery
         .where(WorkflowInstance.name.in_(allowed_workflow_names))
     )
 
-    bff_table = BFFTable(
-        db=db,
-        request_params=bff_table_request_params,
-        query=q,
-        field_to_dbfield_map={
+    paginated_data = read_page(
+        db, q,
+        fields={
             "workflow_instance___id": WorkflowInstanceTask.workflow_instance_id,
             "assigned_user___full_name": AssignedUser.full_name,
             "assigned_delegate_user___full_name": AssignedDelegateUser.full_name,
@@ -378,10 +372,8 @@ def bff_admin_get_all_tasks(db: Session, bff_table_request_params: BffTableQuery
             "workflow_instance___subtitle": AssociatedWorkflow.subtitle,
             "workflow_instance___is_completed": AssociatedWorkflow.is_completed,
         },
-        default_order_by=[WorkflowInstanceTask.sort.desc()],
+        order_by=[WorkflowInstanceTask.sort.desc()],
     )
-
-    paginated_data = bff_table.get_paginated_data()
 
     if paginated_data.items:
         db.scalars(
@@ -433,7 +425,7 @@ def bff_admin_get_graph_workflow_instances(db: Session, allowed_workflow_names: 
     return ReducedWorkflowInstanceResponse(ITEMS=completed_workflows)
 
 
-def bff_admin_get_all_workflow_instances(db: Session, bff_table_request_params: BffTableQuerySchemaBase, allowed_workflow_names: set[str] = set()):
+def bff_admin_get_all_workflow_instances(db: Session, read_page: ReadPage, allowed_workflow_names: set[str] = set()):
     CreatedByUser = aliased(WorkflowUser)
 
     q = (
@@ -445,17 +437,13 @@ def bff_admin_get_all_workflow_instances(db: Session, bff_table_request_params: 
         )
     )
 
-    bff_table = BFFTable(
-        db=db,
-        request_params=bff_table_request_params,
-        query=q,
-        field_to_dbfield_map={
+    paginated_data = read_page(
+        db, q,
+        fields={
             "created_by___full_name": CreatedByUser.full_name,
         },
-        default_order_by=WorkflowInstance.created_at.desc(),
+        order_by=WorkflowInstance.created_at.desc(),
     )
-
-    paginated_data = bff_table.get_paginated_data()
 
     for row in paginated_data.items:
         db.expunge(row)
@@ -504,7 +492,7 @@ def admin_get_single_task(db: Session, task_id: uuid.UUID) -> WorkflowInstanceTa
     )
 
 
-def bff_admin_get_all_users(db: Session, bff_table_request_params: BffTableQuerySchemaBase):
+def bff_admin_get_all_users(db: Session, read_page: ReadPage):
     Role = aliased(WorkflowRole)
 
     q = (
@@ -518,18 +506,14 @@ def bff_admin_get_all_users(db: Session, bff_table_request_params: BffTableQuery
         )
     )
 
-    bff_table = BFFTable(
-        db=db,
-        request_params=bff_table_request_params,
-        query=q,
-        field_to_dbfield_map={
+    paginated_data = read_page(
+        db, q,
+        fields={
             "full_name": WorkflowUser.full_name,
             "roles": Role.name,
         },
-        default_order_by=WorkflowUser.created_at.desc(),
+        order_by=WorkflowUser.created_at.desc(),
     )
-
-    paginated_data = bff_table.get_paginated_data()
 
     for row in paginated_data.items:
         db.expunge(row)
@@ -1056,12 +1040,6 @@ def number_range_summaries(db: Session, allowed_workflow_names: set[str] | None)
     ]
 
 
-def number_range_allocations(db: Session, model: type, bff_table_request_params: BffTableQuerySchemaBase) -> PaginatedData:
+def number_range_allocations(db: Session, model: type, read_page: ReadPage) -> PaginatedData:
     """The allocation log of one range as a BFF table page, newest number first by default."""
-    return BFFTable(
-        db=db,
-        request_params=bff_table_request_params,
-        query=select(model),
-        field_to_dbfield_map={},
-        default_order_by=[model.scope_key, model.value.desc()],
-    ).get_paginated_data()
+    return read_page(db, select(model), order_by=[model.scope_key, model.value.desc()])

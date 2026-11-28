@@ -8,9 +8,8 @@ from typing import Any, List, Literal
 import sqlalchemy as sa
 import sqlalchemy.dialects.mysql as myty
 import sqlalchemy.types as ty
-from sqlalchemy import CheckConstraint, Computed, Engine, ForeignKey, Index, Select, Table, UniqueConstraint, case, event, func, null, or_, select, text, true
-from sqlalchemy.dialects import mysql
-from sqlalchemy.orm import Mapped, Session, aliased, declared_attr, deferred, mapped_column, relationship, validates
+from sqlalchemy import CheckConstraint, Computed, ForeignKey, Index, UniqueConstraint, event, func, null, or_, select, true
+from sqlalchemy.orm import Mapped, Session, declared_attr, deferred, mapped_column, relationship, validates
 from sqlalchemy_file import File, FileField
 
 from actidoo_wfe.database import Base, FlexibleUuid, JSONBlob, UTCDateTime, UTCDateTimeStoredAsDatetime, ZlibJSONBlob
@@ -1209,89 +1208,3 @@ workflow_view_user_tasks = sa.Table(
     sa.Column("completed_by_user_name", sa.String(255)),
     sa.Column("completed_by_delegate_user_id", sa.Uuid),
 )
-
-
-def _workflow_instances_select() -> Select:
-    created_by = aliased(WorkflowUser)
-    return (
-        select(
-            WorkflowInstance.id.label("id"),
-            WorkflowInstance.name.label("workflow_name"),
-            WorkflowInstance.title.label("title"),
-            WorkflowInstance.subtitle.label("subtitle"),
-            case(
-                (WorkflowInstance.cancelled_by_id.is_not(None), "cancelled"),
-                (WorkflowInstance.is_completed, "completed"),
-                else_="running",
-            ).label("status"),
-            WorkflowInstance.has_task_in_error_state.label("has_error"),
-            WorkflowInstance.created_at.label("created_at"),
-            WorkflowInstance.completed_at.label("ended_at"),
-            WorkflowInstance.created_by_id.label("created_by_id"),
-            created_by.full_name.label("created_by_name"),
-            WorkflowInstance.cancelled_by_id.label("cancelled_by_id"),
-            WorkflowInstance.cancel_reason.label("cancel_reason"),
-            WorkflowInstance.revision.label("revision"),
-        )
-        .select_from(WorkflowInstance)
-        .outerjoin(created_by, created_by.id == WorkflowInstance.created_by_id)
-    )
-
-
-def _workflow_user_tasks_select() -> Select:
-    assigned_user = aliased(WorkflowUser)
-    completed_by = aliased(WorkflowUser)
-    return (
-        select(
-            WorkflowInstanceTask.id.label("id"),
-            WorkflowInstanceTask.workflow_instance_id.label("workflow_instance_id"),
-            WorkflowInstance.name.label("workflow_name"),
-            WorkflowInstanceTask.name.label("task_name"),
-            WorkflowInstanceTask.title.label("title"),
-            WorkflowInstanceTask.lane.label("lane"),
-            WorkflowInstanceTask.sort.label("position"),
-            case(
-                (WorkflowInstanceTask.state_ready, "ready"),
-                (WorkflowInstanceTask.state_completed, "completed"),
-                (WorkflowInstanceTask.state_error, "error"),
-                else_="cancelled",
-            ).label("status"),
-            WorkflowInstanceTask.ready_at.label("ready_at"),
-            WorkflowInstanceTask.completed_at.label("completed_at"),
-            WorkflowInstanceTask.assigned_user_id.label("assigned_user_id"),
-            assigned_user.full_name.label("assigned_user_name"),
-            WorkflowInstanceTask.assigned_delegate_user_id.label("assigned_delegate_user_id"),
-            WorkflowInstanceTask.completed_by_user_id.label("completed_by_user_id"),
-            completed_by.full_name.label("completed_by_user_name"),
-            WorkflowInstanceTask.completed_by_delegate_user_id.label("completed_by_delegate_user_id"),
-        )
-        .select_from(WorkflowInstanceTask)
-        .join(WorkflowInstance, WorkflowInstance.id == WorkflowInstanceTask.workflow_instance_id)
-        .outerjoin(assigned_user, assigned_user.id == WorkflowInstanceTask.assigned_user_id)
-        .outerjoin(completed_by, completed_by.id == WorkflowInstanceTask.completed_by_user_id)
-        .where(
-            WorkflowInstanceTask.manual,
-            # A task that was only predicted is in none of these states and never became ready.
-            or_(
-                WorkflowInstanceTask.state_ready,
-                WorkflowInstanceTask.state_completed,
-                WorkflowInstanceTask.state_error,
-                WorkflowInstanceTask.ready_at.is_not(None),
-            ),
-        )
-    )
-
-
-def create_workflow_views(engine: Engine) -> None:
-    """Create the workflow views, or replace them with the current definition."""
-    with engine.begin() as connection:
-        for view, query in ((workflow_view_instances, _workflow_instances_select()), (workflow_view_user_tasks, _workflow_user_tasks_select())):
-            _assert_columns_match(view, query)
-            sql = query.compile(dialect=mysql.dialect(), compile_kwargs={"literal_binds": True})
-            connection.execute(text(f"CREATE OR REPLACE SQL SECURITY INVOKER VIEW `{view.name}` AS {sql}"))
-
-
-def _assert_columns_match(view: Table, query: Select) -> None:
-    declared = [column.name for column in view.columns]
-    selected = [column.name for column in query.selected_columns]
-    assert declared == selected, f"View {view.name}: declared columns {declared} differ from the query's {selected}"

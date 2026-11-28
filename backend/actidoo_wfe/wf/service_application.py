@@ -14,12 +14,10 @@ from contextlib import contextmanager
 from copy import deepcopy
 from typing import Any, Literal, NamedTuple
 
-from sqlalchemy import Engine, select, text
+from sqlalchemy import Engine, Select, select, text
 from sqlalchemy.exc import NoResultFound
 from sqlalchemy.orm import Session
-from starlette.datastructures import QueryParams
 
-from actidoo_wfe.helpers.bff_table import BffTableQuerySchemaBase, PaginatedData
 from actidoo_wfe.helpers.datauri import DataURI
 from actidoo_wfe.helpers.schema import CursorPaginatedDataSchema, PaginatedDataSchema
 from actidoo_wfe.helpers.time import dt_now_naive
@@ -79,7 +77,6 @@ from actidoo_wfe.wf.types import (
     PageResponse,
     ProjectionStatus,
     ReactJsonSchemaFormData,
-    RecordsResponse,
     ReducedWorkflowInstanceResponse,
     TaskFormResponse,
     UploadedAttachmentRepresentation,
@@ -494,11 +491,11 @@ def _mark_instance_readonly(instance: WorkflowInstanceRepresentation) -> None:
         task.can_be_assigned_as_delegate = False
 def bff_user_get_initiated_workflows(
     db: Session,
-    bff_table_request_params: BffTableQuerySchemaBase,
+    read_page: views.ReadPage,
     user_id: uuid.UUID,
 ):
     user = get_user(db=db, user_id=user_id)
-    instances: PaginatedDataSchema[WorkflowInstanceRepresentation] = views.bff_user_get_initiated_workflows(db=db, bff_table_request_params=bff_table_request_params, user_id=user_id)
+    instances: PaginatedDataSchema[WorkflowInstanceRepresentation] = views.bff_user_get_initiated_workflows(db=db, read_page=read_page, user_id=user_id)
 
     for instance in instances.ITEMS:
         if not workflow_providers.workflow_definition_available(instance.name):
@@ -542,7 +539,7 @@ def get_visible_workflow_instance(
 
 def bff_get_workflows_with_usertasks(
     db: Session,
-    bff_table_request_params: BffTableQuerySchemaBase,
+    read_page: views.ReadCursorPage,
     user_id: uuid.UUID,
     state: Literal["ready", "completed"],
     workflow_names: set[str] | None = None,
@@ -550,7 +547,7 @@ def bff_get_workflows_with_usertasks(
     user = get_user(db=db, user_id=user_id)
     delegate_targets = _get_delegate_targets_for_user(db=db, user_id=user_id)
     instances: CursorPaginatedDataSchema[WorkflowInstanceRepresentation] = views.bff_get_workflows_with_usertasks(
-        db=db, bff_table_request_params=bff_table_request_params, user_id=user_id, state=state, workflow_names=workflow_names
+        db=db, read_page=read_page, user_id=user_id, state=state, workflow_names=workflow_names
     )
 
     for instance in instances.ITEMS:
@@ -906,7 +903,7 @@ def assign_task_to_me(db: Session, user_id: uuid.UUID, task_id: uuid.UUID):
 def unassign_task_from_me(db: Session, user_id: uuid.UUID, task_id: uuid.UUID):
     workflow = repository.load_workflow_instance_by_task_id(db=db, task_id=task_id, for_update=True)
     _require_definition_for_write(workflow.spec.name)
-    task = workflow.get_task_from_id(task_id=task_id)
+    workflow.get_task_from_id(task_id=task_id)
 
     if service_workflow.is_task_completed(workflow=workflow, task_id=task_id):
         raise TaskCannotBeUnassignedException()
@@ -1627,11 +1624,11 @@ def require_workflow_admin_by_instance_id(db, user_id, instance_id):
             raise UserMayNotAdministrateThisWorkflowException(f"User is not admin for workflow {instance.name}")
 
 
-def bff_admin_get_all_tasks(db: Session, user_id: uuid.UUID, bff_table_request_params: BffTableQuerySchemaBase):
+def bff_admin_get_all_tasks(db: Session, user_id: uuid.UUID, read_page: views.ReadPage):
     allowed_workflow_names = get_workflow_names_the_user_is_admin_for(db=db, user_id=user_id)
     tasks = views.bff_admin_get_all_tasks(
         db=db,
-        bff_table_request_params=bff_table_request_params,
+        read_page=read_page,
         allowed_workflow_names=allowed_workflow_names,
     )
 
@@ -1644,12 +1641,12 @@ def bff_admin_get_all_tasks(db: Session, user_id: uuid.UUID, bff_table_request_p
     return tasks
 
 
-def bff_admin_get_all_workflow_instances(db: Session, user_id: uuid.UUID, bff_table_request_params: BffTableQuerySchemaBase):
+def bff_admin_get_all_workflow_instances(db: Session, user_id: uuid.UUID, read_page: views.ReadPage):
     user = get_user(db=db, user_id=user_id)
     allowed_workflow_names = get_workflow_names_the_user_is_admin_for(db=db, user_id=user_id)
     instances = views.bff_admin_get_all_workflow_instances(
         db=db,
-        bff_table_request_params=bff_table_request_params,
+        read_page=read_page,
         allowed_workflow_names=allowed_workflow_names,
     )
 
@@ -1666,10 +1663,10 @@ def bff_admin_get_all_workflow_instances(db: Session, user_id: uuid.UUID, bff_ta
     return instances
 
 
-def bff_admin_get_all_users(db: Session, user_id: uuid.UUID, bff_table_request_params: BffTableQuerySchemaBase):
+def bff_admin_get_all_users(db: Session, user_id: uuid.UUID, read_page: views.ReadPage):
     if not is_global_admin(db=db, user_id=user_id):
         raise UserMayNotAdministrateUsersException()
-    return views.bff_admin_get_all_users(db=db, bff_table_request_params=bff_table_request_params)
+    return views.bff_admin_get_all_users(db=db, read_page=read_page)
 
 
 def admin_get_user_detail(db: Session, admin_user_id: uuid.UUID, target_user_id: uuid.UUID):
@@ -1851,10 +1848,10 @@ def bff_admin_get_number_range_allocations(
     db: Session,
     user_id: uuid.UUID,
     range_name: str,
-    bff_table_request_params: BffTableQuerySchemaBase,
+    read_page: views.ReadPage,
 ):
     descriptor = views.get_visible_number_range(range_name, _number_range_visibility(db, user_id))
-    return views.number_range_allocations(db=db, model=descriptor.model_class, bff_table_request_params=bff_table_request_params)
+    return views.number_range_allocations(db=db, model=descriptor.model_class, read_page=read_page)
 
 
 def _open_page(db: Session, user_id: uuid.UUID, page_name: str) -> tuple[PageDescriptor, UserRepresentation]:
@@ -1898,10 +1895,11 @@ def _read_page_source(db: Session, user_id: uuid.UUID, page_name: str, source_na
         yield user
 
 
-def list_page_records(*, db: Session, user_id: uuid.UUID, page_name: str, source_name: str, params: dict, query_params: QueryParams) -> RecordsResponse:
-    """One page of the records of a source that the page declares."""
+@contextmanager
+def page_records(*, db: Session, user_id: uuid.UUID, page_name: str, source_name: str, params: dict) -> Iterator[service_data_sources.SourceRecords]:
+    """Keep source and action queries inside the same authorized, read-only scope."""
     with _read_page_source(db, user_id, page_name, source_name) as user:
-        return service_data_sources.list_records(db=db, user=user, source_name=source_name, params=params, query_params=query_params)
+        yield service_data_sources.query_records(user, source_name, params)
 
 
 def get_page_aggregate(
@@ -1919,12 +1917,6 @@ def get_page_aggregate(
     """A count, sum or average over the records of a source that the page declares."""
     with _read_page_source(db, user_id, page_name, source_name) as user:
         return service_data_sources.aggregate(db=db, user=user, source_name=source_name, params=params, measure=measure, field=field, group_by=group_by, bucket=bucket)
-
-
-def export_page_records(*, db: Session, user_id: uuid.UUID, page_name: str, source_name: str, params: dict, query_params: QueryParams) -> tuple[str, str]:
-    """The records of a source that the page declares as CSV, and a name for the file."""
-    with _read_page_source(db, user_id, page_name, source_name) as user:
-        return service_data_sources.export_records_csv(db=db, user=user, source_name=source_name, params=params, query_params=query_params)
 
 
 def get_page_record_versions(*, db: Session, user_id: uuid.UUID, page_name: str, source_name: str, params: dict, key: str) -> VersionChainResponse:
@@ -2016,14 +2008,14 @@ def admin_list_projections(db: Session, user_id: uuid.UUID) -> list[ProjectionSt
     return service_projections.overview(db)
 
 
-def admin_projection_failures(db: Session, user_id: uuid.UUID, projection: str, params: BffTableQuerySchemaBase) -> PaginatedData:
+def admin_projection_failures(db: Session, user_id: uuid.UUID, projection: str) -> Select:
     _require_projection_admin(db, user_id, projection)
-    return repository_projection.failures(db, projection, params)
+    return repository_projection.failed_instances(projection)
 
 
-def admin_projection_runs(db: Session, user_id: uuid.UUID, projection: str, params: BffTableQuerySchemaBase) -> PaginatedData:
+def admin_projection_runs(db: Session, user_id: uuid.UUID, projection: str) -> Select:
     _require_projection_admin(db, user_id, projection)
-    return repository_projection.runs(db, projection, params)
+    return repository_projection.runs(projection)
 
 
 def admin_retry_projection(db: Session, user_id: uuid.UUID, projection: str, instance_id: uuid.UUID | None) -> int:

@@ -3,6 +3,7 @@
 
 from actidoo_wfe.database import SessionLocal
 from actidoo_wfe.wf import service_application
+from actidoo_wfe.wf.bff import tables
 from actidoo_wfe.wf.bff.bff_user import WorkflowInstancesBffTableQuerySchema
 from actidoo_wfe.wf.tests.helpers.workflow_dummy import WorkflowDummy
 
@@ -44,7 +45,7 @@ def test_translation(db_engine_ctx):
 
         items = service_application.bff_get_workflows_with_usertasks(
             db=db_session,
-            bff_table_request_params=WorkflowInstancesBffTableQuerySchema(),
+            read_page=tables.cursor_page(WorkflowInstancesBffTableQuerySchema()),
             user_id=workflow.user("initiator").user.id,
             state="ready",
         )
@@ -141,7 +142,7 @@ def test_bffAdminGetAllWorkflowInstances_translatesTitlePerUserLocale(db_engine_
         result = service_application.bff_admin_get_all_workflow_instances(
             db=db_session,
             user_id=admin.id,
-            bff_table_request_params=AdminWorkflowInstancesBffTableQuerySchema(),
+            read_page=tables.offset_page(AdminWorkflowInstancesBffTableQuerySchema()),
         )
         instance = next((i for i in result.ITEMS if i.name == WF_NAME), None)
         assert instance is not None
@@ -153,7 +154,7 @@ def test_bffAdminGetAllWorkflowInstances_translatesTitlePerUserLocale(db_engine_
         result_de = service_application.bff_admin_get_all_workflow_instances(
             db=db_session,
             user_id=admin.id,
-            bff_table_request_params=AdminWorkflowInstancesBffTableQuerySchema(),
+            read_page=tables.offset_page(AdminWorkflowInstancesBffTableQuerySchema()),
         )
         instance_de = next((i for i in result_de.ITEMS if i.name == WF_NAME), None)
         assert instance_de is not None

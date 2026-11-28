@@ -97,7 +97,7 @@ const rawApiBaseUrl = getEffectiveConfigValue(
   import.meta.env.VITE_API_BASE_URL,
   'API_BASE_URL'
 );
-// Normalized API base with trailing slash; apiUrl/apiUrlAdmin/authApiUrl build on top.
+// Normalized API base with trailing slash; apiUrl and authApiUrl build on top.
 const apiBaseUrl = normaliseBaseUrl(rawApiBaseUrl);
 // Optional label for the environment (e.g. "DEV", "STG"); shown in the UI.
 const environmentLabel = getOptionalConfigValue(
@@ -110,10 +110,7 @@ const appTitle = getOptionalConfigValue(runtimeConfig.APP_TITLE, import.meta.env
 const pageTitle = getOptionalConfigValue(runtimeConfig.PAGE_TITLE, import.meta.env.VITE_PAGE_TITLE);
 
 export const environment = {
-  apiUrl: `${apiBaseUrl}wfe/bff/`, // BFF endpoint for user routes.
-  apiUrlAdmin: `${apiBaseUrl}wfe_admin/bff/`, // BFF endpoint for admin routes.
-  dataApiUrl: `${apiBaseUrl}data/bff/`, // BFF endpoint of the data module.
-  pagesApiUrl: `${apiBaseUrl}pages/bff/`, // BFF endpoint of the pages module.
+  apiUrl: `${apiBaseUrl}wfe/bff/`, // Workflow BFF for users and administrators.
   authApiUrl: `${apiBaseUrl}auth/`, // Auth endpoints (Keycloak etc.).
   versionUrl: `${apiBaseUrl}version`, // Unauthenticated build/contract info; polled for the client-version gate.
   tableCount: import.meta.env.VITE_TABLE_COUNT,

@@ -3,8 +3,11 @@
 
 import React, { useState } from 'react';
 import { createPortal } from 'react-dom';
+import { startRecordWorkflow } from '@/store/generic-data/actions';
+import { WeDataKey } from '@/store/generic-data/setup';
+import { useSelectUiLoading } from '@/store/ui/selectors';
 import { useDispatch } from 'react-redux';
-import { useLocation, useNavigate, useParams, useSearchParams } from 'react-router-dom';
+import { useLocation, useParams, useSearchParams } from 'react-router-dom';
 import {
   BusyIndicator,
   Button,
@@ -19,19 +22,10 @@ import {
 } from '@ui5/webcomponents-react';
 import '@ui5/webcomponents-icons/dist/history';
 import { PcDynamicPage } from '@/ui5-components';
-import { addToast } from '@/store/ui/actions';
-import { WeToastContent } from '@/utils/components/WeToast';
-import { instancePath } from '@/utils/instancePath';
-import { environment } from '@/environment';
 import { usePagesQuery } from '@/pages/extension-pages/usePagesQuery';
-import { fetchPost } from '@/ui5-components/services/FetchService';
 import { type DataVersionChainResponse, type DataActionSchema } from '@/models/dataViewer';
-import {
-  FormatFieldCtx,
-  formatFieldValue,
-  recordApiPath,
-  recordFileUrl,
-} from '@/pages/data/formatFieldValue';
+import { FormatFieldCtx, formatFieldValue } from '@/pages/data/formatFieldValue';
+import { pageSourcePath, recordApiPath, recordFileUrl } from '@/services/ApiService';
 import { useTranslation } from '@/i18n';
 
 const shortId = (id: string): string => id.slice(0, 8);
@@ -39,22 +33,29 @@ const shortId = (id: string): string => id.slice(0, 8);
 const RecordDetail: React.FC = () => {
   const { pageName = '', sourceName = '', recordId = '' } = useParams();
   const recordPath = recordApiPath(pageName, sourceName, recordId);
-  return <RecordVersions key={recordPath} recordPath={recordPath} recordId={recordId} />;
+  return (
+    <RecordVersions
+      key={recordPath}
+      sourcePath={pageSourcePath(pageName, sourceName)}
+      recordPath={recordPath}
+      recordId={recordId}
+    />
+  );
 };
 
-const RecordVersions: React.FC<{ recordPath: string; recordId: string }> = ({
+const RecordVersions: React.FC<{ sourcePath: string; recordPath: string; recordId: string }> = ({
+  sourcePath,
   recordPath,
   recordId,
 }) => {
   const { t, language } = useTranslation();
   const dispatch = useDispatch();
-  const navigate = useNavigate();
   const { pathname } = useLocation();
   const [searchParams, setSearchParams] = useSearchParams();
   const selectedVersion = searchParams.get('version');
   const [historyOpen, setHistoryOpen] = useState(selectedVersion !== null);
   const [pendingAction, setPendingAction] = useState<DataActionSchema | null>(null);
-  const [actionLoading, setActionLoading] = useState(false);
+  const actionLoading = useSelectUiLoading(WeDataKey.START_WORKFLOW, 'POST');
   // The parameters of the source, as the table that led here passed them.
   const sourceParams = searchParams.get('params') ?? '{}';
   const result = usePagesQuery<DataVersionChainResponse>(recordPath + '/versions', {
@@ -104,23 +105,9 @@ const RecordVersions: React.FC<{ recordPath: string; recordId: string }> = ({
     fileUrl: ref => recordFileUrl(recordPath, versionData?.version, ref.hash, sourceParams),
   });
 
-  const confirmAction = async (): Promise<void> => {
-    if (!pendingAction || actionLoading) return;
-    setActionLoading(true);
-    try {
-      const result = await fetchPost(
-        `${environment.pagesApiUrl}${recordPath}/actions/${encodeURIComponent(pendingAction.key)}`,
-        {},
-        { params: sourceParams }
-      );
-      if (result.response !== 200) throw new Error(String(result.response));
-      dispatch(addToast(<WeToastContent type="success" text={t('data.startSuccess')} />));
-      setPendingAction(null);
-      navigate(instancePath(pathname, String(result.data.workflow_instance_id)));
-    } catch {
-      dispatch(addToast(<WeToastContent type="error" text={t('data.startError')} />));
-    } finally {
-      setActionLoading(false);
+  const confirmAction = (): void => {
+    if (pendingAction && !actionLoading) {
+      dispatch(startRecordWorkflow(sourcePath, recordId, pendingAction.key, sourceParams));
     }
   };
 
@@ -267,7 +254,7 @@ const RecordVersions: React.FC<{ recordPath: string; recordId: string }> = ({
                   design={ButtonDesign.Emphasized}
                   disabled={!!actionLoading}
                   onClick={() => {
-                    void confirmAction();
+                    confirmAction();
                   }}>
                   {t('data.start')}
                 </Button>

@@ -42,6 +42,7 @@ from babel.messages.pofile import read_po, write_po
 from babel.support import Translations
 
 from actidoo_wfe.settings import settings
+from actidoo_wfe.venusian_scan import register_on_scan
 
 log = logging.getLogger(__name__)
 
@@ -248,9 +249,13 @@ def register_catalog(catalog_id: str, directory: Union[str, Path]) -> None:
     directory = Path(directory)
     if not directory.is_dir():
         raise FileNotFoundError(f"Catalog '{catalog_id}': the directory {directory} does not exist")
-    registered = _registered_catalogs.setdefault(catalog_id, directory)
-    if registered != directory:
-        raise ValueError(f"Catalog '{catalog_id}' is already registered with the directory {registered}")
+
+    def register() -> None:
+        registered = _registered_catalogs.setdefault(catalog_id, directory)
+        if registered != directory:
+            raise ValueError(f"Catalog '{catalog_id}' is already registered with the directory {registered}")
+
+    register_on_scan(register)
 
 
 def is_catalog_registered(catalog_id: str) -> bool:

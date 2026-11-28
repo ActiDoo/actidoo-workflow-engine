@@ -13,8 +13,7 @@ from actidoo_wfe.database import SessionLocal, setup_db
 from actidoo_wfe.helpers.time import dt_now_naive
 from actidoo_wfe.settings import settings
 from actidoo_wfe.wf import service_application
-from actidoo_wfe.wf.bff import bff_admin
-from actidoo_wfe.wf.models import WorkflowInstance, WorkflowInstanceTask
+from actidoo_wfe.wf.bff import bff_admin, tables
 from actidoo_wfe.wf.bff.bff_admin_schema import (
     CancelWorkflowInstanceResponse,
     GetAllTasksResponse,
@@ -25,6 +24,7 @@ from actidoo_wfe.wf.bff.bff_admin_schema import (
     GetUserDetailResponse,
     SearchUsersResponse,
 )
+from actidoo_wfe.wf.models import WorkflowInstance, WorkflowInstanceTask
 from actidoo_wfe.wf.tests.helpers.client import Client
 from actidoo_wfe.wf.tests.helpers.overrides import disable_role_check, override_get_user
 from actidoo_wfe.wf.tests.helpers.workflow_dummy import WorkflowDummy
@@ -414,7 +414,7 @@ def test_admin_user_listing_and_delegations(db_engine_ctx):
         users = service_application.bff_admin_get_all_users(
             db=db,
             user_id=admin.id,
-            bff_table_request_params=table_params,
+            read_page=tables.offset_page(table_params),
         )
         assert any(u["id"] == principal.id for u in users.ITEMS)
 
@@ -440,7 +440,7 @@ def test_admin_user_listing_and_delegations(db_engine_ctx):
         filtered_users = service_application.bff_admin_get_all_users(
             db=db,
             user_id=admin.id,
-            bff_table_request_params=filtered_params,
+            read_page=tables.offset_page(filtered_params),
         )
         assert any(u["id"] == admin.id for u in filtered_users.ITEMS)
         assert all("wf-admin" in u["roles"] for u in filtered_users.ITEMS)
@@ -757,7 +757,7 @@ def test_admin_get_all_tasks_filters_erroneous_of_running_instances(db_engine_ct
         result = service_application.bff_admin_get_all_tasks(
             db=db,
             user_id=running.user("admin").user.id,
-            bff_table_request_params=params,
+            read_page=tables.offset_page(params),
         )
 
         assert result.COUNT > 0

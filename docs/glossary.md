@@ -28,7 +28,7 @@ An OAuth2 access token that an external client obtains from the IdP and sends in
 
 ## BFF
 
-"Backend for frontend": the REST endpoints that the browser application calls. They are `<API_PATH>/wfe/bff/user/` and `<API_PATH>/wfe/bff/admin/` for workflows, `<API_PATH>/data/bff/user/` for data models and `<API_PATH>/pages/bff/user/` for pages. They are protected by the session cookie and require the role `wf-user`. The data model endpoints also still answer under their earlier path `<API_PATH>/wfe/bff/user/workflow-data/`.
+"Backend for frontend". The browser uses the workflow BFF under `<API_PATH>/wfe/bff/user/` for tasks, areas and pages, and under `<API_PATH>/wfe/bff/admin/` for administration. These endpoints use the session cookie and require the `wf-user` role.
 
 ## block
 

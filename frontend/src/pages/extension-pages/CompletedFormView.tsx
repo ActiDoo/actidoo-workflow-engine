@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: Apache-2.0
 // Copyright (c) 2026 ActiDoo GmbH
 
+import { pageSourcePath } from '@/services/ApiService';
 import React, { useMemo } from 'react';
 import { RJSFSchema, UiSchema } from '@rjsf/utils';
 import { BusyIndicator, MessageStrip, MessageStripDesign } from '@ui5/webcomponents-react';
@@ -18,9 +19,7 @@ interface Props {
 }
 
 const formPath = (pageName: string, form: TaskFormReference): string =>
-  `user/pages/${encodeURIComponent(pageName)}/sources/${encodeURIComponent(
-    form.source
-  )}/instances/${form.instance}/tasks/${form.task}`;
+  `${pageSourcePath(pageName, form.source)}/instances/${form.instance}/tasks/${form.task}`;
 
 /** The form of a completed user task as it was submitted, for reading only. */
 export const CompletedFormView: React.FC<Props> = ({ pageName, form }) => {
@@ -61,7 +60,7 @@ export const CompletedFormView: React.FC<Props> = ({ pageName, form }) => {
           taskId: loaded.data.task_id,
           // Files of the form are fetched through the page, which checks the access again.
           fileUrl: (file: { hash?: string | null }) =>
-            `${environment.pagesApiUrl}${formPath(pageName, form)}/attachments/${String(
+            `${environment.apiUrl}${formPath(pageName, form)}/attachments/${String(
               file.hash
             )}?params=${encodeURIComponent(params)}`,
         }}

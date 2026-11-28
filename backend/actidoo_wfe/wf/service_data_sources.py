@@ -18,35 +18,22 @@ import zoneinfo
 from collections.abc import Callable
 from dataclasses import dataclass
 from decimal import Decimal
-from functools import cached_property, lru_cache
+from functools import cached_property
 from typing import Any
 
 import pydantic
 import sqlalchemy as sa
-from sqlalchemy import ColumnElement, Select, Subquery, Table, case, exists, false, func, or_, select, true
+from sqlalchemy import ColumnElement, Select, Subquery, Table, exists, false, func, select
 from sqlalchemy.orm import Session
-from sqlalchemy.sql import visitors
 from sqlalchemy.sql.elements import ClauseElement, ColumnClause, TextClause
 from sqlalchemy.sql.expression import SelectBase
-from sqlalchemy.sql.selectable import CTE, TableClause
-from starlette.datastructures import QueryParams
+from sqlalchemy.sql.selectable import TableClause
 
 from actidoo_wfe.database import FlexibleUuid, JSONBlob, UTCDateTime, ZlibJSONBlob
-from actidoo_wfe.helpers.bff_table import (
-    BffTableQuerySchemaBase,
-    BooleanFilterField,
-    DatetimeSearchFilterField,
-    FilterField,
-    IntegerSearchFilterField,
-    RowBFFTable,
-    TextSearchFilterField,
-    UUidSearchFilterField,
-    get_bff_table_query_schema,
-    parse_bff_table_query_params,
-)
 from actidoo_wfe.i18n import is_catalog_registered, translate_label
 from actidoo_wfe.settings import settings
 from actidoo_wfe.storage import FileContent
+from actidoo_wfe.venusian_scan import register_on_scan
 from actidoo_wfe.wf import repository_data_model, service_form, views
 from actidoo_wfe.wf.exceptions import DataModelNotFoundError, DataSourceNotFoundError, DataSourceParameterError, DataSourceRecordNotFoundError, DataSourceResourceError
 from actidoo_wfe.wf.models import DataProjectionState, WorkflowManagedMixin, workflow_view_instances, workflow_view_user_tasks
@@ -410,7 +397,7 @@ def register_data_source(
             model=model,
         )
 
-        data_source_registry.register(descriptor)
+        register_on_scan(lambda: data_source_registry.register(descriptor), query)
         return query
 
     return decorator
@@ -478,37 +465,33 @@ def serialize_value(value: Any, display: DisplayType | None = None) -> Any:
     return value
 
 
-def filter_field_for(name: str, col, override_type: DisplayType | None) -> FilterField | None:
-    """Pick a BFFTable filter field from the SQLAlchemy column type.
-
-    Derived from the column type (not the display type), since uuid collapses to
-    ``string`` there. ``decimal``/float/json columns get no filter for now.
-    """
+def filter_type(col, override_type: DisplayType | None) -> type | None:
+    """The filterable value type of a delivered column, preserving UUIDs and dates."""
     if override_type == "file":
         return None
     col_type = col.type
     if isinstance(col_type, FlexibleUuid):
-        return UUidSearchFilterField(name=name)
+        return uuid.UUID
     if isinstance(col_type, (UTCDateTime, sa.DateTime, sa.TIMESTAMP, sa.Date)):
-        return DatetimeSearchFilterField(name=name)
+        return datetime.date
     if isinstance(col_type, sa.Boolean):
-        return BooleanFilterField(name=name)
+        return bool
     if isinstance(col_type, sa.Integer):
-        return IntegerSearchFilterField(name=name)
+        return int
     if isinstance(col_type, sa.String):
-        return TextSearchFilterField(name=name)
+        return str
     try:
         python_type = col_type.python_type
     except NotImplementedError:
         python_type = None
     if python_type is uuid.UUID:
-        return UUidSearchFilterField(name=name)
+        return uuid.UUID
     if python_type is str:
-        return TextSearchFilterField(name=name)
+        return str
     if python_type is bool:
-        return BooleanFilterField(name=name)
+        return bool
     if python_type is int:
-        return IntegerSearchFilterField(name=name)
+        return int
     return None
 
 
@@ -622,17 +605,6 @@ def _described_columns(source: DataSourceDescriptor, records: Subquery) -> list[
     return [(field, records.c[field.name]) for field in source.fields if field.name in records.c]
 
 
-@lru_cache(maxsize=256)
-def _table_query_schema(source_name: str, sortable: tuple[str, ...], filters: tuple[tuple[str, type[FilterField]], ...]) -> type[BffTableQuerySchemaBase]:
-    """The table-query schema for one set of delivered fields; built once per set."""
-    return get_bff_table_query_schema(
-        schema_name=f"DataSource{source_name}Query",
-        sorting_fields=list(sortable),
-        filter_fields=[filter_type(name=name) for name, filter_type in filters],
-        add_global_search_filter=True,
-    )
-
-
 def _value_labels(source: DataSourceDescriptor, field: FieldDef, locale: str | None) -> dict[str, str] | None:
     """The labels the field declares for its values, in the language of the user."""
     return {value: translate_label(label, source.catalog, locale) for value, label in field.values.items()} if field.values else None
@@ -655,7 +627,7 @@ def _schema(source: DataSourceDescriptor, columns: list[tuple[FieldDef, ColumnEl
                 primary_key=field.name == source.key,
                 virtual=field.type == "file",
                 sortable=field.name in delivered,
-                filterable=field.name in delivered and filter_field_for(field.name, delivered[field.name], field.type) is not None,
+                filterable=field.name in delivered and filter_type(delivered[field.name], field.type) is not None,
             )
             for field in source.fields
             if field.name in delivered or field.type == "file"
@@ -675,23 +647,6 @@ def _record_data(source: DataSourceDescriptor, row: Any, columns: list[tuple[Fie
         data["version"] = version
         data.update({name: files.get(name, []) for name in _file_fields(source)})
     return data
-
-
-def _table(db: Session, source: DataSourceDescriptor, records: Subquery, columns: list[tuple[FieldDef, ColumnElement]], query_params: QueryParams) -> RowBFFTable:
-    """The records as a table asks for them: sorted, searched and filtered by the delivered fields."""
-    filters = [filter_field_for(field.name, column, field.type) for field, column in columns]
-    schema = _table_query_schema(
-        source.name,
-        tuple(field.name for field, _ in columns),
-        tuple((filter_field.name, type(filter_field)) for filter_field in filters if filter_field is not None),
-    )
-    return RowBFFTable(
-        db=db,
-        request_params=parse_bff_table_query_params(schema, query_params),
-        query=select(records),
-        field_to_dbfield_map={},
-        default_order_by=records.c[source.key].asc(),
-    )
 
 
 def _records_data(db: Session, source: DataSourceDescriptor, columns: list[tuple[FieldDef, ColumnElement]], rows: list) -> list[dict[str, Any]]:
@@ -742,40 +697,37 @@ def _actions_by_key(db: Session, user: UserRepresentation, source: DataSourceDes
     return offered
 
 
-def list_records(*, db: Session, user: UserRepresentation, source_name: str, params: dict, query_params: QueryParams) -> RecordsResponse:
-    """One page of the records of a source, with the description of their fields.
+@dataclass(frozen=True)
+class SourceRecords:
+    """One access-checked source query and the fields it delivers to this user."""
 
-    ``params`` are the parameters of the source. ``query_params`` carry what a
-    table asks for: ``offset``, ``limit``, ``sort``, ``search`` and ``f_<field>``.
-    """
+    source: DataSourceDescriptor
+    user: UserRepresentation
+    relation: Subquery
+    columns: list[tuple[FieldDef, ColumnElement]]
+
+    def page(self, db: Session, rows: list, count: int) -> RecordsResponse:
+        key = self.source.key
+        actions = _actions_by_key(db, self.user, self.source, self.relation, [row[key] for row in rows])
+        data = _records_data(db, self.source, self.columns, rows)
+        return RecordsResponse(
+            ITEMS=[RowResponse(key=str(row[key]), data=values, actions=actions[row[key]]) for row, values in zip(rows, data)],
+            COUNT=count,
+            model=_schema(self.source, self.columns, self.user.locale),
+            projections=freshness(db, self.source.projections),
+            data_model=self.source.model,
+        )
+
+    def csv(self, db: Session, rows: list) -> tuple[str, str]:
+        fields = _schema(self.source, self.columns, self.user.locale).fields
+        data = _records_data(db, self.source, self.columns, rows)
+        return csv_text([field.label for field in fields], [[row[field.name] for field in fields] for row in data]), f"{self.source.name}.csv"
+
+
+def query_records(user: UserRepresentation, source_name: str, params: dict) -> SourceRecords:
     source = data_source_registry.get(source_name)
     records = _records(user, source, params)
-    columns = _described_columns(source, records)
-    page = _table(db, source, records, columns, query_params).get_paginated_data()
-
-    actions = _actions_by_key(db, user, source, records, [row[source.key] for row in page.items])
-    return RecordsResponse(
-        ITEMS=[RowResponse(key=str(row[source.key]), data=data, actions=actions[row[source.key]]) for row, data in zip(page.items, _records_data(db, source, columns, page.items))],
-        COUNT=page.count,
-        model=_schema(source, columns, user.locale),
-        projections=freshness(db, source.projections),
-        data_model=source.model,
-    )
-
-
-def export_records_csv(*, db: Session, user: UserRepresentation, source_name: str, params: dict, query_params: QueryParams) -> tuple[str, str]:
-    """The records of a source as CSV, and a name for the file.
-
-    The export follows the search, the filters and the order that
-    ``query_params`` carry, like the table, but holds every record: it is never
-    cut into pages. The first line names the fields in the language of the user.
-    """
-    source = data_source_registry.get(source_name)
-    records = _records(user, source, params)
-    columns = _described_columns(source, records)
-    rows = _table(db, source, records, columns, query_params).get_all_data()
-    fields = _schema(source, columns, user.locale).fields
-    return csv_text([field.label for field in fields], [[data[field.name] for field in fields] for data in _records_data(db, source, columns, rows)]), f"{source.name}.csv"
+    return SourceRecords(source, user, records, _described_columns(source, records))
 
 
 # The time buckets, each with the format of its name: 2026-03-02, 2026-W10, 2026-03, 2026.
@@ -980,56 +932,6 @@ def _delivered_record(db: Session, user: UserRepresentation, source_name: str, p
     raise DataSourceRecordNotFoundError(f"Data source '{source_name}': no record '{key}' of a data model")
 
 
-@dataclass(frozen=True)
-class RecordVersion:
-    version: int
-    created_at: datetime.datetime | None
-    action: str | None
-    values: dict[str, Any]
-
-
-def _version_rows(db: Session, table: Table, record_id: uuid.UUID, fields: Select) -> list[RecordVersion]:
-    """Run the consumer's query with each version as the head of this record.
-
-    Other records remain available to joins. The lateral join evaluates the
-    query for all versions in one round trip and retains the version metadata
-    when the consumer's filters omit a historical row.
-    """
-    history = select(table.c.version, table.c.created_at, table.c.action).where(table.c.id == record_id).subquery()
-    same_record = table.c.id == record_id
-    current = case((same_record, table.c.version == history.c.version), else_=table.c.is_current).label("is_current")
-    snapshot = (
-        select(*(current if col is table.c.is_current else col for col in table.c))
-        .where(or_(~same_record, table.c.version <= history.c.version))
-        .correlate(history)
-        .subquery()
-    )
-    # Bind the original, access-checked query to this version. Matching the
-    # physical table also handles ORM columns and separate table metadata.
-    def is_model_table(relation) -> bool:
-        return isinstance(relation, TableClause) and relation.name == table.name and relation.schema == table.schema
-
-    def bind_version(element):
-        if is_model_table(element):
-            return snapshot
-        if isinstance(element, ColumnClause) and is_model_table(element.table):
-            return snapshot.c[element.key]
-        return None
-
-    projected = visitors.replacement_traverse(fields, {}, bind_version)
-    # SQLAlchemy normally lifts WITH clauses to the outermost query. These
-    # must stay inside the lateral query so they can see the history row.
-    def nest_cte(cte: CTE) -> None:
-        cte.nesting = True
-
-    visible = visitors.cloned_traverse(projected, {"stop_on": [snapshot]}, {"cte": nest_cte}).lateral()
-    query = select(history, visible).select_from(history.outerjoin(visible, true())).order_by(history.c.version)
-    return [
-        RecordVersion(row[history.c.version], row[history.c.created_at], row[history.c.action], {col.key: row[col] for col in visible.c})
-        for row in db.execute(query).mappings()
-    ]
-
-
 def record_versions(*, db: Session, user: UserRepresentation, source_name: str, params: dict, key: str) -> VersionChainResponse:
     """The versions of a record, oldest first, with the follow-up workflows the current one offers.
 
@@ -1044,7 +946,7 @@ def record_versions(*, db: Session, user: UserRepresentation, source_name: str, 
     # Include the key so even a source with only file fields selects a column.
     names = dict.fromkeys([source.key, *(field.name for field, _ in columns)])
     fields = select(*(records.c[name] for name in names)).where(records.c[source.key] == value)
-    versions = _version_rows(db, source.model_table(source.model), value, fields)
+    versions = repository_data_model.version_rows(db, source.model_table(source.model), value, fields)
     files = repository_data_model.record_files(db, source.model, [(value, row.version) for row in versions], _file_fields(source))
     return VersionChainResponse(
         versions=[

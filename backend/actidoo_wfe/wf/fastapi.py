@@ -9,10 +9,9 @@ import actidoo_wfe.wf.bff.bff_user as api_bff_user
 
 router = APIRouter()
 
-router.include_router(router=api_bff_user.router, prefix="/wfe/bff/user")
-router.include_router(router=api_bff_admin.router, prefix="/wfe/bff/admin")
-router.include_router(router=api_routes.router, prefix="/wfe/api/v1")
-
-router.include_router(api_bff_user.pages_router, prefix="/pages/bff/user")
-router.include_router(api_bff_user.page_downloads_router, prefix="/pages/bff/user")
-router.include_router(api_bff_admin.projections_router, prefix="/data/bff/admin")
+router.include_router(api_bff_user.router, prefix="/bff/user")
+router.include_router(api_bff_user.pages_router, prefix="/bff/user")
+router.include_router(api_bff_user.page_downloads_router, prefix="/bff/user")
+router.include_router(api_bff_admin.router, prefix="/bff/admin")
+router.include_router(api_bff_admin.projections_router, prefix="/bff/admin")
+router.include_router(api_routes.router, prefix="/api/v1")

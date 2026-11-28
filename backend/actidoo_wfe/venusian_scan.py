@@ -4,9 +4,11 @@
 import importlib
 import logging
 import re
+import sys
+from collections.abc import Callable, Iterable
 from importlib import metadata
-from types import ModuleType
-from typing import Any, Iterable, List
+from types import ModuleType, SimpleNamespace
+from typing import Any, List
 
 import venusian
 
@@ -16,6 +18,17 @@ log = logging.getLogger(__name__)
 # The engine scans actidoo_wfe + all advertised modules to pick up decorator registrations
 # (cron tasks, login hooks, workflow/user attribute providers, etc.).
 ENTRY_POINT_GROUP = "actidoo_wfe.venusian_scan"
+
+
+def register_on_scan(register: Callable[[], None], target=None) -> None:
+    """Run a declaration immediately and replay it when Venusian scans its module."""
+    register()
+    if target is None:
+        # Standalone declarations (areas and catalogs) have no decorated object.
+        # Give Venusian one member of the declaring module to visit on each scan.
+        namespace = sys._getframe(2).f_globals
+        target = namespace.setdefault("__wfe_declarations__", SimpleNamespace())
+    venusian.attach(target, lambda scanner, name, obj: register(), depth=2)
 
 
 def _as_module(candidate: Any, entry_point_name: str) -> list[ModuleType]:

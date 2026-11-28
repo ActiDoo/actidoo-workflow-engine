@@ -119,7 +119,7 @@ const AdminProjectionDetailsInner: React.FC<{ projectionName: string }> = ({ pro
   // An action of the operator: say what came of it, then show the new state.
   const act = (path: string, body: object, done: (answer: any) => string): void => {
     setWorking(true);
-    fetchPost(`${environment.dataApiUrl}admin/${path}`, body)
+    fetchPost(`${environment.apiUrl}admin/${path}`, body)
       .then(result => {
         if (result.response !== 200) throw new Error(String(result.response));
         dispatch(addToast(<WeToastContent type="success" text={done(result.data)} />));

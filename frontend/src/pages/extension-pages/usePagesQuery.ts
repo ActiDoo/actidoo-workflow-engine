@@ -15,7 +15,7 @@ export class PagesRequestError extends Error {
 const get = async <T>(path: string, query: Record<string, string>): Promise<T> => {
   let result;
   try {
-    result = await fetchGet(`${environment.pagesApiUrl}${path}`, query);
+    result = await fetchGet(`${environment.apiUrl}${path}`, query);
   } catch (error) {
     throw new PagesRequestError(
       (error as { response?: { status?: number } })?.response?.status ?? 0

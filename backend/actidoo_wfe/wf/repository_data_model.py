@@ -5,17 +5,73 @@
 
 from __future__ import annotations
 
+import datetime
 import logging
 import uuid
+from dataclasses import dataclass
+from typing import Any
 
-from sqlalchemy import Table, event, select, tuple_
+from sqlalchemy import Select, Table, case, event, or_, select, true, tuple_
 from sqlalchemy.orm import Session, contains_eager, joinedload
+from sqlalchemy.sql import visitors
+from sqlalchemy.sql.elements import ColumnClause
+from sqlalchemy.sql.selectable import CTE, TableClause
 
 from actidoo_wfe.storage import FileContent, get_file_content
 from actidoo_wfe.wf.models import DataModelFile, DataModelMixin, VersionedMixin, WorkflowAttachment
 from actidoo_wfe.wf.registry_data_model import data_model_registry
 
 log = logging.getLogger(__name__)
+
+
+@dataclass(frozen=True)
+class RecordVersion:
+    version: int
+    created_at: datetime.datetime | None
+    action: str | None
+    values: dict[str, Any]
+
+
+def version_rows(db: Session, table: Table, record_id: uuid.UUID, fields: Select) -> list[RecordVersion]:
+    """Run the consumer's query with each version as the head of this record.
+
+    Other records remain available to joins. The lateral join evaluates the
+    query for all versions in one round trip and retains the version metadata
+    when the consumer's filters omit a historical row.
+    """
+    history = select(table.c.version, table.c.created_at, table.c.action).where(table.c.id == record_id).subquery()
+    same_record = table.c.id == record_id
+    current = case((same_record, table.c.version == history.c.version), else_=table.c.is_current).label("is_current")
+    snapshot = (
+        select(*(current if col is table.c.is_current else col for col in table.c))
+        .where(or_(~same_record, table.c.version <= history.c.version))
+        .correlate(history)
+        .subquery()
+    )
+    # Bind the original, access-checked query to this version. Matching the
+    # physical table also handles ORM columns and separate table metadata.
+    def is_model_table(relation) -> bool:
+        return isinstance(relation, TableClause) and relation.name == table.name and relation.schema == table.schema
+
+    def bind_version(element):
+        if is_model_table(element):
+            return snapshot
+        if isinstance(element, ColumnClause) and is_model_table(element.table):
+            return snapshot.c[element.key]
+        return None
+
+    projected = visitors.replacement_traverse(fields, {}, bind_version)
+    # SQLAlchemy normally lifts WITH clauses to the outermost query. These
+    # must stay inside the lateral query so they can see the history row.
+    def nest_cte(cte: CTE) -> None:
+        cte.nesting = True
+
+    visible = visitors.cloned_traverse(projected, {"stop_on": [snapshot]}, {"cte": nest_cte}).lateral()
+    query = select(history, visible).select_from(history.outerjoin(visible, true())).order_by(history.c.version)
+    return [
+        RecordVersion(row[history.c.version], row[history.c.created_at], row[history.c.action], {col.key: row[col] for col in visible.c})
+        for row in db.execute(query).mappings()
+    ]
 
 
 def current_versions(db: Session, table: Table, ids: list[uuid.UUID]) -> dict[uuid.UUID, int]:

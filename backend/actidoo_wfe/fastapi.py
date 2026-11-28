@@ -224,7 +224,7 @@ app.add_middleware(HTTPAccessLogMiddleware)
 # All endpoints should be reachable under settings.api_path + ...
 PATH_PREFIX = "" if settings.api_path == "/" else settings.api_path
 app.include_router(prefix=PATH_PREFIX + "/auth", router=router_auth)
-app.include_router(prefix=PATH_PREFIX, router=router_wf)
+app.include_router(prefix=PATH_PREFIX + "/wfe", router=router_wf)
 
 # Output Build Version
 

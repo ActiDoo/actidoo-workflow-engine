@@ -13,6 +13,7 @@ from starlette.datastructures import QueryParams
 
 from actidoo_wfe.database import SessionLocal, SessionMaker
 from actidoo_wfe.wf import repository, service_data_sources
+from actidoo_wfe.wf.bff import tables
 from actidoo_wfe.wf.exceptions import DataSourceRecordNotFoundError
 from actidoo_wfe.wf.models import DataModelFile, DataModelMixin, WorkflowManagedMixin, extension_model_base
 from actidoo_wfe.wf.registry_data_model import DataModelDescriptor, data_model_registry
@@ -71,7 +72,8 @@ def _seed_file(record_id: uuid.UUID, *, version: int, file_hash: str, field="sca
 
 def _records(db, users: WorkflowDummy, params=None, query=""):
     user = repository.load_user(db, users.user("anna").user.id)
-    return service_data_sources.list_records(db=db, user=user, source_name="assets", params=params or {}, query_params=QueryParams(query))
+    records = service_data_sources.query_records(user, "assets", params or {})
+    return tables.record_page(db, records, QueryParams(query))
 
 
 # --- Declaration -----------------------------------------------------------
@@ -272,7 +274,8 @@ def test_a_source_without_a_model_has_no_versions(db_engine_ctx):
 
 def _export(db, users: WorkflowDummy, params=None, query="") -> list[str]:
     user = repository.load_user(db, users.user("anna").user.id)
-    content, filename = service_data_sources.export_records_csv(db=db, user=user, source_name="assets", params=params or {}, query_params=QueryParams(query))
+    records = service_data_sources.query_records(user, "assets", params or {})
+    content, filename = records.csv(db, tables.source_table(db, records, QueryParams(query)).get_all_data())
     assert filename == "assets.csv"
     return content.splitlines()
 

@@ -18,7 +18,8 @@ import { PcDateColumn, PcInputColumn, PcTableData } from '@/ui5-components';
 import { PcArrowLink } from '@/ui5-components/utils/PcArrowLink';
 import { DataActionSchema, DataFieldSchema, DataFileRef } from '@/models/dataViewer';
 import { type useTranslation } from '@/i18n';
-import { formatFieldValue, recordApiPath, recordFileUrl } from '@/pages/data/formatFieldValue';
+import { formatFieldValue } from '@/pages/data/formatFieldValue';
+import { recordApiPath, recordFileUrl } from '@/services/ApiService';
 
 type Translate = ReturnType<typeof useTranslation>['t'];
 type Row = Record<string, unknown>;

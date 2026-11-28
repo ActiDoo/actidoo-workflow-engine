@@ -78,11 +78,11 @@ The Data Admin [BFF](../glossary.md#bff). Every path needs the role `wf-admin` a
 
 | Method and path | Meaning |
 |---|---|
-| `GET <API_PATH>/data/bff/admin/projections` | Every projection with its revision, its state, the progress of its rebuild, the updates that wait or failed, and the last success. |
-| `POST <API_PATH>/data/bff/admin/projection_failures?projection=<name>` | A page of the workflow instances for which the projection gave up. |
-| `POST <API_PATH>/data/bff/admin/projection_runs?projection=<name>` | A page of the finished attempts of the projection. |
-| `POST <API_PATH>/data/bff/admin/retry_projection` | Has failed updates tried again. The body names the `projection` and, optionally, one `workflow_instance_id`. |
-| `POST <API_PATH>/data/bff/admin/rebuild_projection` | Has the rows of every instance built anew. The body names the `projection`. |
+| `GET <API_PATH>/wfe/bff/admin/projections` | Every projection with its revision, its state, the progress of its rebuild, the updates that wait or failed, and the last success. |
+| `POST <API_PATH>/wfe/bff/admin/projection_failures?projection=<name>` | A page of the workflow instances for which the projection gave up. |
+| `POST <API_PATH>/wfe/bff/admin/projection_runs?projection=<name>` | A page of the finished attempts of the projection. |
+| `POST <API_PATH>/wfe/bff/admin/retry_projection` | Has failed updates tried again. The body names the `projection` and, optionally, one `workflow_instance_id`. |
+| `POST <API_PATH>/wfe/bff/admin/rebuild_projection` | Has the rows of every instance built anew. The body names the `projection`. |
 
 ## Settings
 

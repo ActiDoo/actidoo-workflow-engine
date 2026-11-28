@@ -15,6 +15,7 @@ from starlette.datastructures import QueryParams
 from actidoo_wfe import i18n
 from actidoo_wfe.database import SessionLocal, SessionMaker
 from actidoo_wfe.wf import repository, service_application, service_data_sources
+from actidoo_wfe.wf.bff import tables
 from actidoo_wfe.wf.cli_i18n import catalog_messages
 from actidoo_wfe.wf.exceptions import DataSourceNotFoundError, DataSourceParameterError, DataSourceRecordNotFoundError, DataSourceResourceError
 from actidoo_wfe.wf.models import WorkflowInstance, WorkflowInstanceTask, WorkflowInstanceTaskRole, WorkflowUser, workflow_view_instances, workflow_view_user_tasks
@@ -74,7 +75,8 @@ def _user(db, users: WorkflowDummy, user: str) -> "UserRepresentation":
 
 
 def _records(db, users: WorkflowDummy, user: str, source="instances", params=None, query=""):
-    return service_data_sources.list_records(db=db, user=_user(db, users, user), source_name=source, params=params or {}, query_params=QueryParams(query))
+    records = service_data_sources.query_records(_user(db, users, user), source, params or {})
+    return tables.record_page(db, records, QueryParams(query))
 
 
 # --- Records ---------------------------------------------------------------

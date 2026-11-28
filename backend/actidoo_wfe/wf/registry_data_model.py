@@ -8,9 +8,9 @@ from __future__ import annotations
 import logging
 from dataclasses import dataclass
 
-import venusian
 from sqlalchemy import inspect as sa_inspect
 
+from actidoo_wfe.venusian_scan import register_on_scan
 from actidoo_wfe.wf.exceptions import DataModelAccessDeniedError, DataModelNotFoundError
 from actidoo_wfe.wf.models import VersionedMixin, WorkflowManagedMixin
 
@@ -135,11 +135,7 @@ def register_data_model(*, name: str):
             is_versioned=issubclass(model_class, VersionedMixin),
         )
 
-        def callback(scanner, _name, _ob):
-            data_model_registry.register(descriptor)
-
-        venusian.attach(model_class, callback)
-        data_model_registry.register(descriptor)
+        register_on_scan(lambda: data_model_registry.register(descriptor), model_class)
         return model_class
 
     return decorator

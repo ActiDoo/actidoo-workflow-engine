@@ -39,8 +39,6 @@ export interface RowActions {
   column: DataColumnOptions['actions'];
   /** The menu of a row and the confirmation before a start. Render them once next to the table. */
   dialogs: React.ReactNode;
-  /** Closes the confirmation, once the start has been answered. */
-  close: () => void;
 }
 
 /**
@@ -152,8 +150,5 @@ export const useRowActions = (
   return {
     column,
     dialogs,
-    close: () => {
-      setPendingAction(null);
-    },
   };
 };

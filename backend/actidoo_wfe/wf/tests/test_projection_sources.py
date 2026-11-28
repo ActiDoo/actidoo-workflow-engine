@@ -9,10 +9,10 @@ import pytest
 import sqlalchemy.types as ty
 from sqlalchemy import select, update
 from sqlalchemy.orm import Mapped, mapped_column
-from starlette.datastructures import QueryParams
 
 from actidoo_wfe.database import SessionLocal, SessionMaker
 from actidoo_wfe.wf import repository, repository_projection, service_application, service_data_sources, service_projections
+from actidoo_wfe.wf.bff import tables
 from actidoo_wfe.wf.exceptions import DataSourceResourceError
 from actidoo_wfe.wf.models import DataProjectionState, ProjectionMixin, extension_model_base
 from actidoo_wfe.wf.service_data_sources import FieldDef, register_data_source
@@ -72,7 +72,7 @@ def _start(db, users: WorkflowDummy) -> uuid.UUID:
 
 def _records(db, users: WorkflowDummy, source="fact_list"):
     stored = repository.load_user(db, users.user("anna").user.id)
-    response = service_data_sources.list_records(db=db, user=stored, source_name=source, params={}, query_params=QueryParams(""))
+    response = tables.record_page(db, service_data_sources.query_records(stored, source, {}), {})
     db.rollback()
     return response
 

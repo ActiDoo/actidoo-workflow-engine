@@ -8,9 +8,9 @@ from collections.abc import Iterator
 from dataclasses import dataclass
 
 from sqlalchemy.orm import Session
-from starlette.datastructures import QueryParams
 
 from actidoo_wfe.wf import service_application
+from actidoo_wfe.wf.bff.tables import record_page
 from actidoo_wfe.wf.types import AggregateResponse, Block, PageResponse, RecordsResponse
 
 
@@ -76,14 +76,14 @@ class RenderedPage:
         """
         table = self.block(key)
         asked = {"limit": table.page_size, **({"sort": table.sort} if table.sort else {}), **query}
-        return service_application.list_page_records(
+        with service_application.page_records(
             db=self.db,
             user_id=self.user_id,
             page_name=self.response.name,
             source_name=table.source,
             params=table.params,
-            query_params=QueryParams({name: str(value) for name, value in asked.items()}),
-        )
+        ) as source:
+            return record_page(self.db, source, {name: str(value) for name, value in asked.items()})
 
 
 def render_page(db: Session, page_name: str, user_id: uuid.UUID, /, **values: str) -> RenderedPage:

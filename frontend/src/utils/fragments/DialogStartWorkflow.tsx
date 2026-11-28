@@ -138,14 +138,30 @@ export const DialogStartWorkflow: React.FC = () => {
   }, [togglePinData?.postResponse, togglePinData?.data]);
 
   useEffect(() => {
-    if (startData?.postResponse === 200) {
+    if (startData?.postResponse === undefined) return;
+    const fromRecord = !!startData.requestSignature?.params?.sourcePath;
+    if (startData.postResponse === 200) {
       instancesChanged();
-      dispatch(addToast(<WeToastContent type="success" text={t('dialogStartWorkflow.success')} />));
+      dispatch(
+        addToast(
+          <WeToastContent
+            type="success"
+            text={t(fromRecord ? 'data.startSuccess' : 'dialogStartWorkflow.success')}
+          />
+        )
+      );
       closeDialog();
       if (startData.data?.workflow_instance_id)
         navigate(instancePath(pathname, startData.data.workflow_instance_id));
-    } else if (startData?.postResponse && startData?.postResponse !== 200) {
-      dispatch(addToast(<>{t('dialogStartWorkflow.error')}</>));
+    } else {
+      dispatch(
+        addToast(
+          <WeToastContent
+            type="error"
+            text={t(fromRecord ? 'data.startError' : 'dialogStartWorkflow.error')}
+          />
+        )
+      );
     }
     dispatch(resetStateForKey(WeDataKey.START_WORKFLOW));
   }, [startData?.postResponse]);

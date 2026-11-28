@@ -6,16 +6,14 @@ import logging
 import uuid
 from typing import List, Sequence
 
-from fastapi import Request
 from sqlalchemy import and_, delete, null, or_, select
 from sqlalchemy.orm import Session, selectinload
 
-from actidoo_wfe.database import eilike, get_db_contextmanager, search_uuid_by_prefix
+from actidoo_wfe.database import eilike, search_uuid_by_prefix
 from actidoo_wfe.helpers.time import dt_now_naive
-from actidoo_wfe.i18n import extract_primary_locale
 from actidoo_wfe.settings import settings
 from actidoo_wfe.wf import repository
-from actidoo_wfe.wf.cross_context.imports import get_login_state
+from actidoo_wfe.wf.cross_context.imports import LoginStateSchema
 from actidoo_wfe.wf.models import WorkflowRole, WorkflowUser, WorkflowUserDelegate, WorkflowUserPinnedWorkflow, WorkflowUserRole
 from actidoo_wfe.wf.types import UserRepresentation
 
@@ -88,37 +86,20 @@ def upsert_user(
     return user
 
 
-def resolve_current_user(request: Request) -> WorkflowUser:
-    """The user of this request, created or refreshed from the login state."""
-    login_state = get_login_state(request=request)
-    idp_user_id = login_state.idp_user_id
-    email = login_state.email
-    username = login_state.email
-    first_name = login_state.first_name
-    last_name = login_state.last_name
-
-    assert idp_user_id is not None
-    assert email is not None
-    assert username is not None
-
-    first_name = first_name or ""
-    last_name = last_name or ""
-
-    with get_db_contextmanager() as db:
-        header = request.headers.get("accept-language", "")
-        primary = extract_primary_locale(header) or settings.default_locale
-        user = upsert_user(
-            db=db,
-            idp_user_id=idp_user_id,
-            username=username,
-            email=email,
-            first_name=first_name,
-            last_name=last_name,
-            is_service_user=False,
-            initial_locale=primary,
-        )
-
-    return user
+def resolve_current_user(db: Session, login_state: LoginStateSchema, initial_locale: str | None) -> WorkflowUser:
+    """Create or refresh the workflow user from their authenticated identity."""
+    assert login_state.idp_user_id is not None
+    assert login_state.email is not None
+    return upsert_user(
+        db=db,
+        idp_user_id=login_state.idp_user_id,
+        username=login_state.email,
+        email=login_state.email,
+        first_name=login_state.first_name or "",
+        last_name=login_state.last_name or "",
+        is_service_user=False,
+        initial_locale=initial_locale,
+    )
 
 
 def get_role(db: Session, name: str):

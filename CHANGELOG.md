@@ -112,7 +112,7 @@ releases correspond to the git tags of this repository.
   - Before: it called `<API_PATH>/wfe/bff/user/workflow-data/`.
   - Now: these routes are gone. Records, versions, files and the CSV
     export are read through the page:
-    `<API_PATH>/pages/bff/user/pages/<page>/sources/<source>/...`.
+    `<API_PATH>/wfe/bff/user/pages/<page>/sources/<source>/...`.
 
 - **When** the engine starts and brings its database up to date:
   - Before: it ran the migrations, which create and change tables.

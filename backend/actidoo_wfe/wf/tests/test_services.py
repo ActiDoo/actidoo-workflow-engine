@@ -12,6 +12,7 @@ from actidoo_wfe.database import SessionLocal, setup_db
 from actidoo_wfe.helpers.time import dt_now_naive
 from actidoo_wfe.settings import settings
 from actidoo_wfe.wf import service_application, service_form, service_user
+from actidoo_wfe.wf.bff import tables
 from actidoo_wfe.wf.bff.bff_user import WorkflowInstancesBffTableQuerySchema
 from actidoo_wfe.wf.exceptions import (
     TaskAlreadyAssignedToDifferentUserException,
@@ -327,7 +328,7 @@ def test_delegate_can_assign_and_submit_task(db_engine_ctx, mock_send_text_mail)
         table_params = WorkflowInstancesBffTableQuerySchema.parse_obj({})
         ready_workflows = service_application.bff_get_workflows_with_usertasks(
             db=db,
-            bff_table_request_params=table_params,
+            read_page=tables.cursor_page(table_params),
             user_id=delegate.id,
             state="ready",
         )
@@ -394,13 +395,13 @@ def test_delegate_can_assign_and_submit_task(db_engine_ctx, mock_send_text_mail)
 
         delegate_workflows = service_application.bff_get_workflows_with_usertasks(
             db=db,
-            bff_table_request_params=table_params,
+            read_page=tables.cursor_page(table_params),
             user_id=delegate.id,
             state="completed",
         )
         principal_workflows = service_application.bff_get_workflows_with_usertasks(
             db=db,
-            bff_table_request_params=table_params,
+            read_page=tables.cursor_page(table_params),
             user_id=principal.id,
             state="completed",
         )

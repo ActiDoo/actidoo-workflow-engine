@@ -7,7 +7,7 @@ from sqlalchemy import select
 from actidoo_wfe.database import SessionLocal
 from actidoo_wfe.testing.utils import drain_task_queue
 from actidoo_wfe.wf import repository, service_application, service_workflow
-from actidoo_wfe.wf.bff import bff_admin
+from actidoo_wfe.wf.bff import bff_admin, tables
 from actidoo_wfe.wf.exceptions import UserMayNotAdministrateThisWorkflowException
 from actidoo_wfe.wf.models import WorkflowInstanceTask
 from actidoo_wfe.wf.tests.helpers.workflow_dummy import WorkflowDummy
@@ -77,7 +77,7 @@ def test_erroneous_running_tasks_are_scoped_to_workflow_owner(db_engine_ctx, moc
         result = service_application.bff_admin_get_all_tasks(
             db=db,
             user_id=wf.user("wfowner").user.id,
-            bff_table_request_params=params,
+            read_page=tables.offset_page(params),
         )
 
         returned_instances = {t.workflow_instance.id for t in result.ITEMS}
@@ -107,7 +107,7 @@ def test_getAllTasks_MustRespectWFOwner(db_engine_ctx, mock_send_text_mail):
             tasks = service_application.bff_admin_get_all_tasks(
                 db=db_session,
                 user_id=workflow.user(name).user.id,
-                bff_table_request_params=bff_admin.AdminWorkflowInstanceTasksBffTableQuerySchema(),
+                read_page=tables.offset_page(bff_admin.AdminWorkflowInstanceTasksBffTableQuerySchema()),
             )
             if should_be_allowed:
                 assert tasks.COUNT > 0
@@ -135,7 +135,7 @@ def test_getAllWorkflowInstances_MustRespectWFOwner(db_engine_ctx, mock_send_tex
             tasks = service_application.bff_admin_get_all_workflow_instances(
                 db=db_session,
                 user_id=workflow.user(name).user.id,
-                bff_table_request_params=bff_admin.AdminWorkflowInstancesBffTableQuerySchema(),
+                read_page=tables.offset_page(bff_admin.AdminWorkflowInstancesBffTableQuerySchema()),
             )
 
             if should_be_allowed:

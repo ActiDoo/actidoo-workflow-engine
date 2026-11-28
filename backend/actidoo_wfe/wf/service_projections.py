@@ -18,6 +18,7 @@ from sqlalchemy.exc import OperationalError
 from sqlalchemy.orm import Session
 
 from actidoo_wfe.database import is_lock_unavailable
+from actidoo_wfe.venusian_scan import register_on_scan
 from actidoo_wfe.wf import events, repository_projection
 from actidoo_wfe.wf.exceptions import ProjectionNotFoundError, WorkflowInstanceBusyException
 from actidoo_wfe.wf.types import ProjectionDescriptor, ProjectionStatus, WorkflowInstanceState
@@ -127,7 +128,8 @@ def register_projection(*, name: str, workflow: str, revision: int, tables: Sequ
         _check_table(name, model)
 
     def decorator(function: Callable) -> Callable:
-        projection_registry.register(ProjectionDescriptor(name=name, workflow=workflow, revision=revision, tables=tuple(tables), project=function))
+        descriptor = ProjectionDescriptor(name=name, workflow=workflow, revision=revision, tables=tuple(tables), project=function)
+        register_on_scan(lambda: projection_registry.register(descriptor), function)
         return function
 
     return decorator

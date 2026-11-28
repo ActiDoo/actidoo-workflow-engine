@@ -62,6 +62,14 @@ export const postRequest = (
   };
 };
 
+export const startRecordWorkflow = (
+  sourcePath: string,
+  key: string,
+  action: string,
+  sourceParams: string
+): WeDataAction =>
+  postRequest(WeDataKey.START_WORKFLOW, { key }, { sourcePath, action }, { params: sourceParams });
+
 export const postResponse = (
   key: WeDataKey,
   response: number,

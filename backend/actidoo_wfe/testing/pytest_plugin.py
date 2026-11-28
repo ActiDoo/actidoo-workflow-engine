@@ -231,7 +231,9 @@ def isolated_catalogs(monkeypatch):
     """Let a test register translation catalogs of its own; the registered ones come back afterwards."""
     from actidoo_wfe import i18n
 
-    monkeypatch.setattr(i18n, "_registered_catalogs", {})
+    catalogs = {}
+    monkeypatch.setattr(i18n, "_registered_catalogs", catalogs)
+    return catalogs
 
 
 @pytest.fixture

@@ -1,11 +1,26 @@
 # SPDX-License-Identifier: Apache-2.0
 # Copyright (c) 2025 ActiDoo GmbH
 
+from dataclasses import dataclass
 from typing import Generic, List, Optional, TypeVar
 
 from pydantic import BaseModel, ConfigDict
 
 PaginatedDataItemType = TypeVar("PaginatedDataItemType")
+
+
+@dataclass
+class PaginatedData:
+    items: list
+    count: int
+
+
+@dataclass
+class CursorPaginatedData:
+    """One page of a cursor-based query."""
+
+    items: list
+    next_cursor: str | None = None
 
 
 class PaginatedDataSchema(BaseModel, Generic[PaginatedDataItemType]):

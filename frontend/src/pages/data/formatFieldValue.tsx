@@ -4,30 +4,11 @@
 import React from 'react';
 import { Icon } from '@ui5/webcomponents-react';
 import '@ui5/webcomponents-icons/dist/download';
-import { environment } from '@/environment';
 import { DataFieldSchema, DataFileRef } from '@/models/dataViewer';
 import { type useTranslation } from '@/i18n';
 import { formatDataNumber } from '@/utils/format/formatNumber';
 
 type Translate = ReturnType<typeof useTranslation>['t'];
-
-// The routes of one record, under the page and the source that deliver it.
-export const recordApiPath = (pageName: string, source: string, key: string): string =>
-  `user/pages/${encodeURIComponent(pageName)}/sources/${encodeURIComponent(
-    source
-  )}/records/${encodeURIComponent(key)}`;
-
-// A file is addressed by the version of the record that holds it. `params` are the
-// parameters of the source as JSON, as for every route of the record.
-export const recordFileUrl = (
-  recordPath: string,
-  version: unknown,
-  hash: string | null | undefined,
-  params: string
-): string =>
-  `${environment.pagesApiUrl}${recordPath}/versions/${String(
-    version
-  )}/attachments/${encodeURIComponent(String(hash))}?params=${encodeURIComponent(params)}`;
 
 export interface FormatFieldCtx {
   language: string;
