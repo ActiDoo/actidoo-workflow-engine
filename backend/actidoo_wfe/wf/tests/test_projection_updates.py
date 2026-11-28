@@ -14,7 +14,7 @@ from sqlalchemy import delete, select, text, update
 from sqlalchemy.orm import Mapped, mapped_column
 
 from actidoo_wfe.database import SessionLocal, SessionMaker
-from actidoo_wfe.wf import service_application, service_projections
+from actidoo_wfe.wf import repository_projection, service_application, service_projections
 from actidoo_wfe.wf.models import DataProjection, DataProjectionRun, DataProjectionState, ProjectionMixin, WorkflowInstance, extension_model_base, workflow_view_instances
 from actidoo_wfe.wf.service_projections import projection_registry, register_projection
 from actidoo_wfe.wf.tests.helpers.workflow_dummy import WorkflowDummy
@@ -110,7 +110,7 @@ def _make_due(instance_id: uuid.UUID) -> None:
     """As if the time until the next attempt had passed."""
     with SessionMaker() as session:
         state = DataProjectionState
-        session.execute(update(state).where(state.workflow_instance_id == instance_id).values(next_attempt_at=service_projections._now() - datetime.timedelta(seconds=1)))
+        session.execute(update(state).where(state.workflow_instance_id == instance_id).values(next_attempt_at=repository_projection._now() - datetime.timedelta(seconds=1)))
         session.commit()
 
 
@@ -305,7 +305,7 @@ def test_a_change_committed_while_the_publisher_begins_is_not_overwritten(db_eng
         users = _users(db)
         instance_id = _start(db, users)
         projection = projection_registry.get("facts")
-        lock_instance_revision = service_projections.lock_instance_revision
+        lock_instance_revision = repository_projection.lock_instance_revision
 
         def changed_meanwhile(db, instance_id):
             """The publisher has begun its transaction when someone else stores the instance."""
@@ -315,7 +315,7 @@ def test_a_change_committed_while_the_publisher_begins_is_not_overwritten(db_eng
             changing.join(timeout=30)
             return lock_instance_revision(db, instance_id)
 
-        monkeypatch.setattr(service_projections, "lock_instance_revision", changed_meanwhile)
+        monkeypatch.setattr(repository_projection, "lock_instance_revision", changed_meanwhile)
 
         # The publisher takes the revision as it is now, not as its transaction first saw it.
         assert service_projections.update_projection(db, projection, instance_id) == "outdated"
@@ -378,7 +378,7 @@ def test_a_change_waits_for_the_publisher_and_then_asks_anew(db_engine_ctx, monk
                 failures.append(error)
 
         changing = threading.Thread(target=change)
-        measured = service_projections._milliseconds_since
+        measured = repository_projection._milliseconds_since
 
         def hold_the_locks(began):
             # The publisher holds the instance and what is asked of it; the change has to wait.
@@ -387,7 +387,7 @@ def test_a_change_waits_for_the_publisher_and_then_asks_anew(db_engine_ctx, monk
             assert changing.is_alive()
             return measured(began)
 
-        monkeypatch.setattr(service_projections, "_milliseconds_since", hold_the_locks)
+        monkeypatch.setattr(repository_projection, "_milliseconds_since", hold_the_locks)
 
         assert service_projections.update_projection(db, projection_registry.get("facts"), instance_id) == "published"
         changing.join(timeout=30)

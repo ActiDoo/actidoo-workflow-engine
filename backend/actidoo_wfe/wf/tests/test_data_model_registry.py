@@ -15,10 +15,10 @@ from actidoo_wfe.wf.exceptions import DataModelAccessDeniedError, DataModelNotFo
 from actidoo_wfe.wf.models import DataModelMixin, VersionedMixin, WorkflowManagedMixin, extension_model_base
 
 # Exercise the registration path used by existing extensions against the storage service.
-from actidoo_wfe.wf.registry_data_model import register_data_model
-from actidoo_wfe.wf.service_data_models import (
+from actidoo_wfe.wf.registry_data_model import (
     DataModelDescriptor,
     data_model_registry,
+    register_data_model,
 )
 
 # ---------------------------------------------------------------------------

@@ -12,9 +12,10 @@ import typer
 
 from actidoo_wfe import database
 from actidoo_wfe.settings import settings
-from actidoo_wfe.wf import service_projections
+from actidoo_wfe.wf import repository_projection, service_projections
 from actidoo_wfe.wf.exceptions import ProjectionNotFoundError
-from actidoo_wfe.wf.service_projections import ProjectionDescriptor, projection_registry
+from actidoo_wfe.wf.service_projections import projection_registry
+from actidoo_wfe.wf.types import ProjectionDescriptor
 
 # The developer CLI mounts these commands as ``python -m actidoo_wfe.cli projections``.
 app = typer.Typer(help="Inspect and repair projections")
@@ -48,7 +49,7 @@ def status(as_json: Annotated[bool, typer.Option("--json", help="One JSON object
         typer.echo(json.dumps([dataclasses.asdict(projection) for projection in projections], default=str))
         return
     for projection in projections:
-        rebuild = f", rebuilt {projection.rebuilt} of {projection.instances}" if projection.status == service_projections.REBUILDING else ""
+        rebuild = f", rebuilt {projection.rebuilt} of {projection.instances}" if projection.status == repository_projection.REBUILDING else ""
         waiting = f", oldest since {projection.oldest_pending_since}" if projection.oldest_pending_since else ""
         typer.echo(
             f"{projection.name} ({projection.workflow}, revision {projection.revision}): {projection.status}{rebuild}; "
@@ -59,21 +60,21 @@ def status(as_json: Annotated[bool, typer.Option("--json", help="One JSON object
 @app.command("failures")
 def failures(projection: str, limit: Annotated[int, typer.Option(help="The most failures to list, the latest first.")] = 50):
     """List the workflow instances for which a projection gave up, with the error of the last attempt"""
-    for failed in service_projections.latest_failures(database.SessionLocal(), _registered(projection).name, limit):
+    for failed in repository_projection.latest_failures(database.SessionLocal(), _registered(projection).name, limit):
         typer.echo(f"{failed.workflow_instance_id}  {failed.attempts} attempts, last at {failed.last_attempt_at}: {failed.error}")
 
 
 @app.command("retry")
 def retry(projection: str, instance: Annotated[uuid.UUID | None, typer.Option(help="Only this workflow instance.")] = None):
     """Give the updates that gave up their attempts back: of one workflow instance, or of all"""
-    retried = service_projections.retry(database.SessionLocal(), _registered(projection).name, instance)
+    retried = repository_projection.retry(database.SessionLocal(), _registered(projection).name, instance)
     typer.echo(f"{retried} update(s) will be tried again")
 
 
 @app.command("rebuild")
 def rebuild(projection: str):
     """Have the rows of a projection built anew for every workflow instance"""
-    started = service_projections.request_rebuild(database.SessionLocal(), _registered(projection).name)
+    started = repository_projection.request_rebuild(database.SessionLocal(), _registered(projection).name)
     typer.echo("Rebuild requested" if started else "A rebuild is under way already")
 
 

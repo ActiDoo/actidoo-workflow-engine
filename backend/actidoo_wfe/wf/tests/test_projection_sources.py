@@ -12,7 +12,7 @@ from sqlalchemy.orm import Mapped, mapped_column
 from starlette.datastructures import QueryParams
 
 from actidoo_wfe.database import SessionLocal, SessionMaker
-from actidoo_wfe.wf import repository, service_application, service_data_sources, service_projections
+from actidoo_wfe.wf import repository, repository_projection, service_application, service_data_sources, service_projections
 from actidoo_wfe.wf.exceptions import DataSourceResourceError
 from actidoo_wfe.wf.models import DataProjectionState, ProjectionMixin, extension_model_base
 from actidoo_wfe.wf.service_data_sources import FieldDef, register_data_source
@@ -114,7 +114,7 @@ def test_a_projection_that_failed_for_an_instance_is_not_up_to_date(db_engine_ct
         for _ in range(3):
             service_projections.sweep(db)
             # As if the time until the next attempt had passed.
-            db.execute(update(DataProjectionState).values(next_attempt_at=service_projections._now()))
+            db.execute(update(DataProjectionState).values(next_attempt_at=repository_projection._now()))
             db.commit()
 
         with SessionMaker() as session:

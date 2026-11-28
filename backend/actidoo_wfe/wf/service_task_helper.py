@@ -40,7 +40,7 @@ from actidoo_wfe.wf.constants import (
 from actidoo_wfe.wf.exceptions import AttachmentNotFoundException, NumberAllocationFailedError, TaskNotFoundException
 from actidoo_wfe.wf.models import WorkflowInstanceTask, WorkflowInstanceTaskAttachment
 from actidoo_wfe.wf.registry_data_model import get_declared_model
-from actidoo_wfe.wf.service_data_models import record_file_intent
+from actidoo_wfe.wf.repository_data_model import record_file_intent
 from actidoo_wfe.wf.types import Attachment, TaskToUserMapping, UploadedAttachmentRepresentation, UserRepresentation
 from actidoo_wfe.wf.views import get_single_task
 

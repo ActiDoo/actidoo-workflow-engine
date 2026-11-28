@@ -15,9 +15,9 @@ from unittest.mock import patch
 from sqlalchemy import select
 
 from actidoo_wfe.database import SessionLocal
-from actidoo_wfe.helpers.concurrency import wait_for_background_tasks
 from actidoo_wfe.helpers.time import dt_now_naive
 from actidoo_wfe.settings import settings
+from actidoo_wfe.testing.utils import drain_task_queue
 from actidoo_wfe.wf import repository, service_application
 from actidoo_wfe.wf.mail import send_erroneous_tasks_reminder_mail
 from actidoo_wfe.wf.models import WorkflowInstance, WorkflowInstanceTask
@@ -65,7 +65,7 @@ def _mails_to(emails, recipient):
 
 def _reset_mailbox(emails):
     """Drop mails triggered by workflow start events so tests only see the digest."""
-    wait_for_background_tasks()
+    drain_task_queue()
     emails.clear()
 
 
@@ -238,7 +238,7 @@ def test_one_failing_recipient_does_not_block_others(db_engine_ctx):
         )
         instance_id = _start_workflow(db, wf, WF_PLAIN, ADMIN)
         task = _make_task_erroneous(db, instance_id)
-        wait_for_background_tasks()
+        drain_task_queue()
 
         delivered = []
 
@@ -264,7 +264,7 @@ def test_skipped_send_does_not_mark_reported(db_engine_ctx):
         wf = WorkflowDummy(db_session=db, users_with_roles={ADMIN: ["wf-user", "wf-admin"]})
         instance_id = _start_workflow(db, wf, WF_PLAIN, ADMIN)
         task = _make_task_erroneous(db, instance_id)
-        wait_for_background_tasks()
+        drain_task_queue()
 
         def fake_send(subject, content, recipient_or_recipients_list, attachments):
             return False

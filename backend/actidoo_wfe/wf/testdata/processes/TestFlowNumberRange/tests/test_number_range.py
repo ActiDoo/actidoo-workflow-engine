@@ -14,7 +14,9 @@ import types
 import uuid
 
 import pytest
+from sqlalchemy import select
 
+from actidoo_wfe.async_scheduling import TaskQueue
 from actidoo_wfe.database import SessionLocal, SessionMaker
 from actidoo_wfe.wf import events, repository, service_application
 from actidoo_wfe.wf.bff.bff_admin_schema import GetAllTasksResponse
@@ -83,21 +85,24 @@ class TestIssuing:
                 instance = repository.load_workflow_instance(db=db, workflow_id=dummy.workflow_instance_id)
             assert instance.get_data(DATA_KEY_WORKFLOW_INSTANCE_SUBTITLE) == "CASE-01000"
 
-    def test_issuing_a_number_does_not_send_pending_events_before_the_commit(self, db_engine_ctx, monkeypatch):
+    def test_issuing_a_number_does_not_send_pending_events_before_the_commit(self, db_engine_ctx):
         with db_engine_ctx():
-            delivered = []
-            monkeypatch.setattr(events, "_handle_event", delivered.append)
             db = SessionLocal()
             owner = _start(db).user("initiator").user.id
             db.commit()
 
-            event = events.TaskBecameErroneousEvent(task_id=uuid.uuid4())
+            event = events.TaskReadyForUserNotificationEvent(task_id=uuid.uuid4(), user_id=owner)
+
+            def queued():
+                with SessionMaker() as observer:
+                    return observer.scalar(select(TaskQueue.id).where(TaskQueue.params["task_id"].as_string() == str(event.task_id)))
+
             with db.begin():
                 events.publish_event(event, db)
                 # Issuing a number releases a savepoint inside the open transaction.
                 service_application.start_workflow(db, WF_NAME, owner)
-                assert delivered == []
-            assert delivered == [event]
+                assert queued() is None
+            assert queued() is not None
 
     def test_copy_preview_only_issues_numbers_on_confirmed_start(self, db_engine_ctx):
         with db_engine_ctx():

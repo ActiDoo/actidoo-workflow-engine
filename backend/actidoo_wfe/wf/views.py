@@ -7,6 +7,7 @@ Read-Only queries which work directly on the database instead of domain objects
 
 import datetime
 import uuid
+from collections.abc import Sequence
 from typing import Literal
 
 from sqlalchemy import Row, Select, and_, false, func, null, or_, select, true
@@ -35,7 +36,7 @@ from actidoo_wfe.wf.models import (
     workflow_view_user_tasks,
 )
 from actidoo_wfe.wf.providers import workflows_using_model
-from actidoo_wfe.wf.service_data_models import DataModelDescriptor, data_model_registry
+from actidoo_wfe.wf.registry_data_model import DataModelDescriptor, data_model_registry
 from actidoo_wfe.wf.types import (
     CourseStep,
     MessageSubscriptionRepresentation,
@@ -866,6 +867,14 @@ def participant_instance_ids(user: UserRepresentation) -> Select:
             ),
         )
     )
+
+
+def following_instance_ids(db: Session, workflow_name: str, after: uuid.UUID | None, limit: int) -> Sequence[uuid.UUID]:
+    instances = workflow_view_instances.c
+    query = select(instances.id).where(instances.workflow_name == workflow_name).order_by(instances.id).limit(limit)
+    if after is not None:
+        query = query.where(instances.id > after)
+    return db.scalars(query).all()
 
 
 def load_instance_state(db: Session, instance_id: uuid.UUID) -> WorkflowInstanceState | None:

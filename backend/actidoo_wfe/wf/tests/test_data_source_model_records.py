@@ -15,7 +15,7 @@ from actidoo_wfe.database import SessionLocal, SessionMaker
 from actidoo_wfe.wf import repository, service_data_sources
 from actidoo_wfe.wf.exceptions import DataSourceRecordNotFoundError
 from actidoo_wfe.wf.models import DataModelFile, DataModelMixin, WorkflowManagedMixin, extension_model_base
-from actidoo_wfe.wf.service_data_models import DataModelDescriptor, data_model_registry
+from actidoo_wfe.wf.registry_data_model import DataModelDescriptor, data_model_registry
 from actidoo_wfe.wf.service_data_sources import ActionDef, FieldDef, data_source_registry, register_data_source
 from actidoo_wfe.wf.tests.helpers.workflow_dummy import WorkflowDummy
 

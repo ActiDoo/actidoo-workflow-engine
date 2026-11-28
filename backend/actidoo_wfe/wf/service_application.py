@@ -27,7 +27,7 @@ from actidoo_wfe.i18n import translate_label
 from actidoo_wfe.settings import settings
 from actidoo_wfe.storage import FileContent, get_file_content
 from actidoo_wfe.wf import providers as workflow_providers
-from actidoo_wfe.wf import repository, service_data_sources, service_form, service_i18n, service_projections, service_user, service_workflow, views
+from actidoo_wfe.wf import repository, repository_projection, service_data_sources, service_form, service_i18n, service_projections, service_user, service_workflow, views
 from actidoo_wfe.wf.constants import TEMPLATE_MODE_UISCHEMA_KEY, RetryOutcome, TemplateMode
 from actidoo_wfe.wf.exceptions import (
     AttachmentNotFoundException,
@@ -55,12 +55,12 @@ from actidoo_wfe.wf.models import (
     WorkflowMessage,
     WorkflowUserFormTemplate,
 )
+from actidoo_wfe.wf.registry_data_model import create_registered_data_model_tables
 from actidoo_wfe.wf.repository import (
     store_attachment,
     store_attachment_for_task,
     store_attachment_for_workflow_instance,
 )
-from actidoo_wfe.wf.service_data_models import create_registered_data_model_tables
 from actidoo_wfe.wf.service_data_sources import data_source_registry
 from actidoo_wfe.wf.service_form import (
     get_attachments,
@@ -77,6 +77,7 @@ from actidoo_wfe.wf.types import (
     FormTemplateResult,
     NumberRangeSummary,
     PageResponse,
+    ProjectionStatus,
     ReactJsonSchemaFormData,
     RecordsResponse,
     ReducedWorkflowInstanceResponse,
@@ -439,33 +440,31 @@ def handle_timeevents(db: Session, *, batch_size: int = 200):
                     seen_orphan_keys.add((wte.workflow_instance_id, wte.timer_task_id))
                     continue
 
-                # Load aggregate
-                wf = repository.load_workflow_instance(db=db, workflow_id=wte.workflow_instance_id, for_update=True)
+                # Keep the failure on the timer while rolling back this firing and all its event records.
+                with db.begin_nested():
+                    wf = repository.load_workflow_instance(db=db, workflow_id=wte.workflow_instance_id, for_update=True)
 
-                # Domain call
-                result: service_workflow.TimeEventResult = service_workflow.process_single_time_event(workflow=wf, wte_record=wte)
+                    result: service_workflow.TimeEventResult = service_workflow.process_single_time_event(workflow=wf, wte_record=wte)
 
-                # Persist domain state
-                repository.store_workflow_instance(db=db, workflow=wf)
+                    repository.store_workflow_instance(db=db, workflow=wf)
 
-                # Persist timer record according to outcome
-                if result.outcome == "completed":
-                    repository.mark_timer_completed(db, wte)
-                elif result.outcome == "reschedule":
-                    repository.reschedule_cycle(
-                        db,
-                        wte,
-                        next_due=result.next_due,
-                        remaining_cycles=(result.remaining_cycles if result.remaining_cycles is not None else -1),
-                    )
-                elif result.outcome == "cancelled":
-                    repository.cancel_timer_for_task(db, wte)
-                elif result.outcome == "noop":
-                    # Do not change the timer status; it will be re-planned by store_workflow if needed.
-                    pass
-                else:
-                    # Defensive default
-                    repository.mark_timer_completed(db, wte)
+                    if result.outcome == "completed":
+                        repository.mark_timer_completed(db, wte)
+                    elif result.outcome == "reschedule":
+                        repository.reschedule_cycle(
+                            db,
+                            wte,
+                            next_due=result.next_due,
+                            remaining_cycles=(result.remaining_cycles if result.remaining_cycles is not None else -1),
+                        )
+                    elif result.outcome == "cancelled":
+                        repository.cancel_timer_for_task(db, wte)
+                    elif result.outcome == "noop":
+                        # Do not change the timer status; it will be re-planned by store_workflow if needed.
+                        pass
+                    else:
+                        # Defensive default
+                        repository.mark_timer_completed(db, wte)
 
             except Exception as ex:
                 repository.fail_and_release(db, wte, err=str(ex))
@@ -2012,26 +2011,26 @@ def _require_projection_admin(db: Session, user_id: uuid.UUID, projection: str |
         service_projections.projection_registry.get(projection)
 
 
-def admin_list_projections(db: Session, user_id: uuid.UUID) -> list[service_projections.ProjectionStatus]:
+def admin_list_projections(db: Session, user_id: uuid.UUID) -> list[ProjectionStatus]:
     _require_projection_admin(db, user_id)
     return service_projections.overview(db)
 
 
 def admin_projection_failures(db: Session, user_id: uuid.UUID, projection: str, params: BffTableQuerySchemaBase) -> PaginatedData:
     _require_projection_admin(db, user_id, projection)
-    return service_projections.failures(db, projection, params)
+    return repository_projection.failures(db, projection, params)
 
 
 def admin_projection_runs(db: Session, user_id: uuid.UUID, projection: str, params: BffTableQuerySchemaBase) -> PaginatedData:
     _require_projection_admin(db, user_id, projection)
-    return service_projections.runs(db, projection, params)
+    return repository_projection.runs(db, projection, params)
 
 
 def admin_retry_projection(db: Session, user_id: uuid.UUID, projection: str, instance_id: uuid.UUID | None) -> int:
     _require_projection_admin(db, user_id, projection)
-    return service_projections.retry(db, projection, instance_id)
+    return repository_projection.retry(db, projection, instance_id)
 
 
 def admin_rebuild_projection(db: Session, user_id: uuid.UUID, projection: str) -> bool:
     _require_projection_admin(db, user_id, projection)
-    return service_projections.request_rebuild(db, projection)
+    return repository_projection.request_rebuild(db, projection)

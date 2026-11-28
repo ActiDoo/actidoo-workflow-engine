@@ -59,6 +59,12 @@ releases correspond to the git tags of this repository.
 
 ### Changed
 
+- Task assignment, role and error notifications are queued with the workflow change.
+  Each recipient has a separate delivery. A temporary failure before acceptance
+  gets one more attempt after ten minutes. An uncertain delivery is recorded for
+  inspection. During a cluster upgrade, stop workers from the previous release
+  before the first workflow queues a notification. Older workers discard unfamiliar task names.
+
 - **When** a developer extracts or updates translation catalogs:
   - Before: the commands had an entry point of their own,
     `python -m actidoo_wfe.wf.cli_i18n`, apart from the other developer

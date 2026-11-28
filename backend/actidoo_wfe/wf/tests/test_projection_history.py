@@ -9,7 +9,7 @@ import uuid
 from sqlalchemy import select
 
 from actidoo_wfe.database import SessionLocal, SessionMaker
-from actidoo_wfe.wf import service_application, service_projections
+from actidoo_wfe.wf import repository_projection, service_application
 from actidoo_wfe.wf.models import DataProjectionRun, DataProjectionState
 from actidoo_wfe.wf.tests.helpers.workflow_dummy import WorkflowDummy
 
@@ -28,7 +28,7 @@ def _run(db, instance_id: uuid.UUID, days_ago: int, outcome="published") -> int:
         outcome=outcome,
         workflow_revision=1,
         projection_revision=1,
-        finished_at=service_projections._now() - datetime.timedelta(days=days_ago),
+        finished_at=repository_projection._now() - datetime.timedelta(days=days_ago),
         duration_ms=5,
     )
     db.add(run)
@@ -48,15 +48,15 @@ def test_runs_that_are_too_old_or_too_many_are_removed(db_engine_ctx, monkeypatc
         old = [_run(db, instance_id, days_ago=11), _run(db, instance_id, days_ago=30), _run(db, instance_id, days_ago=12)]
         recent = [_run(db, instance_id, days_ago=days) for days in (9, 3, 2, 1, 0)]
         # Several transactions' worth, to see that it goes on until it is done.
-        monkeypatch.setattr(service_projections, "CLEANUP_PORTION", 2)
+        monkeypatch.setattr(repository_projection, "CLEANUP_PORTION", 2)
 
-        assert service_projections.clean_history(db, days=10, rows=100) == len(old)
+        assert repository_projection.clean_history(db, days=10, rows=100) == len(old)
         assert _kept() == recent
 
         # Of what is recent enough, the newest stay.
-        assert service_projections.clean_history(db, days=10, rows=3) == 2
+        assert repository_projection.clean_history(db, days=10, rows=3) == 2
         assert _kept() == recent[-3:]
-        assert service_projections.clean_history(db, days=10, rows=3) == 0
+        assert repository_projection.clean_history(db, days=10, rows=3) == 0
 
 
 def test_runs_of_instances_that_are_gone_are_removed(db_engine_ctx):
@@ -65,7 +65,7 @@ def test_runs_of_instances_that_are_gone_are_removed(db_engine_ctx):
         kept = _run(db, _instance(db), days_ago=1)
         _run(db, uuid.uuid4(), days_ago=1)
 
-        assert service_projections.clean_history(db, days=10, rows=100) == 1
+        assert repository_projection.clean_history(db, days=10, rows=100) == 1
         assert _kept() == [kept]
 
 
@@ -76,7 +76,7 @@ def test_what_failed_stays_recorded_when_its_runs_are_gone(db_engine_ctx):
         db.add(DataProjectionState(workflow_instance_id=instance_id, projection="facts", status="failed", requested_revision=1, attempts=3, error="RuntimeError: no fact today"))
         _run(db, instance_id, days_ago=40, outcome="failed")
 
-        assert service_projections.clean_history(db, days=10, rows=100) == 1
+        assert repository_projection.clean_history(db, days=10, rows=100) == 1
 
         with SessionMaker() as session:
             failed = session.get(DataProjectionState, (instance_id, "facts"))

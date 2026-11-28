@@ -1,8 +1,16 @@
 # SPDX-License-Identifier: Apache-2.0
 # Copyright (c) 2025 ActiDoo GmbH
 
-from actidoo_wfe.database import SessionLocal
-from actidoo_wfe.testing.utils import wait_for_results
+from collections import Counter
+
+from sqlalchemy import func, select, update
+
+from actidoo_wfe.async_scheduling import TaskQueue, TaskResult
+from actidoo_wfe.database import SessionLocal, SessionMaker
+from actidoo_wfe.helpers import mail
+from actidoo_wfe.testing.utils import drain_task_queue
+from actidoo_wfe.wf import service_user
+from actidoo_wfe.wf.mail import NOTIFICATION_TASK
 from actidoo_wfe.wf.tests.helpers.workflow_dummy import WorkflowDummy
 
 # Must match the "Process ID" in the bpmn file and the folder name in actidoo_wfe/wf/processes
@@ -32,7 +40,7 @@ def test_taskInRoleLane_sendsMailToAllRoleMembers_underCap(db_engine_ctx, mock_s
         workflow.user("initiator").submit({}, workflow.workflow_instance_id)
 
         # Two role members, each gets a personalised mail.
-        wait_for_results(mock_send_text_mail, 2, 3)
+        drain_task_queue()
 
         assert len(mock_send_text_mail) == 2
         for email in mock_send_text_mail:
@@ -62,7 +70,7 @@ def test_taskInRoleLane_capsRecipientsToFirstN_whenRoleExceedsCap(db_engine_ctx,
         workflow.user("initiator").submit({}, workflow.workflow_instance_id)
 
         # Two task-ready mails (cap=2). No admin/owner configured -> no limit-warning mail.
-        wait_for_results(mock_send_text_mail, 2, 3)
+        drain_task_queue()
 
         task_mails = [e for e in mock_send_text_mail if "A task is waiting in your role" in e["subject"]]
         assert len(task_mails) == 2
@@ -97,7 +105,7 @@ def test_taskInRoleLane_sendsLimitWarningMail_whenRoleExceedsCap(db_engine_ctx, 
         workflow.user("initiator").submit({}, workflow.workflow_instance_id)
 
         # 2 capped task mails + 1 admin warning mail
-        wait_for_results(mock_send_text_mail, 3, 3)
+        drain_task_queue()
 
         limit_mails = [e for e in mock_send_text_mail if "Role notification limit exceeded" in e["subject"]]
         assert len(limit_mails) == 1
@@ -129,7 +137,7 @@ def test_taskInRoleLane_rendersMailInRecipientLocale(db_engine_ctx, mock_send_te
 
         workflow.user("initiator").submit({}, workflow.workflow_instance_id)
 
-        wait_for_results(mock_send_text_mail, 2, 3)
+        drain_task_queue()
         assert len(mock_send_text_mail) == 2
 
         by_recipient = {e["recipients"]: e for e in mock_send_text_mail}
@@ -145,3 +153,68 @@ def test_taskInRoleLane_rendersMailInRecipientLocale(db_engine_ctx, mock_send_te
         assert "A task is waiting in your role" in en_mail["subject"]
         assert "Hello " in en_mail["content"]
         assert "Task:" in en_mail["content"]
+
+
+def test_retry_only_the_temporarily_refused_recipient_once(db_engine_ctx, monkeypatch):
+    with db_engine_ctx():
+        db = SessionLocal()
+        workflow = WorkflowDummy(
+            db_session=db,
+            users_with_roles={
+                "initiator": ["wf-user"],
+                "accepted@example.com": ["wf-user", "wf-test-role"],
+                "busy@example.com": ["wf-user", "wf-test-role"],
+            },
+            workflow_name=WF_NAME,
+            start_user="initiator",
+        )
+        attempts = Counter()
+
+        def send(*, recipient_or_recipients_list, **kwargs):
+            attempts[recipient_or_recipients_list] += 1
+            if recipient_or_recipients_list == "busy@example.com":
+                raise mail.TemporaryMailFailure("server busy")
+            return True
+
+        monkeypatch.setattr(mail, "send_mail", send)
+        workflow.user("initiator").submit({}, workflow.workflow_instance_id)
+        drain_task_queue()
+        assert attempts == {"accepted@example.com": 1, "busy@example.com": 1}
+        with SessionMaker.begin() as observer:
+            pending = observer.scalars(select(TaskQueue)).one()
+            failure = observer.scalars(select(TaskResult).where(TaskResult.name == NOTIFICATION_TASK, TaskResult.is_error)).one()
+            assert pending.params["recipient"] == failure.params["recipient"] == str(workflow.user("busy@example.com").user.id)
+            assert pending.key_concurrent == failure.key_concurrent
+            assert 590 <= (pending.execute_after - failure.executed_at).total_seconds() <= 620
+            observer.execute(update(TaskQueue).values(execute_after=func.current_timestamp()))
+        drain_task_queue()
+        assert attempts == {"accepted@example.com": 1, "busy@example.com": 2}
+        with SessionMaker() as observer:
+            assert observer.scalars(select(TaskQueue)).all() == []
+            assert len(observer.scalars(select(TaskResult).where(TaskResult.is_error)).all()) == 2
+
+
+def test_queued_role_mail_skips_a_recipient_who_lost_the_role(db_engine_ctx, mock_send_text_mail):
+    with db_engine_ctx():
+        db = SessionLocal()
+        workflow = WorkflowDummy(
+            db_session=db,
+            users_with_roles={
+                "initiator": ["wf-user"],
+                "member@example.com": ["wf-user", "wf-test-role"],
+            },
+            workflow_name=WF_NAME,
+            start_user="initiator",
+        )
+        workflow.user("initiator").submit({}, workflow.workflow_instance_id)
+        with SessionMaker() as observer:
+            assert observer.scalar(select(TaskQueue.id).where(TaskQueue.name == NOTIFICATION_TASK)) is not None
+
+        service_user.assign_roles(db, workflow.user("member@example.com").user.id, ["wf-user"])
+        db.commit()
+        drain_task_queue()
+
+        assert mock_send_text_mail == []
+        with SessionMaker() as observer:
+            result = observer.scalars(select(TaskResult).where(TaskResult.name == NOTIFICATION_TASK)).one()
+            assert not result.is_error

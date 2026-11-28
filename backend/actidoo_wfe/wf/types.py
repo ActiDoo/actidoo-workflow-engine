@@ -4,6 +4,7 @@
 import dataclasses
 import datetime
 import uuid
+from collections.abc import Callable, Iterable
 from typing import Annotated, Any, Dict, List, Literal, NamedTuple, Optional
 
 from pydantic import BaseModel, ConfigDict, Field, computed_field, field_serializer
@@ -456,6 +457,41 @@ class WorkflowInstanceState:
     # The data of the workflow as it was stored last.
     data: dict
     tasks: tuple[WorkflowTaskState, ...]
+
+
+@dataclasses.dataclass(frozen=True, eq=False)
+class ProjectionDescriptor:
+    name: str
+    # The workflow whose instances are projected.
+    workflow: str
+    # Raised by the developer whenever the function derives something else than before.
+    revision: int
+    # The mapped classes of the tables the projection writes.
+    tables: tuple[type, ...]
+    # The returned rows are instances of the declared tables.
+    project: Callable[[WorkflowInstanceState], Iterable[Any] | None]
+
+
+@dataclasses.dataclass(frozen=True)
+class ProjectionStatus:
+    """A registered projection as an operator sees it."""
+
+    name: str
+    workflow: str
+    # The revision the background work goes by; ``None`` until the application started with the projection.
+    revision: int | None
+    # rebuilding, updating or up_to_date
+    status: str
+    rebuild_started_at: datetime.datetime | None
+    rebuild_finished_at: datetime.datetime | None
+    # How many workflow instances the rebuild has asked for, and how many there are.
+    rebuilt: int
+    instances: int
+    # The updates that wait, the oldest of them, and those that gave up.
+    pending: int
+    oldest_pending_since: datetime.datetime | None
+    failed: int
+    last_success_at: datetime.datetime | None
 
 
 @dataclasses.dataclass(frozen=True)

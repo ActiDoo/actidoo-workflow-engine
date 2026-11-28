@@ -123,10 +123,11 @@ layers = [
     "service_application : mail",
     "service_pages",
     "service_data_sources",
-    # Storing a workflow also requests its projection updates in the same transaction.
+    "service_projections",
     "service_workflow : spiff_customized : service_task_helper : repository : service_user",
-    "service_projections | service_form",
-    "views : form_transformation : option_task_helper : validation_task_helper : service_i18n : providers : user_attributes : registry_data_model",
-    "service_data_models",
+    "service_form",
+    "views : form_transformation : option_task_helper : validation_task_helper : service_i18n : providers : user_attributes",
+    "repository_data_model | repository_projection",
+    "registry_data_model",
     "models : types : constants : exceptions : events : cross_context",
 ]

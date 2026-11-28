@@ -62,7 +62,7 @@ async def reset_db():
     # and gated on the same setting as startup (never in prod).
     if settings.show_test_workflows:
         from actidoo_wfe.venusian_scan import run_venusian_scan
-        from actidoo_wfe.wf.service_data_models import create_registered_data_model_tables
+        from actidoo_wfe.wf.registry_data_model import create_registered_data_model_tables
         from actidoo_wfe.wf.service_projections import create_registered_projection_tables
 
         engine = database.setup_db(settings)

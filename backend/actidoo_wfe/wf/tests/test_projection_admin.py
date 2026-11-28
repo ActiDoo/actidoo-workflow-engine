@@ -12,7 +12,7 @@ from sqlalchemy.orm import Mapped, mapped_column
 
 from actidoo_wfe.database import SessionLocal, SessionMaker
 from actidoo_wfe.fastapi import app
-from actidoo_wfe.wf import service_application, service_projections
+from actidoo_wfe.wf import repository_projection, service_application, service_projections
 from actidoo_wfe.wf.models import DataProjection, DataProjectionState, ProjectionMixin, extension_model_base
 from actidoo_wfe.wf.service_projections import register_projection
 from actidoo_wfe.wf.tests.helpers.client import Client
@@ -76,7 +76,7 @@ def _give_up(db) -> None:
     _broken.append(True)
     for _ in range(3):
         service_projections.sweep(db)
-        db.execute(update(DataProjectionState).where(DataProjectionState.status == "pending").values(next_attempt_at=service_projections._now()))
+        db.execute(update(DataProjectionState).where(DataProjectionState.status == "pending").values(next_attempt_at=repository_projection._now()))
         db.commit()
     _broken.clear()
 

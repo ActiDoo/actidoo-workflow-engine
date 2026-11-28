@@ -47,10 +47,12 @@ from actidoo_wfe.helpers.bff_table import (
 from actidoo_wfe.i18n import is_catalog_registered, translate_label
 from actidoo_wfe.settings import settings
 from actidoo_wfe.storage import FileContent
-from actidoo_wfe.wf import service_data_models, service_form, views
+from actidoo_wfe.wf import repository_data_model, service_form, views
 from actidoo_wfe.wf.exceptions import DataModelNotFoundError, DataSourceNotFoundError, DataSourceParameterError, DataSourceRecordNotFoundError, DataSourceResourceError
 from actidoo_wfe.wf.models import DataProjectionState, WorkflowManagedMixin, workflow_view_instances, workflow_view_user_tasks
-from actidoo_wfe.wf.service_projections import freshness, projection_registry
+from actidoo_wfe.wf.registry_data_model import data_model_registry
+from actidoo_wfe.wf.repository_projection import freshness
+from actidoo_wfe.wf.service_projections import projection_registry
 from actidoo_wfe.wf.types import (
     ActionSchema,
     AggregateGroup,
@@ -167,7 +169,7 @@ class DataSourceDescriptor:
         if name not in self.data_models:
             raise DataSourceResourceError(f"Data source '{self.name}' does not declare the data model '{name}'.")
         try:
-            return service_data_models.data_model_registry.get(name).model_class.__table__
+            return data_model_registry.get(name).model_class.__table__
         except DataModelNotFoundError:
             raise DataSourceResourceError(f"Unknown data model '{name}'.") from None
 
@@ -257,7 +259,7 @@ class DataSourceRegistry:
                     errors.append(f"Data source '{source.name}' declares the unknown workflow '{workflow}'.")
             for data_model in source.data_models:
                 try:
-                    model = service_data_models.data_model_registry.get(data_model)
+                    model = data_model_registry.get(data_model)
                 except DataModelNotFoundError:
                     errors.append(f"Data source '{source.name}' declares the unknown data model '{data_model}'.")
                     continue
@@ -694,8 +696,8 @@ def _records_data(db: Session, source: DataSourceDescriptor, columns: list[tuple
     """What each of these records shows, with the files of its current version."""
     versions, files = {}, {}
     if source.model and rows:
-        versions = service_data_models.current_versions(db, source.model_table(source.model), [row[source.key] for row in rows])
-        files = service_data_models.record_files(db, source.model, list(versions.items()), _file_fields(source))
+        versions = repository_data_model.current_versions(db, source.model_table(source.model), [row[source.key] for row in rows])
+        files = repository_data_model.record_files(db, source.model, list(versions.items()), _file_fields(source))
     return [_record_data(source, row, columns, versions.get(row[source.key]), files.get((row[source.key], versions.get(row[source.key])), {})) for row in rows]
 
 
@@ -1041,7 +1043,7 @@ def record_versions(*, db: Session, user: UserRepresentation, source_name: str, 
     names = dict.fromkeys([source.key, *(field.name for field, _ in columns)])
     fields = select(*(records.c[name] for name in names)).where(records.c[source.key] == value)
     versions = _version_rows(db, source.model_table(source.model), value, fields)
-    files = service_data_models.record_files(db, source.model, [(value, row.version) for row in versions], _file_fields(source))
+    files = repository_data_model.record_files(db, source.model, [(value, row.version) for row in versions], _file_fields(source))
     return VersionChainResponse(
         versions=[
             VersionEntry(data=_record_data(source, row.values, columns, row.version, files.get((value, row.version), {})), created_at=row.created_at, action=row.action)
@@ -1058,7 +1060,7 @@ def load_record_file(*, db: Session, user: UserRepresentation, source_name: str,
     The source must deliver the record to the user as it is now, like for its versions.
     """
     source, _, value = _delivered_record(db, user, source_name, params, key)
-    file = service_data_models.record_file(db, source.model, value, version, file_hash, _file_fields(source))
+    file = repository_data_model.record_file(db, source.model, value, version, file_hash, _file_fields(source))
     if file is None:
         raise DataSourceRecordNotFoundError(f"Data source '{source_name}': the record '{key}' shows no such file")
     return file

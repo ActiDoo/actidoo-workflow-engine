@@ -58,7 +58,7 @@ def setup_test_db() -> None:
     # which have no Alembic migration. Mirrors the app lifespan; no-op in prod.
     if settings.show_test_workflows:
         from actidoo_wfe.database import SessionMaker
-        from actidoo_wfe.wf.service_data_models import create_registered_data_model_tables
+        from actidoo_wfe.wf.registry_data_model import create_registered_data_model_tables
         from actidoo_wfe.wf.service_projections import create_registered_projection_tables
 
         create_registered_data_model_tables(SessionMaker.kw["bind"])
@@ -110,9 +110,7 @@ def db_engine_ctx():
             log.exception(f"{type(error).__name__}: {error.args}.")
             raise
         finally:
-            # Drain async event handlers (run_background_task / commit_db_and_run_background_task)
-            # before dropping the DB - otherwise their queries race the teardown and surface as
-            # "Unknown database 'app_test'" errors in the log.
+            # Extensions may still use the process-local executor while the test database is open.
             if not wait_for_background_tasks(timeout=10.0):
                 log.warning("Background tasks did not finish within timeout before db teardown")
             SessionLocal.remove()
@@ -156,7 +154,7 @@ def isolated_data_model_registry():
     registered at import time belong to the whole session. Leaving the registry
     empty makes every later test that relies on one fail far away from the cause,
     with a bare "Data model ... is not registered. Available: []"."""
-    from actidoo_wfe.wf.service_data_models import data_model_registry
+    from actidoo_wfe.wf.registry_data_model import data_model_registry
 
     saved = data_model_registry.list_models()
     data_model_registry.clear()
@@ -254,6 +252,7 @@ def mock_send_text_mail():
         *,
         bcc_recipient_or_recipients_list=None,
         recipients_see_each_other=False,
+        classify_delivery_errors=False,
     ):
         email = {
             "subject": subject,

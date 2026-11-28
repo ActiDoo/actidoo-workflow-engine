@@ -21,7 +21,7 @@ from sqlalchemy_file import File
 from actidoo_wfe.database import is_lock_wait_timeout
 from actidoo_wfe.helpers.datauri import sanitize_metadata_value
 from actidoo_wfe.helpers.time import dt_now_naive
-from actidoo_wfe.wf import events, service_projections
+from actidoo_wfe.wf import events
 from actidoo_wfe.wf import providers as workflow_providers
 from actidoo_wfe.wf.exceptions import InvalidWorkflowSpecException, WorkflowInstanceBusyException
 from actidoo_wfe.wf.models import (
@@ -267,7 +267,8 @@ def store_workflow_instance(db: Session, workflow: BpmnWorkflow, triggered_by: u
                 events.TaskReadyForUserNotificationEvent(
                     user_id=db_task.assigned_user_id,  # type: ignore
                     task_id=db_task.id,
-                )
+                ),
+                db,
             )
         else:
             # Role-broadcast only fires when the task is newly ready, has no direct assignee,
@@ -279,12 +280,13 @@ def store_workflow_instance(db: Session, workflow: BpmnWorkflow, triggered_by: u
                 events.publish_event(
                     events.TaskReadyForRoleNotificationEvent(
                         task_id=db_task.id,
-                    )
+                    ),
+                    db,
                 )
 
         ### Conditionally fire TaskBecameErroneousEvent
         if became_erroneous:
-            events.publish_event(events.TaskBecameErroneousEvent(task_id=db_task.id))
+            events.publish_event(events.TaskBecameErroneousEvent(task_id=db_task.id), db)
 
     all_task_ids = {x.id for x in all_tasks}
 
@@ -298,12 +300,13 @@ def store_workflow_instance(db: Session, workflow: BpmnWorkflow, triggered_by: u
     )
 
     db.flush()
+    revision = db_workflow.revision
     db.expire(db_workflow)
 
     queue_waiting_receive_messages(db=db, workflow=workflow)
     sync_timer_events(db=db, workflow=workflow)
 
-    service_projections.request_updates(db, id, name)
+    events.publish_event(events.WorkflowInstanceStoredEvent(instance_id=id, workflow_name=name, revision=revision), db)
 
 
 def load_workflow_instance(db: Session, workflow_id: uuid.UUID, for_update: bool = False) -> BpmnWorkflow:

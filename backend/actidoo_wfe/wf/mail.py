@@ -3,6 +3,7 @@
 
 import logging
 import uuid
+from collections.abc import Sequence
 
 import pytz
 from babel import Locale
@@ -12,18 +13,19 @@ from markupsafe import Markup
 from sqlalchemy import false, select
 from sqlalchemy.orm import Session
 
+from actidoo_wfe.async_scheduling import TaskRetryPolicy, enqueue_task, register_task
 from actidoo_wfe.constants import CRON_TIMEZONE
 from actidoo_wfe.helpers import mail
 from actidoo_wfe.helpers.time import dt_now_naive
 from actidoo_wfe.i18n import make_translator
 from actidoo_wfe.settings import settings
+from actidoo_wfe.wf import events, service_i18n
 from actidoo_wfe.wf import providers as workflow_providers
-from actidoo_wfe.wf import service_i18n
 from actidoo_wfe.wf.constants import MAIL_TEMPLATE_DIR
-from actidoo_wfe.wf.models import WorkflowInstanceTask, WorkflowUser
+from actidoo_wfe.wf.models import WorkflowInstanceTask, WorkflowInstanceTaskRole, WorkflowRole, WorkflowUser, WorkflowUserRole
 from actidoo_wfe.wf.service_user import get_all_users, get_users_of_role
 from actidoo_wfe.wf.service_workflow import get_wf_owner_role_to_workflow_mapping, get_workflow_owner
-from actidoo_wfe.wf.views import get_erroneous_tasks, get_single_task, get_workflows_with_usertasks
+from actidoo_wfe.wf.views import get_erroneous_tasks, get_workflows_with_usertasks
 
 log = logging.getLogger(__name__)
 
@@ -164,249 +166,120 @@ def send_personal_status_mail(db: Session):
     return num_mails_sent
 
 
-def send_user_assigned_to_task_mail(db: Session, user_id: uuid.UUID, task_id: uuid.UUID):
-    user = db.execute(
-        select(WorkflowUser).where(WorkflowUser.id == user_id),
-    ).scalar_one()
-
-    task: WorkflowInstanceTask = get_single_task(db=db, task_id=task_id)
-    if not workflow_providers.workflow_definition_available(task.workflow_instance.name):
-        return 0
-    num_sent = 0
-
-    if task.assigned_user_id != user_id:
-        log.warning("trying to send user_assigned_to_task mail, but the provided user does not match the assigned user in the database")
-    else:
-        if user.email is not None:
-            locale = user.locale
-            _ = make_translator(locale)
-
-            workflow_title = _translated_instance_title(task, locale)
-            task_title = _translated_task_title(task, locale)
-
-            text = compile_email_template(
-                template="user_assigned_to_task.mako",
-                params={
-                    "user": user,
-                    "task": task,
-                    "workflow_title": workflow_title,
-                    "task_title": task_title,
-                },
-                locale=locale,
-            )
-
-            subject = _('A task is assigned to you in "{workflow_title}"').format(workflow_title=workflow_title)
-
-            mail.send_text_mail(
-                subject=subject,
-                content=text,
-                recipient_or_recipients_list=user.email,
-                attachments=dict(),
-            )
-
-            log.info(f"Sent user_assigned_to_task to {user.id}")
-
-            num_sent += 1
-
-    return num_sent
+NOTIFICATION_TASK = "wf.send_notification_mail"
+NOTIFICATION_RETRY = TaskRetryPolicy(retry_delay_seconds=600, max_retries=1, retry_on=(mail.TemporaryMailFailure,))
 
 
-def send_task_ready_to_role_members_mail(db: Session, task_id: uuid.UUID):
-    task: WorkflowInstanceTask = get_single_task(db=db, task_id=task_id)
-    if not task.state_ready:
-        return 0
-    if not workflow_providers.workflow_definition_available(task.workflow_instance.name):
-        return 0
-
-    instance = task.workflow_instance
-    lane_cfg = (instance.lane_mapping or {}).get(task.lane, {}) if task.lane else {}
-    cap = lane_cfg.get("notify_role_members_max") or DEFAULT_NOTIFY_ROLE_MEMBERS_MAX
-
-    role_names = [r.name for r in task.lane_roles]
-
-    recipients_by_id: dict = {}
-    for role_name in role_names:
-        for u in get_users_of_role(db=db, role_name=role_name):
-            if u.email:
-                recipients_by_id[u.id] = u
-
-    if not recipients_by_id:
-        return 0
-
-    # Stable, deterministic order so the same first `cap` users are picked across calls.
-    ordered_recipients = sorted(
-        recipients_by_id.values(),
-        key=lambda u: ((u.email or "").lower(), str(u.id)),
+def _queue_notification(db: Session, task_id: uuid.UUID, template: str, recipient: str, **details):
+    enqueue_task(
+        db,
+        task_name=NOTIFICATION_TASK,
+        key_concurrent=task_id.hex,
+        params={"task_id": str(task_id), "template": template, "recipient": recipient, **details},
     )
-    total = len(ordered_recipients)
-
-    capped = total > cap
-    if capped:
-        log.warning(
-            "Capping role-broadcast for task %s: %d recipients > cap %d (lane=%s)",
-            task_id,
-            total,
-            cap,
-            task.lane,
-        )
-        ordered_recipients = ordered_recipients[:cap]
-
-    num_sent = 0
-    for user in ordered_recipients:
-        locale = user.locale
-        _ = make_translator(locale)
-
-        workflow_title = _translated_instance_title(task, locale)
-        task_title = _translated_task_title(task, locale)
-
-        text = compile_email_template(
-            template="task_ready_for_role_members.mako",
-            params={
-                "user": user,
-                "task": task,
-                "role_names": role_names,
-                "workflow_title": workflow_title,
-                "task_title": task_title,
-            },
-            locale=locale,
-        )
-
-        subject = _('A task is waiting in your role for "{workflow_title}"').format(workflow_title=workflow_title)
-
-        mail.send_text_mail(
-            subject=subject,
-            content=text,
-            recipient_or_recipients_list=user.email,
-            attachments=dict(),
-        )
-        num_sent += 1
-
-    log.info(f"Sent task_ready_for_role_members for task {task_id} to {num_sent} recipients")
-
-    if capped:
-        send_role_notification_limit_exceeded_mail(
-            db=db,
-            task_id=task_id,
-            total_role_members=total,
-            cap=cap,
-            role_names=role_names,
-        )
-
-    return num_sent
 
 
-def _collect_admin_owner_recipients(db: Session, task: WorkflowInstanceTask) -> list[tuple[str, str]]:
-    """Return list of (email, locale) for admin + workflow-owner recipients.
+@events.transactional_event_handler(events.TaskReadyForUserNotificationEvent)
+def queue_assigned_mail(db: Session, event: events.TaskReadyForUserNotificationEvent):
+    _queue_notification(db, event.task_id, "user_assigned_to_task", str(event.user_id))
 
-    settings.email_receivers_erroneous_tasks contains plain emails (no User row) — those
-    get the default_locale. Owner-role members have their own user.locale.
-    """
-    out: dict[str, str] = {}
 
-    for email in settings.email_receivers_erroneous_tasks:
-        if email:
-            out.setdefault(email, settings.default_locale)
+def _users_with_roles(db: Session, role_names: Sequence[str]) -> Sequence[WorkflowUser]:
+    return db.scalars(
+        select(WorkflowUser)
+        .join(WorkflowUser.roles)
+        .join(WorkflowUserRole.role)
+        .where(WorkflowRole.name.in_(role_names), WorkflowUser.email.is_not(None), WorkflowUser.email != "")
+        .distinct()
+    ).all()
 
+
+def _admin_owner_recipients(db: Session, task: WorkflowInstanceTask) -> dict[str, str]:
+    recipients = {email: settings.default_locale for email in settings.email_receivers_erroneous_tasks if email}
     owner = get_workflow_owner(task.workflow_instance.name)
-    if owner is not None:
-        for u in get_users_of_role(db=db, role_name=owner):
-            if u.email:
-                # Owner user.locale wins over the default-locale entry from settings.
-                out[u.email] = u.locale
-
-    return [(email, locale) for email, locale in out.items()]
+    if owner:
+        recipients.update({user.email: user.locale for user in _users_with_roles(db, [owner])})
+    return recipients
 
 
-def send_role_notification_limit_exceeded_mail(
-    db: Session,
-    task_id: uuid.UUID,
-    total_role_members: int,
-    cap: int,
-    role_names: list[str],
-):
-    task: WorkflowInstanceTask = get_single_task(db=db, task_id=task_id)
-
-    recipients = _collect_admin_owner_recipients(db=db, task=task)
-
-    if not recipients:
-        log.warning(
-            "Role notification limit exceeded for task %s, but no admin/owner recipients configured",
-            task_id,
-        )
-        return 0
-
-    num_sent = 0
-    for email, locale in recipients:
-        _ = make_translator(locale)
-
-        workflow_title = _translated_instance_title(task, locale)
-        task_title = _translated_task_title(task, locale)
-
-        text = compile_email_template(
-            template="role_notification_limit_exceeded.mako",
-            params={
-                "task": task,
-                "role_names": role_names,
-                "total_role_members": total_role_members,
-                "cap": cap,
-                "workflow_title": workflow_title,
-                "task_title": task_title,
-            },
-            locale=locale,
-        )
-
-        subject = _('Role notification limit exceeded for "{workflow_title}"').format(workflow_title=workflow_title)
-
-        mail.send_text_mail(
-            subject=subject,
-            content=text,
-            recipient_or_recipients_list=email,
-            attachments=dict(),
-        )
-        num_sent += 1
-
-    log.info(f"Sent role_notification_limit_exceeded for task {task_id} to {num_sent} recipients")
-
-    return num_sent
+@events.transactional_event_handler(events.TaskReadyForRoleNotificationEvent)
+def queue_role_mail(db: Session, event: events.TaskReadyForRoleNotificationEvent):
+    task = db.get(WorkflowInstanceTask, event.task_id)
+    if task is None or not task.state_ready or not workflow_providers.workflow_definition_available(task.workflow_instance.name):
+        return
+    # Read the roles just written by this store, including any changes to a previously loaded task.
+    roles = db.scalars(select(WorkflowInstanceTaskRole.name).where(WorkflowInstanceTaskRole.workflow_instance_task_id == task.id)).all()
+    users = sorted(_users_with_roles(db, roles), key=lambda user: ((user.email or "").lower(), str(user.id)))
+    lane = (task.workflow_instance.lane_mapping or {}).get(task.lane, {})
+    cap = lane.get("notify_role_members_max") or DEFAULT_NOTIFY_ROLE_MEMBERS_MAX
+    for user in users[:cap]:
+        _queue_notification(db, task.id, "task_ready_for_role_members", str(user.id))
+    if len(users) > cap:
+        log.warning("Capping role notification for task %s to %d of %d members", task.id, cap, len(users))
+        for email in _admin_owner_recipients(db, task):
+            _queue_notification(db, task.id, "role_notification_limit_exceeded", email, total_role_members=len(users), cap=cap)
 
 
-def send_task_became_erroneous_mail(db: Session, task_id: uuid.UUID):
-    task: WorkflowInstanceTask = get_single_task(db=db, task_id=task_id)
-    if not workflow_providers.workflow_definition_available(task.workflow_instance.name):
-        return 0
+@events.transactional_event_handler(events.TaskBecameErroneousEvent)
+def queue_error_mail(db: Session, event: events.TaskBecameErroneousEvent):
+    task = db.get(WorkflowInstanceTask, event.task_id)
+    if task is not None and workflow_providers.workflow_definition_available(task.workflow_instance.name):
+        for email in _admin_owner_recipients(db, task):
+            _queue_notification(db, task.id, "task_became_erroneous", email)
 
-    recipients = _collect_admin_owner_recipients(db=db, task=task)
 
-    num_sent = 0
-    for email, locale in recipients:
-        _ = make_translator(locale)
+@register_task(NOTIFICATION_TASK, retry_policy=NOTIFICATION_RETRY)
+def send_notification_mail(db: Session, params: dict):
+    """Deliver to one recipient, checking their current assignment or role again on retry."""
+    task = db.get(WorkflowInstanceTask, uuid.UUID(params["task_id"]))
+    if task is None or not workflow_providers.workflow_definition_available(task.workflow_instance.name):
+        return
+    template = params["template"]
+    recipient = params["recipient"]
+    roles = [role.name for role in task.lane_roles]
+    context = {"task": task, "role_names": roles}
+    if template in ("user_assigned_to_task", "task_ready_for_role_members"):
+        user = db.get(WorkflowUser, uuid.UUID(recipient))
+        if user is None or not user.email or not task.state_ready:
+            return
+        if template == "user_assigned_to_task" and user.id != task.assigned_user_id:
+            return
+        if template == "task_ready_for_role_members" and (
+            task.assigned_user_id is not None or not any(link.role.name in roles for link in user.roles)
+        ):
+            return
+        email, locale = user.email, user.locale
+        context["user"] = user
+    else:
+        email = recipient
+        locale = _admin_owner_recipients(db, task).get(email)
+        if locale is None:
+            return
+        if template == "role_notification_limit_exceeded":
+            context.update(cap=params["cap"], total_role_members=params["total_role_members"])
 
-        workflow_title = _translated_instance_title(task, locale)
-        task_title = _translated_task_title(task, locale)
-
-        text = compile_email_template(
-            template="task_became_erroneous.mako",
-            params={
-                "task": task,
-                "workflow_title": workflow_title,
-                "task_title": task_title,
-            },
-            locale=locale,
-        )
-
-        subject = _('A task became erroneous "{workflow_title}"').format(workflow_title=workflow_title)
-
-        mail.send_text_mail(
-            subject=subject,
-            content=text,
-            recipient_or_recipients_list=email,
-            attachments=dict(),
-        )
-        num_sent += 1
-
-    log.info(f"Sent task_became_erroneous to {num_sent} recipients")
-
-    return num_sent
+    _ = make_translator(locale)
+    subjects = {
+        "user_assigned_to_task": _('A task is assigned to you in "{workflow_title}"'),
+        "task_ready_for_role_members": _('A task is waiting in your role for "{workflow_title}"'),
+        "role_notification_limit_exceeded": _('Role notification limit exceeded for "{workflow_title}"'),
+        "task_became_erroneous": _('A task became erroneous "{workflow_title}"'),
+    }
+    workflow_title = _translated_instance_title(task, locale)
+    subject = subjects[template].format(workflow_title=workflow_title)
+    body = compile_email_template(
+        template=template + ".mako",
+        params={**context, "workflow_title": workflow_title, "task_title": _translated_task_title(task, locale)},
+        locale=locale,
+    )
+    sent = mail.send_mail(
+        subject=subject,
+        content=body,
+        recipient_or_recipients_list=email,
+        attachments={},
+        classify_delivery_errors=True,
+    )
+    return {"sent": sent}
 
 
 def send_erroneous_tasks_reminder_mail(db: Session) -> int:

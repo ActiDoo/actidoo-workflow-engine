@@ -11,9 +11,14 @@ step 3. Every assertion below therefore runs through the real engine path -
 two submissions with a merge in between - instead of a hand-built stored state.
 """
 
+from sqlalchemy import select
+
+from actidoo_wfe.async_scheduling import TaskQueue
 from actidoo_wfe.database import SessionLocal
+from actidoo_wfe.testing.utils import drain_task_queue
 from actidoo_wfe.wf import repository, service_application, service_workflow
 from actidoo_wfe.wf.constants import ROW_ID_KEY
+from actidoo_wfe.wf.mail import NOTIFICATION_TASK
 from actidoo_wfe.wf.tests.helpers.workflow_dummy import WorkflowDummy
 
 WF_NAME = "TestFlow_RowIdentity"
@@ -220,7 +225,7 @@ def test_handing_out_a_stamped_task_again_writes_nothing(db_engine_ctx, mock_sen
         assert calls == []
 
 
-def test_handing_out_a_task_notifies_nobody(db_engine_ctx, mock_send_text_mail, monkeypatch):
+def test_handing_out_a_task_notifies_nobody(db_engine_ctx, mock_send_text_mail):
     """Storing an instance is what fires the assignment mails. The stamping
     write must not look like a task becoming ready."""
     with db_engine_ctx():
@@ -228,12 +233,11 @@ def test_handing_out_a_task_notifies_nobody(db_engine_ctx, mock_send_text_mail, 
         _capture_three_rows(workflow)
         _strip_stored_row_ids(workflow)
 
-        published = []
-        monkeypatch.setattr(repository.events, "publish_event", lambda event: published.append(event))
-
+        drain_task_queue()
         _ready_task(workflow, STEP_2)
+        workflow.db.commit()
 
-        assert published == []
+        assert workflow.db.scalar(select(TaskQueue.id).where(TaskQueue.name == NOTIFICATION_TASK)) is None
 
 
 def test_admin_replace_stamps_replaced_rows(db_engine_ctx, mock_send_text_mail):
