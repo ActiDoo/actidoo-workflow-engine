@@ -4,7 +4,10 @@
 """Create the workflow instance and user task views."""
 
 from alembic import op
-from sqlalchemy import Connection, text
+from sqlalchemy import Connection, Select, case, column, or_, select, table, true
+from sqlalchemy.sql import TableClause
+
+from actidoo_wfe.database_models import CreateInvokerView, DropViewIfExists
 
 revision = "b73f4c9a602e"
 down_revision = "f6a2c8e4b1d7"
@@ -12,34 +15,112 @@ branch_labels = None
 depends_on = None
 
 
+def _source_table(name: str, *columns: str) -> TableClause:
+    return table(name, *(column(key) for key in columns))
+
+
+# Keep the source columns as they were at this revision.
+instances = _source_table(
+    "workflow_instances",
+    "id",
+    "name",
+    "title",
+    "subtitle",
+    "cancelled_by_id",
+    "is_completed",
+    "has_task_in_error_state",
+    "created_at",
+    "completed_at",
+    "created_by_id",
+    "cancel_reason",
+    "revision",
+).alias("i")
+tasks = _source_table(
+    "workflow_instance_tasks",
+    "id",
+    "workflow_instance_id",
+    "name",
+    "title",
+    "lane",
+    "sort",
+    "state_ready",
+    "state_completed",
+    "state_error",
+    "ready_at",
+    "completed_at",
+    "assigned_user_id",
+    "assigned_delegate_user_id",
+    "completed_by_user_id",
+    "completed_by_delegate_user_id",
+    "manual",
+).alias("t")
+users = _source_table("workflow_users", "id", "full_name")
+
+
+def _instance_rows() -> Select:
+    creator = users.alias("creator")
+    return select(
+        instances.c.id,
+        instances.c.name.label("workflow_name"),
+        instances.c.title,
+        instances.c.subtitle,
+        case(
+            (instances.c.cancelled_by_id.is_not(None), "cancelled"),
+            (instances.c.is_completed, "completed"),
+            else_="running",
+        ).label("status"),
+        instances.c.has_task_in_error_state.label("has_error"),
+        instances.c.created_at,
+        instances.c.completed_at.label("ended_at"),
+        instances.c.created_by_id,
+        creator.c.full_name.label("created_by_name"),
+        instances.c.cancelled_by_id,
+        instances.c.cancel_reason,
+        instances.c.revision,
+    ).select_from(instances.outerjoin(creator, creator.c.id == instances.c.created_by_id))
+
+
+def _user_task_rows() -> Select:
+    assignee = users.alias("assignee")
+    completer = users.alias("completer")
+    return (
+        select(
+            tasks.c.id,
+            tasks.c.workflow_instance_id,
+            instances.c.name.label("workflow_name"),
+            tasks.c.name.label("task_name"),
+            tasks.c.title,
+            tasks.c.lane,
+            tasks.c.sort.label("position"),
+            case(
+                (tasks.c.state_ready, "ready"),
+                (tasks.c.state_completed, "completed"),
+                (tasks.c.state_error, "error"),
+                else_="cancelled",
+            ).label("status"),
+            tasks.c.ready_at,
+            tasks.c.completed_at,
+            tasks.c.assigned_user_id,
+            assignee.c.full_name.label("assigned_user_name"),
+            tasks.c.assigned_delegate_user_id,
+            tasks.c.completed_by_user_id,
+            completer.c.full_name.label("completed_by_user_name"),
+            tasks.c.completed_by_delegate_user_id,
+        )
+        .select_from(tasks.join(instances, instances.c.id == tasks.c.workflow_instance_id))
+        .outerjoin(assignee, assignee.c.id == tasks.c.assigned_user_id)
+        .outerjoin(completer, completer.c.id == tasks.c.completed_by_user_id)
+        .where(
+            tasks.c.manual == true(),
+            or_(tasks.c.state_ready == true(), tasks.c.state_completed == true(), tasks.c.state_error == true(), tasks.c.ready_at.is_not(None)),
+        )
+    )
+
+
 def create_workflow_views(connection: Connection) -> None:
     """Install this revision's definitions, also used when stamping a fresh database."""
-    connection.execute(text("""
-        CREATE OR REPLACE SQL SECURITY INVOKER VIEW workflow_view_instances AS
-        SELECT i.id, i.name AS workflow_name, i.title, i.subtitle,
-               CASE WHEN i.cancelled_by_id IS NOT NULL THEN 'cancelled'
-                    WHEN i.is_completed THEN 'completed' ELSE 'running' END AS status,
-               i.has_task_in_error_state AS has_error, i.created_at, i.completed_at AS ended_at,
-               i.created_by_id, creator.full_name AS created_by_name,
-               i.cancelled_by_id, i.cancel_reason, i.revision
-        FROM workflow_instances AS i
-        LEFT JOIN workflow_users AS creator ON creator.id = i.created_by_id
-    """))
-    connection.execute(text("""
-        CREATE OR REPLACE SQL SECURITY INVOKER VIEW workflow_view_user_tasks AS
-        SELECT t.id, t.workflow_instance_id, i.name AS workflow_name, t.name AS task_name,
-               t.title, t.lane, t.sort AS position,
-               CASE WHEN t.state_ready THEN 'ready' WHEN t.state_completed THEN 'completed'
-                    WHEN t.state_error THEN 'error' ELSE 'cancelled' END AS status,
-               t.ready_at, t.completed_at, t.assigned_user_id, assignee.full_name AS assigned_user_name,
-               t.assigned_delegate_user_id, t.completed_by_user_id, completer.full_name AS completed_by_user_name,
-               t.completed_by_delegate_user_id
-        FROM workflow_instance_tasks AS t
-        JOIN workflow_instances AS i ON i.id = t.workflow_instance_id
-        LEFT JOIN workflow_users AS assignee ON assignee.id = t.assigned_user_id
-        LEFT JOIN workflow_users AS completer ON completer.id = t.completed_by_user_id
-        WHERE t.`manual` = 1 AND (t.state_ready = 1 OR t.state_completed = 1 OR t.state_error = 1 OR t.ready_at IS NOT NULL)
-    """))
+    connection.execute(CreateInvokerView("workflow_view_instances", _instance_rows()))
+    connection.execute(CreateInvokerView("workflow_view_user_tasks", _user_task_rows()))
 
 
 def upgrade() -> None:
@@ -47,5 +128,5 @@ def upgrade() -> None:
 
 
 def downgrade() -> None:
-    op.execute("DROP VIEW IF EXISTS workflow_view_user_tasks")
-    op.execute("DROP VIEW IF EXISTS workflow_view_instances")
+    op.execute(DropViewIfExists("workflow_view_user_tasks"))
+    op.execute(DropViewIfExists("workflow_view_instances"))
