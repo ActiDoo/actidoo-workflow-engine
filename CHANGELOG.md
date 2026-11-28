@@ -7,6 +7,123 @@ releases correspond to the git tags of this repository.
 
 ## [Unreleased]
 
+### Added
+
+- **When** a department needs its own overview of running workflows, for
+  example all expense claims with their state and who worked on them:
+  - Before: the engine had only its fixed lists: tasks, "My workflows" and
+    the Data page. Another view meant a change to the engine and its
+    frontend.
+  - Now: an extension defines pages in Python. A page shows the records of a
+    data source in a table, takes inputs such as a status or a day, and shows the
+    course of the selected workflow instance: its user tasks, who worked on
+    each and when. Where the data source allows it, a completed task opens
+    the form that was submitted, for reading only, with its files. A record
+    can offer follow-up workflows, and a page can carry a button that starts
+    a workflow. Key figures and charts show counts, sums and averages over
+    the same records, and tabs and columns arrange the page. Days count in
+    the zone `TIME_ZONE` (default UTC), which such a page names. A paragraph
+    holds a text for the reader, and an expander a section the user opens
+    and closes. A field can
+    give its values labels, so a status shows as "Running" in the language
+    of the user while the record keeps `running`. A data source
+    is a query that decides which records each user gets; it reads two new
+    database views of workflow instances and their user tasks, and the data
+    models it declares. Extensions group pages and workflow starts into menu areas. See
+    `docs/guides/extension-developers/build-a-page.md`.
+
+- **When** a user starts a workflow in an area and works on its tasks:
+  - Before: the start led out of the area into the task list, with all
+    tasks of the user beside the form.
+  - Now: the area asks before it starts the workflow from its navigation.
+    The first task then opens inside the area, beside the navigation. Below
+    the navigation the area lists the workflow instances with a task for
+    the user ("My tasks"), for the workflows the area is about, with a
+    search. After a task is submitted the user stays in the area. See
+    `docs/concepts/areas.md`.
+
+- **When** an overview needs values that only the data of a workflow holds,
+  or that have to be computed, such as how long an approval took:
+  - Before: such values could be read by restoring every workflow instance,
+    or a workflow had to write them into a data model while it ran.
+  - Now: an extension registers a projection, a function that derives rows
+    from the stored state of a workflow instance. The engine keeps the rows
+    in tables of the extension and brings them up to date in the background
+    after every change of an instance. A change of the function rebuilds the
+    rows of all instances. A failing projection never stops a workflow;
+    administrators see what waits and what failed under Admin → Projections
+    and with `python -m actidoo_wfe.cli projections`, and can retry or
+    rebuild there. Data sources read the tables and tell how current they
+    are. See `docs/guides/extension-developers/define-a-projection.md` and
+    `docs/guides/operators/monitor-projections.md`.
+
+### Changed
+
+- **When** a developer extracts or updates translation catalogs:
+  - Before: the commands had an entry point of their own,
+    `python -m actidoo_wfe.wf.cli_i18n`, apart from the other developer
+    commands.
+  - Now: they are a group of the developer CLI, for example
+    `python -m actidoo_wfe.cli i18n extract <workflow>`. The earlier call
+    still works for the workflow commands.
+
+- **When** a user looks for the records of a data model:
+  - Before: the menu had the item "Data" with a list of all data models.
+  - Now: a data model no longer appears in the menu by itself, and links
+    to `/data/<model>` no longer open. An extension registers a data source
+    that delivers the records of the model (`model=`) and a page that shows
+    them (`record_overview`), then adds the page to an area with
+    `page_entry`. Replace links to `/data/<model>` with the address of the
+    page.
+
+- **When** an extension decides who reads the records of a data model:
+  - Before: the model declared it itself, with
+    `api=WorkflowDataApiConfig(...)`: `read_roles`, `row_filter`, `fields`
+    and `actions`.
+  - Now: a data model only stores. A data source declares the fields and
+    the actions, and its function decides which records a user gets; the
+    roles of the page decide who opens it. `register_data_model` takes no
+    `api=`. `WorkflowDataApiConfig`, `READ_ALL_WORKFLOW_USERS` and
+    `add_workflow_participant_filter` are gone; a source reads the workflow
+    instances a user takes part in with `src.workflow_instances_of(user)`.
+    `FieldDef`, `ActionDef` and `requires_role` come from
+    `actidoo_wfe.wf.registry_data_source`. `FieldDef` no longer takes `compute` or
+    `include_in_table`, `include_in_detail` and `include_in_csv`: a source
+    computes in its query, and the page names the columns of its table.
+
+- **When** a developer translates the labels of a data model:
+  - Before: the engine looked for a catalog next to the model module,
+    `i18n/locales/<locale>/LC_MESSAGES/<Model>.po`, and the commands
+    `i18n extract-datamodels` and `i18n update-datamodel` maintained it.
+  - Now: the labels are those of the data source that delivers the
+    records. The extension registers the catalog under an id
+    (`register_catalog`) and the source names it (`catalog=`).
+    `i18n extract-catalog <id>` and `i18n update-catalog <id> <locale>`
+    maintain it, together with the pages that name the catalog. A source
+    without a catalog shows its labels as written.
+
+- **When** the browser application loads the records of a data model:
+  - Before: it called `<API_PATH>/wfe/bff/user/workflow-data/`.
+  - Now: these routes are gone. Records, versions, files and the CSV
+    export are read through the page:
+    `<API_PATH>/pages/bff/user/pages/<page>/sources/<source>/...`.
+
+- **When** the engine starts and brings its database up to date:
+  - Before: it ran the migrations, which create and change tables.
+  - Now: after the migrations it also creates two database views,
+    `workflow_view_instances` and `workflow_view_user_tasks`, on every
+    start. The database user needs the `CREATE VIEW` privilege in addition.
+
+### Fixed
+
+- **When** a page shows when a version of a record was written, or the
+  admin area shows when a number of a range was issued last:
+  - Before: the time came without a time zone, and the browser took the UTC
+    time for local time: in Germany it showed one or two hours too early.
+  - Now: the time comes as UTC, and the browser shows it in the local time
+    of the user. The tables of extensions stay as they are. In a service
+    function, `created_at` of such a row now carries its time zone.
+
 ## [0.1.49] - 2026-12-11
 
 ### Security
@@ -85,54 +202,6 @@ releases correspond to the git tags of this repository.
     tasks and attachments. The dialog asks to type a confirmation word
     first. Workflow owners can still only cancel.
 
-- **When** a department needs its own overview of running workflows, for
-  example all expense claims with their state and who worked on them:
-  - Before: the engine had only its fixed lists: tasks, "My workflows" and
-    the Data page. Another view meant a change to the engine and its
-    frontend.
-  - Now: an extension defines pages in Python. A page shows the records of a
-    data source in a table, takes inputs such as a status or a day, and shows the
-    course of the selected workflow instance: its user tasks, who worked on
-    each and when. Where the data source allows it, a completed task opens
-    the form that was submitted, for reading only, with its files. A record
-    can offer follow-up workflows, and a page can carry a button that starts
-    a workflow. Key figures and charts show counts, sums and averages over
-    the same records, and tabs and columns arrange the page. Days count in
-    the zone `TIME_ZONE` (default UTC), which such a page names. A paragraph
-    holds a text for the reader, and an expander a section the user opens
-    and closes. A field can
-    give its values labels, so a status shows as "Running" in the language
-    of the user while the record keeps `running`. A data source
-    is a query that decides which records each user gets; it reads two new
-    database views of workflow instances and their user tasks, and the data
-    models it declares. Extensions group pages and workflow starts into menu areas. See
-    `docs/guides/extension-developers/build-a-page.md`.
-
-- **When** a user starts a workflow in an area and works on its tasks:
-  - Before: the start led out of the area into the task list, with all
-    tasks of the user beside the form.
-  - Now: the area asks before it starts the workflow from its navigation.
-    The first task then opens inside the area, beside the navigation. Below
-    the navigation the area lists the workflow instances with a task for
-    the user ("My tasks"), for the workflows the area is about, with a
-    search. After a task is submitted the user stays in the area. See
-    `docs/concepts/areas.md`.
-
-- **When** an overview needs values that only the data of a workflow holds,
-  or that have to be computed, such as how long an approval took:
-  - Before: such values could be read by restoring every workflow instance,
-    or a workflow had to write them into a data model while it ran.
-  - Now: an extension registers a projection, a function that derives rows
-    from the stored state of a workflow instance. The engine keeps the rows
-    in tables of the extension and brings them up to date in the background
-    after every change of an instance. A change of the function rebuilds the
-    rows of all instances. A failing projection never stops a workflow;
-    administrators see what waits and what failed under Admin → Projections
-    and with `python -m actidoo_wfe.cli projections`, and can retry or
-    rebuild there. Data sources read the tables and tell how current they
-    are. See `docs/guides/extension-developers/define-a-projection.md` and
-    `docs/guides/operators/monitor-projections.md`.
-
 ### Changed
 
 - **When** a form contains static texts, e.g. a hint or a heading, and a user
@@ -168,61 +237,6 @@ releases correspond to the git tags of this repository.
     the check mark, with who and why as tooltip. The admin details page
     shows both as well. Workflows cancelled before this release show no
     cancel icon.
-
-- **When** a developer extracts or updates translation catalogs:
-  - Before: the commands had an entry point of their own,
-    `python -m actidoo_wfe.wf.cli_i18n`, apart from the other developer
-    commands.
-  - Now: they are a group of the developer CLI, for example
-    `python -m actidoo_wfe.cli i18n extract <workflow>`. The earlier call
-    still works for the workflow commands.
-
-- **When** a user looks for the records of a data model:
-  - Before: the menu had the item "Data" with a list of all data models.
-  - Now: a data model no longer appears in the menu by itself, and links
-    to `/data/<model>` no longer open. An extension registers a data source
-    that delivers the records of the model (`model=`) and a page that shows
-    them (`record_overview`), then adds the page to an area with
-    `page_entry`. Replace links to `/data/<model>` with the address of the
-    page.
-
-- **When** an extension decides who reads the records of a data model:
-  - Before: the model declared it itself, with
-    `api=WorkflowDataApiConfig(...)`: `read_roles`, `row_filter`, `fields`
-    and `actions`.
-  - Now: a data model only stores. A data source declares the fields and
-    the actions, and its function decides which records a user gets; the
-    roles of the page decide who opens it. `register_data_model` takes no
-    `api=`. `WorkflowDataApiConfig`, `READ_ALL_WORKFLOW_USERS` and
-    `add_workflow_participant_filter` are gone; a source reads the workflow
-    instances a user takes part in with `src.workflow_instances_of(user)`.
-    `FieldDef`, `ActionDef` and `requires_role` come from
-    `actidoo_wfe.wf.registry_data_source`. `FieldDef` no longer takes `compute` or
-    `include_in_table`, `include_in_detail` and `include_in_csv`: a source
-    computes in its query, and the page names the columns of its table.
-
-- **When** a developer translates the labels of a data model:
-  - Before: the engine looked for a catalog next to the model module,
-    `i18n/locales/<locale>/LC_MESSAGES/<Model>.po`, and the commands
-    `i18n extract-datamodels` and `i18n update-datamodel` maintained it.
-  - Now: the labels are those of the data source that delivers the
-    records. The extension registers the catalog under an id
-    (`register_catalog`) and the source names it (`catalog=`).
-    `i18n extract-catalog <id>` and `i18n update-catalog <id> <locale>`
-    maintain it, together with the pages that name the catalog. A source
-    without a catalog shows its labels as written.
-
-- **When** the browser application loads the records of a data model:
-  - Before: it called `<API_PATH>/wfe/bff/user/workflow-data/`.
-  - Now: these routes are gone. Records, versions, files and the CSV
-    export are read through the page:
-    `<API_PATH>/pages/bff/user/pages/<page>/sources/<source>/...`.
-
-- **When** the engine starts and brings its database up to date:
-  - Before: it ran the migrations, which create and change tables.
-  - Now: after the migrations it also creates two database views,
-    `workflow_view_instances` and `workflow_view_user_tasks`, on every
-    start. The database user needs the `CREATE VIEW` privilege in addition.
 
 ### Fixed
 
@@ -271,14 +285,6 @@ releases correspond to the git tags of this repository.
     the mails had already gone out.
   - Now: notifications are sent only after the step is saved. If saving
     fails, none are sent.
-
-- **When** a page shows when a version of a record was written, or the
-  admin area shows when a number of a range was issued last:
-  - Before: the time came without a time zone, and the browser took the UTC
-    time for local time: in Germany it showed one or two hours too early.
-  - Now: the time comes as UTC, and the browser shows it in the local time
-    of the user. The tables of extensions stay as they are. In a service
-    function, `created_at` of such a row now carries its time zone.
 
 ### Security
 

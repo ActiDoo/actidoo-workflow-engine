@@ -4,7 +4,7 @@ Lean template to bundle private BPMN assets and Python helpers into the Actidoo 
 
 ## What's inside
 
-- Minimal `pyproject.toml` defining the `myworkflows` package and entry point `actidoo_wfe.workflow_providers`.
+- Minimal `pyproject.toml` defining the `myworkflows` package and entry point `actidoo_wfe.venusian_scan`.
 - `src/myworkflows/providers.py` registers the packaged workflows with the engine.
 - `src/myworkflows/workflows/CustomerOnboarding` contains a sample workflow: sales enters a customer, the back office checks it. It has two lanes, a form per user task, a service function in its workflow module and a German translation in `i18n/`; `tests/test_customer_onboarding.py` tests it.
 - `src/myworkflows/pages.py` defines a sample page with its data source and its area in the menu: inputs, tabs, a table with the course of the selected onboarding, key figures, charts and a follow-up workflow per record. `src/myworkflows/i18n/` holds the German translation of its labels; `tests/test_pages.py` tests the page.
