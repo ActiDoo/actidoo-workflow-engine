@@ -18,7 +18,7 @@ import { startRecordWorkflow } from '@/store/generic-data/actions';
 import { WeDataKey } from '@/store/generic-data/setup';
 import { useSelectUiLoading } from '@/store/ui/selectors';
 import { useDispatch } from 'react-redux';
-import { useLocation } from 'react-router-dom';
+import { Link, useLocation, useNavigate } from 'react-router-dom';
 import { environment } from '@/environment';
 import { useTranslation } from '@/i18n';
 import { type DataRowsResponse } from '@/models/dataViewer';
@@ -46,10 +46,35 @@ interface Props {
 // records arrive: the selection comes from the address, often before the records do.
 const ROW_IDS = { getRowId: (row: { __key: string }) => row.__key, autoResetSelectedRows: false };
 
-export const TableBlockView: React.FC<Props> = ({ pageName, block, urlState }) => {
+const selectionUrl = (
+  path: string,
+  params: URLSearchParams,
+  key: string,
+  value?: string
+): string => {
+  const next = new URLSearchParams(params);
+  setPageValue(next, key, value);
+  return next.size ? `${path}?${next}` : path;
+};
+
+export const TableBlockView: React.FC<Props> = props => {
+  const { block, urlState } = props;
+  const { pathname } = useLocation();
+  const { t } = useTranslation();
+  if (block.selectable === 'detail' && block.selected) {
+    return (
+      <Link to={selectionUrl(pathname, urlState.params, block.key)}>{t('tasks.backToList')}</Link>
+    );
+  }
+  return <RecordsTable {...props} />;
+};
+
+const RecordsTable: React.FC<Props> = ({ pageName, block, urlState }) => {
   const { t, language } = useTranslation();
   const dispatch = useDispatch();
   const { pathname } = useLocation();
+  const navigate = useNavigate();
+  const openRecordUrl = (key: string) => selectionUrl(pathname, urlState.params, block.key, key);
   // ID column display: compact by default, toggleable to the full value (header icon).
   const [showFullIds, setShowFullIds] = useState(false);
 
@@ -120,6 +145,7 @@ export const TableBlockView: React.FC<Props> = ({ pageName, block, urlState }) =
     ...(records.data?.data_model
       ? recordLinks(pageName, pathname, block.source, sourceParams)
       : {}),
+    ...(block.selectable === 'detail' && { detailLink: row => openRecordUrl(String(row.__key)) }),
     showFullIds,
     onToggleIdDisplay: () => {
       setShowFullIds(full => !full);
@@ -211,6 +237,12 @@ export const TableBlockView: React.FC<Props> = ({ pageName, block, urlState }) =
           const row = event?.detail.row as { original?: { __key?: string } } | undefined;
           const clicked = row?.original?.__key;
           if (!block.selectable || clicked === undefined) return;
+          if (block.selectable === 'detail') {
+            if (event?.target instanceof Element && event.target.closest('a,button,ui5-button'))
+              return;
+            navigate(openRecordUrl(clicked));
+            return;
+          }
           urlState.update(params => {
             setPageValue(
               params,

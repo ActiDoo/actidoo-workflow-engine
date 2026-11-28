@@ -53,7 +53,7 @@ A key starts with a lowercase letter and holds lowercase letters, digits and und
 | `source` | text, required | One of the sources declared by the page. |
 | `params` | dictionary, empty | The parameters of the source. |
 | `columns` | list of text, all | The fields to show, in this order. |
-| `selectable` | boolean, false | Whether the user can select a record. |
+| `selectable` | boolean or `"detail"`, false | Use `true` to select a row inline or `"detail"` to open its selection with a link back to the list. |
 | `search` | boolean, true | Whether the table has a search field. |
 | `page_size` | number, 20 | The number of records per page, between 1 and 200. |
 | `sort` | text, by key | The order while the user has not chosen one, as `<field>.asc` or `<field>.desc`. |

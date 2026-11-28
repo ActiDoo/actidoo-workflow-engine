@@ -372,7 +372,7 @@ class Page:
         source: str,
         params: dict | None = None,
         columns: Sequence[str] | None = None,
-        selectable: bool = False,
+        selectable: bool | Literal["detail"] = False,
         search: bool = True,
         page_size: int = 20,
         sort: str | None = None,
@@ -388,7 +388,8 @@ class Page:
         field of the source. ``sort`` is the order while the user has not chosen
         one, such as ``"created_at.desc"``. With ``selectable`` the user can pick
         a record, and the table returns its key - only if the source delivers
-        that record to this user. With ``export`` the user can download the
+        that record to this user. With ``selectable="detail"`` opening a row
+        replaces the table with a link back to the list. With ``export`` the user can download the
         records as CSV: all of them that match the search and the filters, with
         every field of the source.
         """

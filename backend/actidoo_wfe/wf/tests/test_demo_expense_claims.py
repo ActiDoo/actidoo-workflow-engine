@@ -52,19 +52,19 @@ def _timeline(page):
     return next(block for block in page.blocks if block.type == "timeline")
 
 
-def test_an_editor_follows_every_claim(db_engine_ctx):
+def test_a_claim_appears_when_the_editor_submits_it(db_engine_ctx):
     with db_engine_ctx():
         db = SessionLocal()
         claims = _claims(db)
 
         records = {record.key: record.data for record in _page(db, claims, "editor").records("claims").ITEMS}
 
-        assert set(records) == {str(claims.lunch), str(claims.taxi)}
+        assert set(records) == {str(claims.lunch)}
         lunch = records[str(claims.lunch)]
         assert (lunch["title"], lunch["amount"], lunch["category"], lunch["status"]) == ("Lunch", 42.5, "Food", "completed")
-        # Nothing is recorded yet for the claim that is still being entered.
-        taxi = records[str(claims.taxi)]
-        assert (taxi["title"], taxi["amount"], taxi["status"]) == (None, None, "running")
+        assert _page(db, claims, "editor", claims=str(claims.taxi)).block("claims").selected is None
+        claims.user("editor").submit(task_data={"title": "Taxi", "amount": 12, "category": "Travel"}, workflow_instance_id=claims.taxi)
+        assert _page(db, claims, "editor", claims=str(claims.taxi)).block("claims").selected == str(claims.taxi)
 
 
 def test_a_viewer_sees_what_has_been_recorded(db_engine_ctx):
@@ -86,10 +86,10 @@ def test_the_status_and_the_start_narrow_the_claims(db_engine_ctx):
         running = _page(db, claims, "editor", status="running")
 
         assert running.block("claims").params == {"status": "running", "since": None}
-        assert [record.key for record in running.records("claims").ITEMS] == [str(claims.taxi)]
+        assert running.records("claims").COUNT == 0
 
         today = datetime.datetime.now(datetime.timezone.utc).date()
-        assert _page(db, claims, "editor", since=(today - datetime.timedelta(days=1)).isoformat()).records("claims").COUNT == 2
+        assert _page(db, claims, "editor", since=(today - datetime.timedelta(days=1)).isoformat()).records("claims").COUNT == 1
         assert _page(db, claims, "editor", since=(today + datetime.timedelta(days=2)).isoformat()).records("claims").COUNT == 0
 
 
@@ -103,16 +103,16 @@ def test_the_figures_cover_the_claims_the_user_sees(db_engine_ctx):
             return {block.label: page.aggregate(block).groups[0].value for block in page.of_type("key_figure")}
 
         update_projections(db)
-        assert figures("editor") == {"Claims": 2, "Total amount": 42.5, "Average amount": 42.5, "Average runtime in hours": 0}
+        assert figures("editor") == {"Claims": 1, "Total amount": 42.5, "Average amount": 42.5, "Average runtime in hours": 0}
         # A viewer sees what has been recorded, and the figures count no more than that.
         assert figures("viewer") == {"Claims": 1, "Total amount": 42.5, "Average amount": 42.5, "Average runtime in hours": 0}
         # The inputs narrow the figures as they narrow the table.
-        assert figures("editor", status="running") == {"Claims": 1, "Total amount": 0, "Average amount": None, "Average runtime in hours": None}
+        assert figures("editor", status="running") == {"Claims": 0, "Total amount": 0, "Average amount": None, "Average runtime in hours": None}
 
         page = _page(db, claims, "editor", view="figures")
         by_category, per_month = page.of_type("chart")
         assert [(group.group, group.value) for group in page.aggregate(by_category).groups] == [("Food", 42.5)]
-        assert [group.value for group in page.aggregate(per_month).groups] == [2]
+        assert [group.value for group in page.aggregate(per_month).groups] == [1]
 
 
 def test_a_changed_expense_counts_once_in_the_amounts(db_engine_ctx):
@@ -128,7 +128,7 @@ def test_a_changed_expense_counts_once_in_the_amounts(db_engine_ctx):
         figures = {block.label: page.aggregate(block).groups[0].value for block in page.of_type("key_figure")}
 
         # The change is a claim of its own, but the expense amounts to what it is now.
-        assert (figures["Claims"], figures["Total amount"], figures["Average amount"]) == (3, 50, 50)
+        assert (figures["Claims"], figures["Total amount"], figures["Average amount"]) == (2, 50, 50)
 
 
 def test_how_long_a_claim_took_follows_in_the_background(db_engine_ctx):
@@ -141,12 +141,11 @@ def test_how_long_a_claim_took_follows_in_the_background(db_engine_ctx):
             return {record.key: record.data["runtime_hours"] for record in records.ITEMS}, [(projection.name, projection.status) for projection in records.projections]
 
         # The claims are there at once; what the projection derives is not yet.
-        assert runtimes() == ({str(claims.lunch): None, str(claims.taxi): None}, [("demo_expense_facts", "rebuilding")])
+        assert runtimes() == ({str(claims.lunch): None}, [("demo_expense_facts", "rebuilding")])
 
         assert update_projections(db) == {"published": 2}
 
-        # The recorded claim took next to no time; the open one has no runtime yet.
-        assert runtimes() == ({str(claims.lunch): 0, str(claims.taxi): None}, [("demo_expense_facts", "up_to_date")])
+        assert runtimes() == ({str(claims.lunch): 0}, [("demo_expense_facts", "up_to_date")])
 
 
 def test_the_demo_projection_fails_for_a_claim_with_the_title_that_asks_for_it(db_engine_ctx):
@@ -168,7 +167,7 @@ def test_the_selected_claim_shows_its_course(db_engine_ctx):
 
         page = _page(db, claims, "editor", claims=str(claims.lunch))
 
-        assert page.block("claims").selected == str(claims.lunch)
+        assert (page.block("claims").selectable, page.block("claims").selected) == ("detail", str(claims.lunch))
         (entered,) = _timeline(page).items
         assert (entered.title, entered.subtitle, entered.state) == ("Enter Expense", "Editor", "completed")
         # The source grants task data, so the form the claim was entered with can be opened.
@@ -202,8 +201,7 @@ def test_an_editor_can_change_a_recorded_expense_from_its_claim(db_engine_ctx):
         editor = claims.user("editor").user.id
 
         offered = {record.key: [action.key for action in record.actions] for record in _page(db, claims, "editor").records("claims").ITEMS}
-        # The claim that recorded an expense offers the change; the open one has nothing to change.
-        assert offered == {str(claims.lunch): ["change"], str(claims.taxi): []}
+        assert offered == {str(claims.lunch): ["change"]}
         assert [record.actions for record in _page(db, claims, "viewer").records("claims").ITEMS] == [[]]
 
         started = service_application.start_page_record_action(db=db, user_id=editor, page_name="demo_expense_claims", source_name="demo_expense_claims", params={}, key=str(claims.lunch), action="change")
@@ -249,9 +247,11 @@ def test_the_demo_area_holds_what_each_user_may_use(db_engine_ctx):
         def menu(user):
             return [(area.id, area.label, [(entry.kind, entry.label) for entry in area.entries]) for area in service_application.list_areas(db=db, user_id=claims.user(user).user.id)]
 
+        reports = ("demo_reports", "Reports", [("page", "Expense summary")])
         assert menu("editor") == [
             ("demo_expenses", "Expenses", [("page", "Expense claims"), ("page", "Demo Expenses"), ("workflow_start", "Enter an expense")]),
+            reports,
         ]
         # A viewer reads the page and the records, but may not enter an expense.
-        assert menu("viewer") == [("demo_expenses", "Expenses", [("page", "Expense claims"), ("page", "Demo Expenses")])]
+        assert menu("viewer") == [("demo_expenses", "Expenses", [("page", "Expense claims"), ("page", "Demo Expenses")]), reports]
         assert menu("outsider") == []

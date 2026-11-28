@@ -102,11 +102,12 @@ def _expense_claims_source(src: Resources, user: UserRepresentation, *, status: 
             expenses.c.description,
             expenses.c.is_current,
         )
-        .join_from(instances, expenses, expenses.c.workflow_instance_id == instances.c.id, isouter=True)
+        # Submitting the form writes the expense version belonging to this instance.
+        .join_from(instances, expenses, expenses.c.workflow_instance_id == instances.c.id)
         # The projection follows a claim a little later, and a change has no row in it.
         .join(facts, facts.c.workflow_instance_id == instances.c.id, isouter=True)
     )
-    # Editors follow every claim. Everyone else sees what has been recorded.
+    # Viewers see completed claims only.
     if "demo-editor" not in user.roles:
         query = query.where(instances.c.status == "completed")
     if status is not None:
@@ -185,13 +186,20 @@ def _expense_claims_page(page: Page) -> None:
             source=SOURCE,
             params=params,
             columns=["title", "amount", "status", "created_at", "created_by_name"],
-            selectable=True,
+            selectable="detail",
             sort="created_at.desc",
         )
-        course(page, source=SOURCE, params=params, instance=selected, title="Course")
-        page.start_workflow("TestFlowDemoExpenseCreate", label="Enter an expense")
+        if selected:
+            course(page, source=SOURCE, params=params, instance=selected, title="Course")
+        else:
+            page.start_workflow("TestFlowDemoExpenseCreate", label="Enter an expense")
         return
 
+    _expense_figures(page, params=params)
+
+
+def _expense_figures(page: Page, *, params: dict | None = None) -> None:
+    params = params or {}
     # A change claims an expense anew, so amounts count each expense once: as it is now.
     current = {**params, "current_only": True}
     page.key_figure(label="Claims", source=SOURCE, params=params)
@@ -216,6 +224,7 @@ def register_demo_pages() -> None:
         sources=[SOURCE],
     )(_expense_claims_page)
     register_page(name="demo_expense_records", title="Demo Expenses", catalog="demo_pages", roles=["demo-viewer", "demo-editor"], sources=[EXPENSES])(_expense_records_page)
+    register_page(name="demo_expense_figures", title="Expense summary", catalog="demo_pages", roles=["demo-viewer", "demo-editor"], sources=[SOURCE])(_expense_figures)
     register_area(
         "demo_expenses",
         label="Expenses",
@@ -226,6 +235,7 @@ def register_demo_pages() -> None:
             workflow_start_entry("TestFlowDemoExpenseCreate", label="Enter an expense"),
         ],
     )
+    register_area("demo_reports", label="Reports", catalog="demo_pages", entries=[page_entry("demo_expense_figures")])
 
 
 if settings.show_test_workflows:

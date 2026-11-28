@@ -733,7 +733,7 @@ class TableBlock(BaseModel):
     params: dict[str, Any]
     # The fields to show, in this order. Without it: every field of the source.
     columns: list[str] | None
-    selectable: bool
+    selectable: bool | Literal["detail"]
     search: bool
     page_size: int
     # The order while the user has not chosen one, as ``<field>.asc`` or ``<field>.desc``.

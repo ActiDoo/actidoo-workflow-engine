@@ -71,3 +71,9 @@ msgstr "Demo-Ausgaben"
 
 msgid "Expenses"
 msgstr "Ausgaben"
+
+msgid "Reports"
+msgstr "Berichte"
+
+msgid "Expense summary"
+msgstr "Ausgabenübersicht"

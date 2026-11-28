@@ -62,7 +62,7 @@ export interface TableBlock {
   params: Record<string, unknown>;
   // The fields to show, in this order. Without it: every field of the source.
   columns: string[] | null;
-  selectable: boolean;
+  selectable: boolean | 'detail';
   search: boolean;
   page_size: number;
   // The order while the user has not chosen one, as `<field>.asc` or `<field>.desc`.

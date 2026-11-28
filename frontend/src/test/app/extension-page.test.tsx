@@ -89,7 +89,7 @@ const ordersPage: FakePage = {
           source: 'orders',
           params: { status: status || null },
           columns: ['title', 'status'],
-          selectable: true,
+          selectable: values.view === 'detail' ? 'detail' : true,
           search: true,
           page_size: 5,
           sort: 'title.asc',
@@ -452,6 +452,22 @@ describe('A page that an extension defines', () => {
     expect(renders().at(-1)?.queryParams).toEqual({ orders: 'order-02' });
     // The records did not change, so the table did not ask again.
     expect(recordRequests()).toHaveLength(1);
+  });
+
+  it('opens a row as a detail view and returns to the filtered list', async () => {
+    const app = renderApp(routes, '/pages/orders?view=detail&status=running');
+    const row = page.getByRole('row', { name: /Order 02/ });
+    await row.getByRole('link').click();
+    await expect.element(text('Approve Order 02')).toBeVisible();
+    expect(row.query()).toBeNull();
+    expect(app.router.state.location.search).toContain('orders=order-02');
+    await page.getByRole('link', { name: 'Back to list' }).click();
+    await expect.element(row).toBeVisible();
+    expect(app.router.state.location.search).toBe('?view=detail&status=running');
+    await text('Order 02').click();
+    await expect.element(text('Approve Order 02')).toBeVisible();
+    await app.router.navigate(-1);
+    await expect.element(row).toBeVisible();
   });
 
   it('opens the form that was submitted in a completed task', async () => {
