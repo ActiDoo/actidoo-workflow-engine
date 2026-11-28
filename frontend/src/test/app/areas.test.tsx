@@ -117,12 +117,22 @@ describe('The areas of the menu', () => {
       areas,
       pages: {
         orders: titled('orders', 'Order overview'),
+        areas: titled('areas', 'Area report'),
         customers: titled('customers', 'Customer list'),
         records: titled('records', 'All records'),
       },
     });
     useFakeBackend(bff.handle);
   };
+
+  it('opens a page named areas alongside the area menu', async () => {
+    world([{ ...sales, entries: [{ kind: 'page', target: 'areas', label: 'Report' }] }]);
+    renderApp(routes, '/areas/sales/pages/areas');
+    await expect.element(text('Area report')).toBeVisible();
+    await expect.element(text('Report')).toBeVisible();
+    expect(bff.callsTo('user/areas').length).toBeGreaterThan(0);
+    expect(bff.callsTo('user/pages/areas').length).toBeGreaterThan(0);
+  });
 
   it('shows every area as a tile and opens the one that is chosen', async () => {
     world([sales, dataArea]);

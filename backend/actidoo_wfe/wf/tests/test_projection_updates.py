@@ -10,7 +10,7 @@ import uuid
 
 import pytest
 import sqlalchemy.types as ty
-from sqlalchemy import delete, select, text, update
+from sqlalchemy import Computed, delete, select, text, update
 from sqlalchemy.orm import Mapped, mapped_column
 
 from actidoo_wfe.database import SessionLocal, SessionMaker
@@ -37,6 +37,9 @@ class UpdateStep(TestBase, ProjectionMixin):
 
     _ext_table = "update_step"
     title: Mapped[str | None] = mapped_column(ty.String(100), nullable=True)
+    quantity: Mapped[int | None] = mapped_column("amount", key="quantity", server_default="7")
+    doubled: Mapped[int | None] = mapped_column(Computed("amount * 2"))
+    unit: Mapped[str] = mapped_column(ty.String(10), default="items")
 
 
 class Stray(TestBase, ProjectionMixin):
@@ -166,7 +169,39 @@ def test_deleting_an_instance_removes_its_rows_and_what_was_asked(db_engine_ctx)
         assert _published(other)[0] is not None
 
 
+def test_omitted_projection_fields_use_database_defaults_and_explicit_null_is_written(db_engine_ctx):
+    with db_engine_ctx():
+        db = SessionLocal()
+        instance_id = _start(db, _users(db))
+        projection = projection_registry.get("facts")
+        columns = select(UpdateStep.quantity, UpdateStep.doubled, UpdateStep.unit).where(UpdateStep.workflow_instance_id == instance_id)
+        cases = [({}, (7, 14, "items")), ({"quantity": 3, "unit": "bags"}, (3, 6, "bags")), ({"quantity": None}, (None, None, "items")), ({}, (7, 14, "items"))]
+        for fields, expected in cases:
+            _during["rows"] = lambda state, fields=fields: [UpdateStep(row_key="item", **fields)]
+            assert service_projections.update_projection(db, projection, instance_id) == "published"
+            assert tuple(db.execute(columns).one()) == expected
+
+
 # --- Failures --------------------------------------------------------------
+
+
+def test_unreadable_stored_data_uses_the_projection_retry_budget(db_engine_ctx, monkeypatch):
+    def unreadable(db, instance_id):
+        raise ValueError("Unreadable stored state")
+
+    with db_engine_ctx():
+        db = SessionLocal()
+        instance_id = _start(db, _users(db))
+        revision = _revision(instance_id)
+        monkeypatch.setattr(service_projections, "load_instance_state", unreadable)
+        for attempts in (1, 2, 3):
+            _make_due(instance_id)
+            assert service_projections.sweep(db) == {"failed": 1}
+            assert _asked(instance_id).attempts == attempts
+        assert _asked(instance_id).status == "failed"
+        assert _runs(instance_id) == [("failed", revision, None)] * 3
+        assert service_projections.sweep(db) == {}
+        assert service_projections.check(db, projection_registry.get("facts")) == (1, [(instance_id, "ValueError: Unreadable stored state")])
 
 
 def test_a_failing_projection_leaves_the_change_and_the_published_rows(db_engine_ctx):

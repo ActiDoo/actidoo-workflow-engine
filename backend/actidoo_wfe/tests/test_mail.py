@@ -16,6 +16,7 @@ import smtplib
 import socketserver
 import threading
 import time
+import traceback
 from unittest.mock import MagicMock, patch
 
 import pytest
@@ -422,15 +423,19 @@ def test_notification_retries_a_connection_refused_before_submission(smtp_server
 def test_notification_classifies_graph_responses(graph_client, status, outcome):
     response = Response()
     response.status_code = status
+    response.url = "https://graph.example.com/send?Subscription-Key=private-test-value"
     graph_client.post.return_value = response
-    with pytest.raises(outcome):
+    with pytest.raises(outcome) as caught:
         mail.send_mail("hi", "body", "to@example.com", {}, classify_delivery_errors=True)
+    detail = "".join(traceback.format_exception(caught.value))
+    assert "private-test-value" not in detail and str(status) in detail
 
 
 def test_notification_distinguishes_graph_timeouts_before_and_after_submission(graph_client):
-    graph_client.fetch_token.side_effect = http_errors.ReadTimeout()
-    with pytest.raises(mail.TemporaryMailFailure):
+    graph_client.fetch_token.side_effect = http_errors.ReadTimeout("Token endpoint?Subscription-Key=private-test-value")
+    with pytest.raises(mail.TemporaryMailFailure) as caught:
         mail.send_mail("hi", "body", "to@example.com", {}, classify_delivery_errors=True)
+    assert "private-test-value" not in "".join(traceback.format_exception(caught.value))
     graph_client.post.assert_not_called()
     graph_client.fetch_token.side_effect = None
     graph_client.post.side_effect = http_errors.ReadTimeout()

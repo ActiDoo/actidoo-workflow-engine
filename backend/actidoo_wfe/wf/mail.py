@@ -10,7 +10,7 @@ from babel import Locale
 from babel.dates import format_date
 from mako.lookup import TemplateLookup
 from markupsafe import Markup
-from sqlalchemy import false, select
+from sqlalchemy import false, func, select
 from sqlalchemy.orm import Session
 
 from actidoo_wfe.async_scheduling import TaskRetryPolicy, enqueue_task, register_task
@@ -184,21 +184,19 @@ def queue_assigned_mail(db: Session, event: events.TaskReadyForUserNotificationE
     _queue_notification(db, event.task_id, "user_assigned_to_task", str(event.user_id))
 
 
-def _users_with_roles(db: Session, role_names: Sequence[str]) -> Sequence[WorkflowUser]:
-    return db.scalars(
-        select(WorkflowUser)
-        .join(WorkflowUser.roles)
-        .join(WorkflowUserRole.role)
-        .where(WorkflowRole.name.in_(role_names), WorkflowUser.email.is_not(None), WorkflowUser.email != "")
-        .distinct()
-    ).all()
+def _role_recipients(role_names: Sequence[str]):
+    members = select(WorkflowUserRole.user_id).join(WorkflowUserRole.role).where(WorkflowRole.name.in_(role_names))
+    return select(WorkflowUser.id).where(WorkflowUser.id.in_(members), WorkflowUser.email != "")
 
 
-def _admin_owner_recipients(db: Session, task: WorkflowInstanceTask) -> dict[str, str]:
-    recipients = {email: settings.default_locale for email in settings.email_receivers_erroneous_tasks if email}
+def _admin_owner_recipients(db: Session, task: WorkflowInstanceTask, *, recipient: str | None = None) -> dict[str, str]:
+    recipients = {email: settings.default_locale for email in settings.email_receivers_erroneous_tasks if email and (recipient is None or email == recipient)}
     owner = get_workflow_owner(task.workflow_instance.name)
     if owner:
-        recipients.update({user.email: user.locale for user in _users_with_roles(db, [owner])})
+        owners = _role_recipients([owner]).with_only_columns(WorkflowUser.email, WorkflowUser._locale)
+        if recipient is not None:
+            owners = owners.where(WorkflowUser.email == recipient)
+        recipients.update({email: locale or settings.default_locale for email, locale in db.execute(owners)})
     return recipients
 
 
@@ -209,15 +207,17 @@ def queue_role_mail(db: Session, event: events.TaskReadyForRoleNotificationEvent
         return
     # Read the roles just written by this store, including any changes to a previously loaded task.
     roles = db.scalars(select(WorkflowInstanceTaskRole.name).where(WorkflowInstanceTaskRole.workflow_instance_task_id == task.id)).all()
-    users = sorted(_users_with_roles(db, roles), key=lambda user: ((user.email or "").lower(), str(user.id)))
     lane = (task.workflow_instance.lane_mapping or {}).get(task.lane, {})
     cap = lane.get("notify_role_members_max") or DEFAULT_NOTIFY_ROLE_MEMBERS_MAX
-    for user in users[:cap]:
-        _queue_notification(db, task.id, "task_ready_for_role_members", str(user.id))
+    members = _role_recipients(roles)
+    users = db.scalars(members.order_by(func.lower(WorkflowUser.email), WorkflowUser.id).limit(cap + 1)).all()
+    for user_id in users[:cap]:
+        _queue_notification(db, task.id, "task_ready_for_role_members", str(user_id))
     if len(users) > cap:
-        log.warning("Capping role notification for task %s to %d of %d members", task.id, cap, len(users))
+        total = db.scalar(select(func.count()).select_from(members.subquery()))
+        log.warning("Capping role notification for task %s to %d of %d members", task.id, cap, total)
         for email in _admin_owner_recipients(db, task):
-            _queue_notification(db, task.id, "role_notification_limit_exceeded", email, total_role_members=len(users), cap=cap)
+            _queue_notification(db, task.id, "role_notification_limit_exceeded", email, total_role_members=total, cap=cap)
 
 
 @events.transactional_event_handler(events.TaskBecameErroneousEvent)
@@ -252,7 +252,7 @@ def send_notification_mail(db: Session, params: dict):
         context["user"] = user
     else:
         email = recipient
-        locale = _admin_owner_recipients(db, task).get(email)
+        locale = _admin_owner_recipients(db, task, recipient=email).get(email)
         if locale is None:
             return
         if template == "role_notification_limit_exceeded":

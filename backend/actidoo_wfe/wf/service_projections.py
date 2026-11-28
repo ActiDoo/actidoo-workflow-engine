@@ -167,7 +167,16 @@ def _derive(projection: ProjectionDescriptor, state: WorkflowInstanceState) -> d
         model = type(row)
         if model not in derived:
             raise ValueError(f"The projection returned a row of {model.__name__}, which is none of its tables.")
-        values = {attribute.columns[0].name: getattr(row, attribute.key) for attribute in inspect(model).column_attrs}
+        mapped = inspect(row)
+        values = {}
+        for attribute in mapped.mapper.column_attrs:
+            column = attribute.columns[0]
+            if column.computed is not None:
+                continue
+            if attribute.key in mapped.dict:
+                values[column.key] = mapped.dict[attribute.key]
+            elif column.default is None and column.server_default is None:
+                values[column.key] = None
         values["workflow_instance_id"] = state.id
         if not values["row_key"]:
             raise ValueError(f"The projection returned a row of {model.__name__} without a row_key.")
@@ -186,12 +195,17 @@ def update_projection(db: Session, projection: ProjectionDescriptor, instance_id
     is no such instance any more.
     """
     started = time.monotonic()
-    state = load_instance_state(db, instance_id)
-    # The function runs outside any transaction: it holds no lock and keeps no snapshot open.
-    db.rollback()
-    if state is None:
+    revision = repository_projection.requested_revision(db, projection.name, instance_id)
+    if revision is None:
+        db.rollback()
         return repository_projection.GONE
     try:
+        state = load_instance_state(db, instance_id)
+        # The extension runs outside the read transaction.
+        db.rollback()
+        if state is None:
+            return repository_projection.GONE
+        revision = state.revision
         derived = _derive(projection, state)
         return repository_projection.publish(db, projection, state, derived, started)
     except WorkflowInstanceBusyException:
@@ -202,7 +216,7 @@ def update_projection(db: Session, projection: ProjectionDescriptor, instance_id
         if isinstance(error, OperationalError) and is_lock_unavailable(error):
             return repository_projection.BUSY
         log.warning("Projection '%s' failed for the workflow instance %s: %s", projection.name, instance_id, describe_error(error))
-        return repository_projection.record_failure(db, projection, state, error, started, describe_error(error), retry_delay)
+        return repository_projection.record_failure(db, projection, instance_id, revision, error, started, describe_error(error), retry_delay)
 
 
 def sweep(db: Session, *, seconds: float = SWEEP_SECONDS) -> dict[str, int]:
@@ -252,14 +266,15 @@ def check(db: Session, projection: ProjectionDescriptor) -> tuple[int, list[tupl
     checked, failed, last = 0, [], None
     while portion := following_instance_ids(db, projection.workflow, last, PORTION):
         for instance_id in portion:
-            state = load_instance_state(db, instance_id)
-            if state is None:
-                continue
-            checked += 1
             try:
+                state = load_instance_state(db, instance_id)
+                if state is None:
+                    continue
                 _derive(projection, state)
             except Exception as error:  # noqa: BLE001 - whatever the function raises is what the check reports
+                db.rollback()
                 failed.append((instance_id, describe_error(error)))
+            checked += 1
         last = portion[-1]
         db.rollback()
     return checked, failed

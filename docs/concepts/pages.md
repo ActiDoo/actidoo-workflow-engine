@@ -61,6 +61,8 @@ Days are counted in one time zone for all users, so that everyone sees the same 
 
 The [course](../glossary.md#course) of a workflow instance is a component: a function that the engine ships and that calls the timeline block. A page calls it with a data source and the id of a workflow instance. Where the data source grants access to task data, each completed user task in the course opens its form.
 
+The stored form determines which submitted fields are visible. If a choice label is unavailable, the form shows the stored value.
+
 A browser that meets a block type it does not know shows a note in its place and draws the rest of the page.
 
 The arguments of every block are listed in the [reference](../reference/pages.md).

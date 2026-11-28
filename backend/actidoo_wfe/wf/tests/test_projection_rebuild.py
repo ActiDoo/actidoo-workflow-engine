@@ -4,6 +4,7 @@
 """Rebuilding a projection: for the workflow instances that exist when it is new or its revision is raised."""
 
 import uuid
+from dataclasses import replace
 
 import pytest
 import sqlalchemy.types as ty
@@ -61,6 +62,23 @@ def _known() -> DataProjection:
 def _asked() -> set[uuid.UUID]:
     with SessionMaker() as session:
         return set(session.scalars(select(DataProjectionState.workflow_instance_id).where(DataProjectionState.projection == "facts")))
+
+
+@pytest.mark.parametrize("revision", [1, 2])
+def test_a_projection_name_keeps_its_workflow(db_engine_ctx, revision):
+    with db_engine_ctx():
+        db = SessionLocal()
+        instances = _instances(db, 1)
+        _register()
+        service_projections.sync_projections(db)
+        assert service_projections.sweep(db) == {"published": 1}
+        changed = replace(projection_registry.get("facts"), workflow="TestFlow_TimerEvent", revision=revision)
+        projection_registry.clear()
+        projection_registry.register(changed)
+        with pytest.raises(ValueError, match="belongs to workflow 'TestFlowBff'"):
+            service_projections.sync_projections(db)
+        assert (_known().workflow_name, _known().revision) == ("TestFlowBff", 1)
+        assert _facts() == {instances[0]: "first"}
 
 
 def test_a_new_projection_is_built_for_the_instances_that_exist(db_engine_ctx):

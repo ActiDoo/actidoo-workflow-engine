@@ -92,7 +92,7 @@ export const UI_FIELD_LAYOUT = 'layout';
 // Bump BOTH constants IN THE SAME COMMIT as the breaking change. Deliberately a
 // source constant and not a VITE_* variable: it has to be baked into the bundle
 // and reviewed together with the change that makes it necessary.
-export const BFF_CONTRACT_VERSION = 2;
+export const BFF_CONTRACT_VERSION = 3;
 export const BFF_CLIENT_VERSION_HEADER = 'X-WFE-Client-Version';
 
 export interface FormTemplateSummary {

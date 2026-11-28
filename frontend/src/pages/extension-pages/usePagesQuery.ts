@@ -26,18 +26,15 @@ const get = async <T>(path: string, query: Record<string, string>): Promise<T> =
 };
 
 /**
- * Reads from the Pages BFF. `scope` names what is read (the page, a block of it); with
- * the query and the language it identifies the answer. While a changed query loads, the
- * previous answer stays, so the page does not flicker between two states.
+ * Cache each BFF resource by its URL path, query parameters and language.
  */
 export const usePagesQuery = <T>(
-  scope: string[],
   path: string,
   query: Record<string, string>
 ): UseQueryResult<T, PagesRequestError> => {
   const { language } = useTranslation();
   return useQuery<T, PagesRequestError>(
-    ['pages', ...scope, query, language],
+    ['pages', path, query, language],
     async () => await get<T>(path, query),
     { keepPreviousData: true, retry: false, refetchOnWindowFocus: false }
   );

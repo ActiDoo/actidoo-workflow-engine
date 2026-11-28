@@ -72,11 +72,10 @@ export const TableBlockView: React.FC<Props> = ({ pageName, block, urlState }) =
   )}`;
   const recordsPath = `${sourcePath}/records`;
   const sourceParams = JSON.stringify(block.params);
-  const records = usePagesQuery<DataRowsResponse>(
-    [pageName, block.key, block.source],
-    recordsPath,
-    { params: sourceParams, ...tableQuery({ ...stored, sort }, block.page_size) }
-  );
+  const records = usePagesQuery<DataRowsResponse>(recordsPath, {
+    params: sourceParams,
+    ...tableQuery({ ...stored, sort }, block.page_size),
+  });
   // The export follows the search, the filters and the order of the table, but holds
   // every record that matches, not one page of them.
   const exportUrl = `${environment.pagesApiUrl}${sourcePath}/export.csv?${new URLSearchParams({
@@ -117,10 +116,8 @@ export const TableBlockView: React.FC<Props> = ({ pageName, block, urlState }) =
     (row, action) => {
       setStarting(true);
       fetchPost(
-        `${environment.pagesApiUrl}${recordsPath}/${encodeURIComponent(
-          String(row.__key)
-        )}/actions/${encodeURIComponent(action.key)}`,
-        {},
+        `${environment.pagesApiUrl}${sourcePath}/actions/${encodeURIComponent(action.key)}`,
+        { key: row.__key },
         { params: sourceParams }
       )
         .then(result => {

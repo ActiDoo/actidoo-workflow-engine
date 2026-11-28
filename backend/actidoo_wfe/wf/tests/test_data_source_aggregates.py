@@ -31,10 +31,12 @@ def _claims(isolated_data_model_registry, isolated_data_source_registry, isolate
         key="id",
         fields=[FieldDef("title"), FieldDef("amount", format="currency:EUR"), FieldDef("category", values={"Food": "Meals"}), FieldDef("created_at")],
     )
-    def claims(src, user, *, category: str | None = None):
+    def claims(src, user, *, category: str | None = None, since: datetime.datetime | None = None):
         instances, expenses = src.workflow_instances, src.model("DemoExpense")
         query = select(instances.c.id, expenses.c.title, expenses.c.amount, expenses.c.category, instances.c.created_at)
         query = query.join_from(instances, expenses, expenses.c.workflow_instance_id == instances.c.id).where(instances.c.created_by_id == user.id)
+        if since is not None:
+            query = query.where(instances.c.created_at >= since)
         return query if category is None else query.where(expenses.c.category == category)
 
 
@@ -84,6 +86,25 @@ def test_an_aggregate_counts_sums_and_averages_the_records(db_engine_ctx):
         # Nothing to add up is nothing; the average of nothing is unknown.
         assert _groups(_aggregate(db, users, "anna", params={"category": "Hotel"}, measure="sum", field="amount")) == [(None, 0)]
         assert _groups(_aggregate(db, users, "anna", params={"category": "Hotel"}, measure="avg", field="amount")) == [(None, None)]
+
+
+def test_equivalent_datetime_offsets_select_the_same_records(db_engine_ctx):
+    with db_engine_ctx():
+        db = SessionLocal()
+        users = _users(db)
+        _claim(db, users, "anna", "Lunch", 20, "Food")
+        db.execute(update(WorkflowInstance).values(created_at=datetime.datetime(2026, 10, 31, 23, 30, tzinfo=datetime.timezone.utc)))
+        for since in ("2026-10-31T23:00:00Z", "2026-11-01T00:00:00+01:00"):
+            assert _groups(_aggregate(db, users, "anna", params={"since": since}, measure="count")) == [(None, 1)]
+
+
+@pytest.mark.parametrize("bucket, last", [("day", "9999-12-31"), ("week", "9999-W52"), ("month", "9999-12"), ("year", "9999")])
+def test_time_buckets_stop_at_the_display_limit_and_date_boundaries(bucket, last):
+    assert service_data_sources._without_gaps(bucket, {last: 1}, 0) == [(last, 1)]
+    first = service_data_sources._bucket_name(bucket, datetime.date(2000, 1, 3))
+    buckets = service_data_sources._without_gaps(bucket, {first: 1, last: 2}, 0)
+    assert len(buckets) == service_data_sources._MAX_GROUPS + 1
+    assert buckets[-1] == (last, 2) and all(value == 0 for _, value in buckets[:-1])
 
 
 def test_an_aggregate_covers_what_the_source_delivers_to_the_user(db_engine_ctx):

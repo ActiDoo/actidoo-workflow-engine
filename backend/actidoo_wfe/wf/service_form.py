@@ -959,20 +959,16 @@ def make_uischema_read_only(
         return node
 
     def _get_selected_values(data: dict | None, path: list[str]) -> list[Any]:
-        if data is None:
-            return []
-
-        current: Any = data
+        values = [data] if path else []
         for segment in path:
-            if not isinstance(current, dict):
-                return []
-            current = current.get(segment)
-
-        if current is None:
-            return [None]
-        if isinstance(current, list):
-            return current
-        return [current]
+            selected = []
+            for row in values:
+                if isinstance(row, dict) and segment in row:
+                    value = row[segment]
+                    selected.extend(value if isinstance(value, list) else [value])
+            values = selected
+        # Repeating rows share a schema. Each selected choice needs exactly one entry.
+        return list(dict.fromkeys(values))
 
     def _inject_static_options(path: list[str], *, multiple: bool) -> None:
         schema_node = _resolve_schema_node(read_only_jsonschema, path)
@@ -980,15 +976,11 @@ def make_uischema_read_only(
             # The values of a multi-select are the items of an array.
             schema_node = schema_node.setdefault("items", {})
 
-        options = resolve_options(path)
-        if not options:
-            return
-
-        option_map = {value: label for value, label in options}
         selected_values = _get_selected_values(form_data, path)
         if not selected_values:
             return
 
+        option_map = dict(resolve_options(path) or ())
         schema_node["oneOf"] = [
             {
                 "const": value,
@@ -1253,6 +1245,19 @@ def validate_and_create_error_dict(validator, instance, uischema=None, locale=No
     return dict(errors_dict) if errors_dict != {} else None
 
 
+def _remove_hidden_fields(validator, data: dict) -> list[list]:
+    removed = []
+    while True:
+        for error in validator.iter_errors(data):
+            if error.validator == "type" and error.validator_value == "null":
+                path = list(error.absolute_path)
+                remove_item(data, path)
+                removed.append(path)
+                break  # Removing a field can change which other fields are visible.
+        else:
+            return removed
+
+
 def validate_task_data(
     form: ReactJsonSchemaFormData,
     task_data: dict,
@@ -1339,18 +1344,7 @@ def validate_task_data(
 
     validator_instance: jsonschema.Validator = CustomValidator(validation_schema, format_checker=jsonschema.Draft202012Validator.FORMAT_CHECKER)
 
-    run_again = True
-    removed = []
-    while run_again:
-        run_again = False
-        # Remove hidden (type: null) fields via iter_errors, not validate(): an unrelated error
-        # (e.g. a missing required field) must not short-circuit removal of deeper null fields.
-        for ex in validator_instance.iter_errors(tracked_task_data):
-            if ex.validator == "type" and ex.validator_value == "null":
-                tracked_task_data = remove_item(tracked_task_data, ex.absolute_path)
-                removed.append(list(ex.absolute_path))
-                run_again = True
-                break  # re-validate after each removal to keep the remaining paths valid
+    removed = _remove_hidden_fields(validator_instance, tracked_task_data)
 
     error_schema = validate_and_create_error_dict(validator=validator_instance, instance=tracked_task_data, uischema=form.uischema, locale=locale)
     # log.debug("removed = %s", removed)
@@ -1689,9 +1683,8 @@ def _traverse_uischema(global_uischema: dict, path: list[str]):
 def get_completed_form(db: Session, workflow_instance_id: uuid.UUID, task_id: uuid.UUID, locale: str | None) -> CompletedForm | None:
     """The form of a completed user task of the instance, with what was submitted.
 
-    The data goes through the same cleaning as a submission, so values of hidden
-    fields are not shown. ``None`` if there is no such task or its form cannot be
-    prepared.
+    The stored schema determines which fields are visible. Option labels are
+    resolved when available. Returns ``None`` if the form cannot be prepared.
     """
     found = views.get_completed_task_form_row(db, workflow_instance_id, task_id)
     if found is None or not found.jsonschema or not found.uischema:
@@ -1704,32 +1697,28 @@ def get_completed_form(db: Session, workflow_instance_id: uuid.UUID, task_id: uu
             workflow_name=workflow_name,
             locale=locale,
         )
-        options_folder = providers.get_workflow_directory(workflow_name) / "options"
-        functions_env = providers.get_workflow_functions_env(workflow_name)
-        data = validate_task_data(
-            form=form,
-            task_data=found.data if isinstance(found.data, dict) else {},
-            options_folder=options_folder,
-            functions_env=functions_env,
-            log_validation_errors=False,
-            locale=locale,
-        ).task_data
+        schema = get_jsonschema_for_validation(form)
+        data = remove_unknown_fields_from_task_data(copy.deepcopy(found.data) if isinstance(found.data, dict) else {}, schema)
+        # Archived submissions only need the visibility rules from their stored schema.
+        _remove_hidden_fields(jsonschema.Draft202012Validator(schema, format_checker=jsonschema.Draft202012Validator.FORMAT_CHECKER), data)
 
         def resolve_options(path: list[str]) -> list[tuple[Any, str]]:
             # Looking up a label may reach an external system. The stored value stands in if that fails.
             try:
+                options_folder = providers.get_workflow_directory(workflow_name) / "options"
+                functions_env = providers.get_workflow_functions_env(workflow_name)
                 return get_options(jsonschema=form.jsonschema, property_path=path, options_folder=options_folder, form_data=data, functions_env=functions_env)
             except Exception:
                 log.warning("Options of %s in task %s could not be loaded", path, task_id, exc_info=True)
                 return []
 
-        uischema, jsonschema = make_uischema_read_only(form.uischema, jsonschema=form.jsonschema, resolve_options=resolve_options, form_data=data)
+        uischema, read_only_schema = make_uischema_read_only(form.uischema, jsonschema=form.jsonschema, resolve_options=resolve_options, form_data=data)
     except Exception:
         log.exception("The completed form of task %s cannot be shown", task_id)
         return None
 
     title = service_i18n.translate_string(msgid=found.title, workflow_name=workflow_name, locale=locale) if found.title else found.name
-    return CompletedForm(task_id=task_id, title=title, jsonschema=jsonschema, uischema=uischema, data=data)
+    return CompletedForm(task_id=task_id, title=title, jsonschema=read_only_schema, uischema=uischema, data=data)
 
 
 def _file_names(data: Any, file_hash: str) -> list[str]:

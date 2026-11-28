@@ -27,9 +27,10 @@ A change shows in the workflow views at once and in a projection a little later,
 | An instance changes several times before the background work gets to it. | It is projected once, in its latest state. |
 | An instance changes while its rows are being derived. | The result is discarded. The instance is projected again in its new state. |
 | An instance is being stored at the moment its rows are to be published. | The engine does not wait. It comes back to the instance in a later round. |
-| The function fails for an instance. | The change of the workflow stays, and so do the rows published before. The engine tries again after one minute and after ten minutes. |
-| The function has failed three times. | The engine stops trying. The instance is listed as failed until an operator has it tried again or the instance changes. |
+| Reading the stored instance or deriving its rows fails. | Previously published rows stay available. The engine tries again after one minute and after ten minutes. |
+| Three attempts for an instance fail. | The engine stops trying. The instance is listed as failed until an operator has it tried again or the instance changes. |
 | An attempt fails after the instance or the projection definition has changed. | The old attempt appears in the history. The pending update keeps its retry count and due time. |
+| A returned row omits a field with a default. | The field takes its default, including when it previously held another value. An explicit null is stored if the column permits it. |
 | The function returns a row of a table the projection does not name, a row without a key, or two rows with the same key. | The attempt counts as failed. |
 | A workflow instance is deleted. | Its rows and the notes about it are deleted with it. |
 | The workflow has no projection. | Storing an instance notes nothing. |
@@ -37,6 +38,8 @@ A change shows in the workflow views at once and in a projection a little later,
 ## Rebuilds
 
 A projection carries a revision. The developer raises it whenever the function derives something else than before.
+
+A projection name belongs to one workflow. Registering that name for another workflow stops startup. Use a new projection name and tables for the other workflow.
 
 | Case | Behaviour |
 |---|---|

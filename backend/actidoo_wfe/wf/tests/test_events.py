@@ -124,3 +124,21 @@ def test_worker_keeps_work_until_a_matching_handler_is_available(db_engine_ctx, 
         drain_task_queue()
         assert delivered == [event]
         assert _queued() == []
+
+
+def test_large_multibyte_error_completes_a_task_without_retry(db_engine_ctx, delivered):
+    policy = TaskRetryPolicy(retry_delay_seconds=1, max_retries=0)
+
+    @events.event_handler(events.TaskReadyForRoleNotificationEvent, task_name="test.large_error", retry_policy=policy)
+    def fail(event):
+        delivered.append(event)
+        raise ValueError("€" * 30_000 + " end of diagnostic")
+
+    with db_engine_ctx(), SessionMaker() as writer:
+        event = events.TaskReadyForRoleNotificationEvent(task_id=uuid.uuid4())
+        events.publish_event(event, writer)
+        drain_task_queue()
+        assert delivered == [event] and _queued() == []
+        result = writer.scalars(select(TaskResult).where(TaskResult.name == "test.large_error")).one()
+        assert result.is_error and len(result.error_log.encode("utf-8")) <= 65_535
+        assert "traceback truncated" in result.error_log and result.error_log.rstrip().endswith("end of diagnostic")

@@ -87,7 +87,10 @@ export const ChartBlockView: React.FC<{ pageName: string; block: ChartBlock }> =
 
 /** One bar per group on a common baseline, the highest first, each with its value. */
 const RankedBars: React.FC<{ labelledBy?: string; points: Point[] }> = ({ labelledBy, points }) => {
-  const reach = Math.max(0, ...points.map(point => point.value ?? 0));
+  const values = points.map(point => point.value ?? 0);
+  const minimum = Math.min(0, ...values);
+  const span = Math.max(0, ...values) - minimum || 1;
+  const zero = (-minimum / span) * 100;
   const widest = Math.max(...points.map(point => point.written.length));
   return (
     <table
@@ -105,12 +108,23 @@ const RankedBars: React.FC<{ labelledBy?: string; points: Point[] }> = ({ labell
               {point.name}
             </th>
             <td>
-              <div
-                className="h-4 rounded-r bg-brand-primary"
-                style={{
-                  width: `${reach > 0 ? (Math.max(0, point.value ?? 0) / reach) * 100 : 0}%`,
-                }}
-              />
+              <div className="relative h-4" aria-hidden="true">
+                {minimum < 0 && (
+                  <div
+                    className="absolute inset-y-0 border-l border-neutral-400"
+                    style={{ left: `${zero}%` }}
+                  />
+                )}
+                <div
+                  className={`absolute h-full bg-brand-primary ${
+                    (point.value ?? 0) < 0 ? 'rounded-l' : 'rounded-r'
+                  }`}
+                  style={{
+                    left: `${zero + (Math.min(0, point.value ?? 0) / span) * 100}%`,
+                    width: `${(Math.abs(point.value ?? 0) / span) * 100}%`,
+                  }}
+                />
+              </div>
             </td>
             <td className="whitespace-nowrap text-right tabular-nums">{point.written}</td>
           </tr>

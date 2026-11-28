@@ -7,7 +7,7 @@ import json
 import uuid
 
 import pytest
-from sqlalchemy import column, select
+from sqlalchemy import column, literal, select
 
 from actidoo_wfe.database import SessionLocal, SessionMaker
 from actidoo_wfe.fastapi import app
@@ -69,7 +69,8 @@ def _act(users: WorkflowDummy, user: str, key, action="follow_up", page="overvie
     client = Client() if client_version else Client(client_version=None)
     with override_get_user(client=client, user=users.user(user).user), disable_role_check(client):
         return client.root_client.post(
-            app.url_path_for("pages_start_record_action", page_name=page, source_name=source, key=str(key), action=action),
+            app.url_path_for("pages_start_record_action", page_name=page, source_name=source, action=action),
+            json={"key": str(key)},
             params={"params": json.dumps(params)} if params is not None else {},
         )
 
@@ -82,6 +83,26 @@ def _workflow_of(instance_id: str) -> tuple:
 
 
 # --- From a record ---------------------------------------------------------
+
+
+def test_an_action_accepts_a_record_key_with_path_separators(db_engine_ctx):
+    @register_data_source(name="invoices", workflows=["TestFlowBff"], key="number", fields=[], actions=[ActionDef(key="follow_up", label="Follow up", target="TestFlow_SelectOne")])
+    def invoices(src, user):
+        view = src.workflow_instances
+        return select(literal("INV/42").label("number")).where(view.c.created_by_id == user.id)
+
+    @register_page(name="billing", roles=["sales"], sources=["invoices"])
+    def billing(page):
+        page.table("invoices", source="invoices")
+
+    with db_engine_ctx():
+        db = SessionLocal()
+        users = _users(db)
+        _start(db, users, "anna")
+        response = _act(users, "anna", "INV/42", page="billing", source="invoices")
+        assert response.status_code == 200
+        assert _workflow_of(response.json()["workflow_instance_id"])[0] == "TestFlow_SelectOne"
+        assert _act(users, "ben", "INV/42", page="billing", source="invoices").status_code == 404
 
 
 def test_a_record_starts_the_follow_up_workflow_it_offers(db_engine_ctx):

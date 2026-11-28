@@ -95,7 +95,7 @@ def _export_csv(client):
 
 
 def _start_edit(client, record_id):
-    return client.root_client.post(_url(client, "pages_start_record_action", key=record_id, action="edit"))
+    return client.root_client.post(_url(client, "pages_start_record_action", action="edit"), json={"key": str(record_id)})
 
 
 def _drop_read_snapshot(db):

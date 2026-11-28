@@ -131,12 +131,30 @@ def _graph_payload(subject: str, body: MailBody, to_list: list[str], cc_list: li
 
 
 @contextmanager
-def _graph_transport(subject: str, body: MailBody, attachments: Dict[str, io.BytesIO]) -> Iterator[SendOne]:
-    token_endpoint_with_key = build_url(
-        settings.email_token_endpoint,
-        {"Subscription-Key": settings.email_subscription_key},
-    )
+def _graph_request() -> Iterator[None]:
+    """Keep credential-bearing URLs and provider error descriptions out of tracebacks."""
+    try:
+        yield
+    except http_errors.HTTPError as error:
+        status = error.response.status_code if error.response is not None else "unknown"
+        raise http_errors.HTTPError(f"Graph mail request returned HTTP {status}", response=error.response) from None
+    except OAuthError as error:
+        code = error.error if error.error in ("temporarily_unavailable", "server_error") else "authentication_failed"
+        raise OAuthError(error=code) from None
+    except Exception as error:  # noqa: BLE001 - provider exceptions can include the full token or send URL
+        message = f"Graph mail request failed ({type(error).__name__})"
+        if _connection_not_established(error) and not isinstance(error, (ssl.SSLError, http_errors.SSLError)):
+            raise ConnectionRefusedError(message) from None
+        if isinstance(
+            error, (http_errors.Timeout, http_errors.ConnectionError, http_errors.ChunkedEncodingError, http_errors.ContentDecodingError, TimeoutError, ConnectionError, socket.gaierror, ssl.SSLError)
+        ):
+            raise type(error)(message) from None
+        raise RuntimeError(message) from None
 
+
+@contextmanager
+def _graph_transport(subject: str, body: MailBody, attachments: Dict[str, io.BytesIO]) -> Iterator[SendOne]:
+    query = {"Subscription-Key": settings.email_subscription_key}
     scope = "https://graph.microsoft.com/.default"
     client_id = settings.email_client_id
     client_secret = settings.email_client_secret
@@ -148,17 +166,15 @@ def _graph_transport(subject: str, body: MailBody, attachments: Dict[str, io.Byt
     ) as client:
         # Fetch token
         timeout = settings.email_request_timeout_seconds
-        client.fetch_token(token_endpoint_with_key, grant_type="client_credentials", timeout=timeout)
-
-        send_endpoint_with_key = build_url(
-            settings.email_send_endpoint,
-            {"Subscription-Key": settings.email_subscription_key},
-        )
+        with _graph_request():
+            client.fetch_token(build_url(settings.email_token_endpoint, query), grant_type="client_credentials", timeout=timeout)
+            send_endpoint_with_key = build_url(settings.email_send_endpoint, query)
 
         def send(to_list: list[str], cc_list: list[str], bcc_list: list[str]) -> None:
             payload = _graph_payload(subject, body, to_list, cc_list, bcc_list, attachments)
-            response = client.post(url=send_endpoint_with_key, json=payload, timeout=timeout)
-            response.raise_for_status()  # raises an exception for status_code >=400
+            with _graph_request():
+                response = client.post(url=send_endpoint_with_key, json=payload, timeout=timeout)
+                response.raise_for_status()
 
         yield send
 

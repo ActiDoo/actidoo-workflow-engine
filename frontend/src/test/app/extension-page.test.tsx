@@ -529,9 +529,13 @@ describe('A page that an extension defines', () => {
       await expect
         .poll(() => app.router.state.location.pathname)
         .toBe('/tasks/open/shipping-of-order-01');
-      expect(bff.callsTo('user/pages/orders/sources/orders/records/order-01/actions/ship')).toEqual(
-        [expect.objectContaining({ method: 'POST', queryParams: { params: '{"status":null}' } })]
-      );
+      expect(bff.callsTo('user/pages/orders/sources/orders/actions/ship')).toEqual([
+        expect.objectContaining({
+          method: 'POST',
+          body: { key: 'order-01' },
+          queryParams: { params: '{"status":null}' },
+        }),
+      ]);
     });
 
     it('starts a workflow with the button of the page', async () => {
@@ -741,6 +745,7 @@ describe('A page that an extension defines', () => {
             groups: [
               { group: 'running', value: 900 },
               { group: null, value: 334.5 },
+              { group: 'refunded', value: -100 },
             ],
             more: false,
             group_type: 'string',
@@ -786,6 +791,15 @@ describe('A page that an extension defines', () => {
       await expect.element(bars.getByRole('row', { name: 'running €900.00' })).toBeVisible();
       // The records without a value form a group of their own.
       await expect.element(bars.getByRole('row', { name: 'No value €334.50' })).toBeVisible();
+      const barDimensions = (row: string) => {
+        const bar = bars
+          .getByRole('row', { name: row })
+          .element()
+          .querySelector<HTMLElement>('td [style*="width"]');
+        return [bar?.style.left, bar?.style.width];
+      };
+      expect(barDimensions('refunded')).toEqual(['0%', '10%']);
+      expect(barDimensions('running €900.00')).toEqual(['10%', '90%']);
       expect(aggregates()).toContainEqual({
         params: '{}',
         measure: 'sum',

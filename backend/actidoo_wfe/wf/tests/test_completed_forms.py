@@ -7,6 +7,7 @@ import uuid
 from sqlalchemy import select, update
 
 from actidoo_wfe.database import SessionLocal
+from actidoo_wfe.wf import service_form
 from actidoo_wfe.wf.models import WorkflowInstanceTask
 from actidoo_wfe.wf.service_form import get_completed_form, get_form_file
 from actidoo_wfe.wf.tests.helpers.workflow_dummy import WorkflowDummy
@@ -74,7 +75,7 @@ def test_only_a_completed_user_task_of_that_instance_has_a_form(db_engine_ctx):
         assert _form(db, workflow, "Form1") is not None
 
 
-def test_a_select_that_loads_its_options_shows_the_labels_of_what_was_selected(db_engine_ctx):
+def test_a_completed_select_shows_the_label_or_the_stored_value(db_engine_ctx, monkeypatch):
     with db_engine_ctx():
         db = SessionLocal()
         workflow = _start(db, "TestFlow_SelectMultiple")
@@ -96,6 +97,14 @@ def test_a_select_that_loads_its_options_shows_the_labels_of_what_was_selected(d
         assert properties["select_dynamic"]["oneOf"] == [{"const": "option02", "title": "Option Zwei"}]
         assert form.uischema["select_dynamic_multiple"]["ui:widget"] == "MultiSelectStatic"
         assert properties["select_dynamic_multiple"]["items"]["oneOf"] == [{"const": "option03", "title": "Option 3"}, {"const": "option01", "title": "Option Eins"}]
+
+        def unavailable(**kwargs):
+            raise TimeoutError("Options unavailable")
+
+        monkeypatch.setattr(service_form, "get_file_options", unavailable)
+        archived = _form(db, workflow, task_name)
+        assert archived.data["select_dynamic"] == "option02"
+        assert archived.jsonschema["properties"]["select_dynamic"]["oneOf"] == [{"const": "option02", "title": "option02"}]
 
 
 def test_the_form_follows_the_locale(db_engine_ctx):

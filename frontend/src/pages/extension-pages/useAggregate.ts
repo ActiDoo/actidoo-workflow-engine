@@ -11,7 +11,6 @@ export const useAggregate = (
   asked: AggregateRequest & { group_by?: string; bucket?: string | null }
 ): UseQueryResult<AggregateResponse, PagesRequestError> =>
   usePagesQuery<AggregateResponse>(
-    [pageName, 'aggregate', asked.source],
     `user/pages/${encodeURIComponent(pageName)}/sources/${encodeURIComponent(
       asked.source
     )}/aggregate`,

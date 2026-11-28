@@ -152,6 +152,6 @@ The Pages [BFF](../glossary.md#bff). Every path needs the role `wf-user`. All bu
 | `GET <API_PATH>/pages/bff/user/pages/{page}/sources/{source}/export.csv` | The download of the records of a source as CSV. It takes the parameters of a request for records. |
 | `GET <API_PATH>/pages/bff/user/pages/{page}/sources/{source}/records/{key}/versions` | The versions of a record of a data model, the oldest first, with the follow-up workflows the current one offers. |
 | `GET <API_PATH>/pages/bff/user/pages/{page}/sources/{source}/records/{key}/versions/{version}/attachments/{hash}` | The download of a file that this version of the record holds. |
-| `POST <API_PATH>/pages/bff/user/pages/{page}/sources/{source}/records/{key}/actions/{action}` | Starts the follow-up workflow that the record offers. Answers with the id of the new workflow instance. |
+| `POST <API_PATH>/pages/bff/user/pages/{page}/sources/{source}/actions/{action}` | Starts the follow-up workflow for the record identified by `{"key": "..."}` in the JSON body and returns the workflow instance id. |
 | `GET <API_PATH>/pages/bff/user/pages/{page}/sources/{source}/instances/{instance}/tasks/{task}/form` | The read-only form of a completed user task. |
 | `GET <API_PATH>/pages/bff/user/pages/{page}/sources/{source}/instances/{instance}/tasks/{task}/attachments/{hash}` | The download of a file that this form shows. |

@@ -42,7 +42,6 @@ const PageViewInner: React.FC<{ pageName: string }> = ({ pageName }) => {
   const urlState = useUrlState();
   // Only inputs and selections render the page again; a table paging on does not.
   const page = usePagesQuery<PageResponse>(
-    [pageName],
     `user/pages/${encodeURIComponent(pageName)}`,
     pageValues(urlState.params)
   );

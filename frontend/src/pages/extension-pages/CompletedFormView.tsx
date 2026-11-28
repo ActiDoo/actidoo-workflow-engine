@@ -26,11 +26,7 @@ const formPath = (pageName: string, form: TaskFormReference): string =>
 export const CompletedFormView: React.FC<Props> = ({ pageName, form }) => {
   const { t } = useTranslation();
   const params = JSON.stringify(form.params);
-  const loaded = usePagesQuery<TaskFormResponse>(
-    [pageName, 'form', form.source, form.instance, form.task],
-    `${formPath(pageName, form)}/form`,
-    { params }
-  );
+  const loaded = usePagesQuery<TaskFormResponse>(`${formPath(pageName, form)}/form`, { params });
 
   const schemas = useMemo(() => {
     if (!loaded.data) return null;

@@ -78,8 +78,7 @@ const NOTE_FORM = {
 };
 
 const PAGE_ROUTE = /^GET user\/pages\/([^/]+)(?:\/sources\/([^/]+)\/(records|aggregate))?$/;
-const ACTION_ROUTE =
-  /^POST user\/pages\/([^/]+)\/sources\/[^/]+\/records\/([^/]+)\/actions\/([^/]+)$/;
+const ACTION_ROUTE = /^POST user\/pages\/([^/]+)\/sources\/[^/]+\/actions\/([^/]+)$/;
 const VERSIONS_ROUTE = /^GET user\/pages\/([^/]+)\/sources\/([^/]+)\/records\/([^/]+)\/versions$/;
 const FORM_ROUTE =
   /^GET user\/pages\/([^/]+)\/sources\/[^/]+\/instances\/([^/]+)\/tasks\/([^/]+)\/form$/;
@@ -186,9 +185,9 @@ export const createFakeBff = (options: FakeBffOptions) => {
 
     const actionRoute = ACTION_ROUTE.exec(route);
     if (actionRoute) {
-      const [, pageName, key, action] = actionRoute;
+      const [, pageName, action] = actionRoute;
       const started = pages[decodeURIComponent(pageName)]?.act?.(
-        decodeURIComponent(key),
+        (body as { key: string }).key,
         decodeURIComponent(action)
       );
       return started

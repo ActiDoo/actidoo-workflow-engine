@@ -11,7 +11,7 @@ import traceback
 import uuid
 from collections.abc import Callable, Sequence
 
-from sqlalchemy import delete, exists, func, select, update
+from sqlalchemy import delete, exists, func, literal_column, select, update
 from sqlalchemy.dialects.mysql import insert
 from sqlalchemy.exc import OperationalError
 from sqlalchemy.orm import Session
@@ -85,10 +85,14 @@ def sync_projections(db: Session, projections: Sequence[ProjectionDescriptor]) -
             # Another process may have been first; its row stays.
             .on_duplicate_key_update(name=known.name)
         )
+        bound_workflow = db.scalar(select(known.workflow_name).where(known.name == projection.name).with_for_update())
+        if bound_workflow != projection.workflow:
+            db.rollback()
+            raise ValueError(f"Projection '{projection.name}' belongs to workflow '{bound_workflow}'. Use a new projection name for '{projection.workflow}'.")
         db.execute(
             update(DataProjection)
             .where(DataProjection.name == projection.name, DataProjection.revision < projection.revision)
-            .values(workflow_name=projection.workflow, revision=projection.revision, rebuild_started_at=now, rebuild_finished_at=None, rebuild_position=None)
+            .values(revision=projection.revision, rebuild_started_at=now, rebuild_finished_at=None, rebuild_position=None)
         )
     db.commit()
 
@@ -182,6 +186,11 @@ def definition_revision(db: Session, name: str, *, for_update: bool = False) -> 
     return db.scalar(query.with_for_update() if for_update else query)
 
 
+def requested_revision(db: Session, projection: str, instance_id: uuid.UUID) -> int | None:
+    state = DataProjectionState
+    return db.scalar(select(state.requested_revision).where(state.workflow_instance_id == instance_id, state.projection == projection))
+
+
 def publish(db: Session, projection: ProjectionDescriptor, state: WorkflowInstanceState, derived: dict[type, dict[str, dict]], started: float) -> str:
     """Replaces the rows of the instance and records what they describe, in one transaction.
 
@@ -201,14 +210,22 @@ def publish(db: Session, projection: ProjectionDescriptor, state: WorkflowInstan
 
     for model, rows in derived.items():
         table = model.__table__
+        writable = [column for column in table.columns if column.computed is None]
         of_instance = table.c.workflow_instance_id == state.id
-        published = {row["row_key"]: dict(row) for row in db.execute(select(table).where(of_instance)).mappings()}
+        published = {row["row_key"]: row for row in db.execute(select(table).where(of_instance)).mappings()}
         for row_key in published.keys() - rows.keys():
             db.execute(delete(table).where(of_instance, table.c.row_key == row_key))
         for row_key, values in rows.items():
-            if row_key not in published:
+            current = published.get(row_key)
+            if current is None:
                 db.execute(table.insert().values(values))
-            elif published[row_key] != values:
+            elif any(column.key not in values for column in writable):
+                # A replacement gets the same defaults as a fresh row, even after an explicit value.
+                proposed = insert(table).values(values)
+                # MySQL's inserted-row alias only includes columns supplied by us or by SQLAlchemy.
+                replacements = {col.key: proposed.inserted[col.key] if col.key in values or col.default is not None else literal_column("DEFAULT") for col in writable}
+                db.execute(proposed.on_duplicate_key_update(replacements))
+            elif any(current[name] != value for name, value in values.items()):
                 db.execute(update(table).where(of_instance, table.c.row_key == row_key).values(values))
 
     now = _now()
@@ -231,22 +248,24 @@ def publish(db: Session, projection: ProjectionDescriptor, state: WorkflowInstan
     return PUBLISHED
 
 
-def record_failure(db: Session, projection: ProjectionDescriptor, state: WorkflowInstanceState, error: Exception, started: float, summary: str, retry_delay: Callable[[int], datetime.timedelta | None]) -> str:
+def record_failure(
+    db: Session, projection: ProjectionDescriptor, instance_id: uuid.UUID, revision: int, error: Exception, started: float, summary: str, retry_delay: Callable[[int], datetime.timedelta | None]
+) -> str:
     """Counts the failed attempt and sets the time of the next one, or gives up.
 
     What was published before stays as it is.
     """
     now = _now()
-    asked = _claim(db, projection.name, state.id, nowait=False)
+    asked = _claim(db, projection.name, instance_id, nowait=False)
     if asked is None:
         db.rollback()
         return GONE
     db.add(
         DataProjectionRun(
             projection=projection.name,
-            workflow_instance_id=state.id,
+            workflow_instance_id=instance_id,
             outcome=FAILED,
-            workflow_revision=state.revision,
+            workflow_revision=revision,
             projection_revision=projection.revision,
             finished_at=now,
             duration_ms=_milliseconds_since(started),
@@ -254,7 +273,7 @@ def record_failure(db: Session, projection: ProjectionDescriptor, state: Workflo
         )
     )
     # A superseded attempt remains in history under its own revisions.
-    if asked.status != PENDING or asked.requested_revision != state.revision or definition_revision(db, projection.name, for_update=True) != projection.revision:
+    if asked.status != PENDING or asked.requested_revision != revision or definition_revision(db, projection.name, for_update=True) != projection.revision:
         db.commit()
         return OUTDATED
     asked.attempts += 1

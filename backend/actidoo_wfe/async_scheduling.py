@@ -593,6 +593,17 @@ def loop_worker(settings: Settings, cancelled_status: CancelledStatus):
                 time.sleep(1.0)
 
 
+def _task_error_log(error: Exception) -> str:
+    # MySQL TEXT holds at most 65,535 bytes. Keep both the stack and the final exception.
+    detail = "".join(traceback.format_exception(error)).encode("utf-8", errors="backslashreplace")
+    limit = 65_535
+    if len(detail) <= limit:
+        return detail.decode("utf-8")
+    marker = "\n... traceback truncated ...\n"
+    half = (limit - len(marker)) // 2
+    return detail[:half].decode("utf-8", errors="ignore") + marker + detail[-half:].decode("utf-8", errors="ignore")
+
+
 def run_worker(settings, db: Session):
     has_found_task = False
 
@@ -680,7 +691,7 @@ def run_worker(settings, db: Session):
                 result = task.func(**kw)
             except Exception as error:
                 _log.exception(f"Executing task failed (name: {task.name})")
-                error_log = traceback.format_exc()
+                error_log = _task_error_log(error)
                 _schedule_retry_attempt(
                     db,
                     task=task,

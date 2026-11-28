@@ -6,7 +6,7 @@ import logging
 import uuid
 from typing import Annotated, Literal
 
-from fastapi import APIRouter, Depends, Path, Query, Request, Response, status
+from fastapi import APIRouter, Body, Depends, Path, Query, Request, Response, status
 from sqlalchemy.orm import Session
 
 import actidoo_wfe.helpers.bff_table as bff_table
@@ -857,11 +857,11 @@ def download_record_attachment(
     return streaming_response_with_filecontent(binary=file.data, filename=file.filename, mimetype=file.mimetype)
 
 
-@pages_router.post("/pages/{page_name}/sources/{source_name}/records/{key}/actions/{action}", name="pages_start_record_action")
+@pages_router.post("/pages/{page_name}/sources/{source_name}/actions/{action}", name="pages_start_record_action")
 def start_record_action(
     page_name: str,
     source_name: str,
-    key: str,
+    key: Annotated[str, Body(embed=True)],
     action: str,
     db: Annotated[Session, Depends(get_db)],
     user_id: Annotated[uuid.UUID, Depends(get_user_id)],

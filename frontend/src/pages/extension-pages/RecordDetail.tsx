@@ -57,11 +57,9 @@ const RecordVersions: React.FC<{ recordPath: string; recordId: string }> = ({
   const [actionLoading, setActionLoading] = useState(false);
   // The parameters of the source, as the table that led here passed them.
   const sourceParams = searchParams.get('params') ?? '{}';
-  const result = usePagesQuery<DataVersionChainResponse>(
-    [recordPath, sourceParams],
-    recordPath + '/versions',
-    { params: sourceParams }
-  );
+  const result = usePagesQuery<DataVersionChainResponse>(recordPath + '/versions', {
+    params: sourceParams,
+  });
   const chain = result.data;
   const versions = chain?.versions ?? [];
   const fields = chain?.model?.fields ?? [];

@@ -7,7 +7,7 @@ import { type PagesRequestError, usePagesQuery } from '@/pages/extension-pages/u
 
 /** The areas of the menu with the entries the current user may use. */
 export const useAreas = (): UseQueryResult<Area[], PagesRequestError> =>
-  usePagesQuery<Area[]>(['areas'], 'user/areas', {});
+  usePagesQuery<Area[]>('user/areas', {});
 
 /** Where an entry leads inside its area; a workflow start leads nowhere, it starts. */
 export const entryPath = (areaId: string, kind: string, target: string): string | undefined => {

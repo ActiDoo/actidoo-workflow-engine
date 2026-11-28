@@ -56,9 +56,17 @@ def test_a_value_that_is_no_option_any_more_is_shown_as_stored():
     assert jsonschema["properties"]["languages"]["items"]["oneOf"] == [{"const": "en", "title": "English"}, {"const": "yy", "title": "yy"}]
 
 
-def test_without_options_the_select_stays_without_labels():
+def test_without_options_the_select_shows_the_stored_values():
     uischema, jsonschema = _read_only({"country": "fr", "languages": ["en"]}, options={})
 
     assert (uischema["country"]["ui:widget"], uischema["languages"]["ui:widget"]) == ("SelectStatic", "MultiSelectStatic")
-    assert "oneOf" not in jsonschema["properties"]["country"]
-    assert "oneOf" not in jsonschema["properties"]["languages"]["items"]
+    assert jsonschema["properties"]["country"]["oneOf"] == [{"const": "fr", "title": "fr"}]
+    assert jsonschema["properties"]["languages"]["items"]["oneOf"] == [{"const": "en", "title": "en"}]
+
+
+def test_a_repeating_field_keeps_each_stored_choice_when_labels_are_unavailable():
+    rows = {"type": "array", "items": {"type": "object", "properties": {"choice": {"type": "string"}}}}
+    ui = {"rows": {"items": {"choice": {"ui:widget": "SelectDynamic", "ui:path": ["rows", "choice"]}}}}
+    data = {"rows": [{"choice": "a"}, {}, {"choice": "b"}, {"choice": "a"}]}
+    _, schema = make_uischema_read_only(ui, jsonschema={"properties": {"rows": rows}}, resolve_options=lambda path: [], form_data=data)
+    assert schema["properties"]["rows"]["items"]["properties"]["choice"]["oneOf"] == [{"const": "a", "title": "a"}, {"const": "b", "title": "b"}]

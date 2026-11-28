@@ -599,8 +599,10 @@ def _records(user: UserRepresentation, source: DataSourceDescriptor, params: dic
     # A time without a zone, such as a day the user chose, is a time of the deployment's zone.
     zone = zoneinfo.ZoneInfo(settings.time_zone)
     for name, value in arguments.items():
-        if isinstance(value, datetime.datetime) and value.tzinfo is None:
-            arguments[name] = value.replace(tzinfo=zone).astimezone(datetime.timezone.utc)
+        if isinstance(value, datetime.datetime):
+            if value.tzinfo is None:
+                value = value.replace(tzinfo=zone)
+            arguments[name] = value.astimezone(datetime.timezone.utc)
 
     resources = Resources(source)
     statement = source.query(resources, user, **arguments)
@@ -796,27 +798,27 @@ def _bucket_name(bucket: str, first_day: datetime.date) -> str:
     return first_day.isoformat()[: {"day": 10, "month": 7, "year": 4}[bucket]]
 
 
-def _next_first_day(bucket: str, first_day: datetime.date) -> datetime.date:
+def _previous_first_day(bucket: str, first_day: datetime.date) -> datetime.date:
     if bucket == "year":
-        return first_day.replace(year=first_day.year + 1)
+        return first_day.replace(year=first_day.year - 1)
     if bucket == "month":
-        return (first_day + datetime.timedelta(days=31)).replace(day=1)
-    return first_day + datetime.timedelta(days=7 if bucket == "week" else 1)
+        return (first_day - datetime.timedelta(days=1)).replace(day=1)
+    return first_day - datetime.timedelta(days=7 if bucket == "week" else 1)
 
 
 def _without_gaps(bucket: str, measured: dict[str, Any], empty: Any) -> list[tuple[str, Any]]:
-    """Every bucket from the first to the last one with records, in order of time.
-
-    A bucket without records measures ``empty``.
-    """
+    """The newest buckets in chronological order, including one extra to detect overflow."""
     if not measured:
         return []
-    first_day, last = _first_day(bucket, min(measured)), _first_day(bucket, max(measured))
+    oldest, day = _first_day(bucket, min(measured)), _first_day(bucket, max(measured))
     buckets = []
-    while first_day <= last:
-        name = _bucket_name(bucket, first_day)
+    while len(buckets) <= _MAX_GROUPS:
+        name = _bucket_name(bucket, day)
         buckets.append((name, measured.get(name, empty)))
-        first_day = _next_first_day(bucket, first_day)
+        if day == oldest:
+            break
+        day = _previous_first_day(bucket, day)
+    buckets.reverse()
     return buckets
 
 
