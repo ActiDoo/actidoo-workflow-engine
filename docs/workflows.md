@@ -49,6 +49,7 @@ Custom properties on lanes, the process and user tasks decide who sees, starts a
 | `notify_role_members` | lane | `true` | mail the lane's role members when a task becomes ready without an assignee |
 | `notify_role_members_max` | lane | integer, default 20 | cap on those recipients |
 | `wf-owner` | process | one role name | members become [workflow owners](glossary.md#workflow-owner): they administrate this workflow's instances and get its erroneous-task reminder |
+| `manual_start` | process | `false` | users cannot start the workflow from the start list; it starts only from a message or a [data model action](glossary.md#data-model-action) (see below) |
 | `can_user_cancel_workflow` | user task | `1` | the assignee may cancel the whole instance from the task |
 | `can_user_delete_workflow` | user task | `1` | the assignee may delete the whole instance from the task |
 | `send_assignment_email` | user task | `no` | suppress the assignment mail and role notification for this task |
@@ -65,6 +66,8 @@ The `initiator` value does two things at once: it decides who may start the work
 | `false` | nobody | visible to role members only |
 
 The first lane in the file that carries the property decides the start permission. A lane with neither `roles` nor `initiator` produces tasks nobody sees until a service function or admin assigns them. Lane settings are frozen into each instance at start, so start a new instance after every change; restart the backend after changing `initiator` or `wf-owner`. A service function can override the roles or assignee of one upcoming task from code — see [Service tasks](#service-tasks).
+
+Some workflows must not be started from the start list: a workflow that only starts from a message, or a follow-up workflow that needs the row of a data model action. The engine detects the first kind itself — a process whose start events are all message start events. Mark the second kind with `manual_start = false` on the process. In both cases the start list still shows the workflow to users who pass the `initiator` rule, with the grey label "Automatic" instead of "Start", and the server rejects a manual start and a copy of an instance. Message starts and data model actions are not affected. Restart the backend after changing `manual_start` or the start events.
 
 ### Supported BPMN elements
 

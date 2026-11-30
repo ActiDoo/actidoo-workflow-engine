@@ -7,6 +7,27 @@ releases correspond to the git tags of this repository.
 
 ## [Unreleased]
 
+### Added
+
+- **When** a follow-up workflow should only be started from a data model
+  action:
+  - Before: the workflow was also offered in the start list, where it started
+    without the row it needs.
+  - Now: the custom property `manual_start = false` on the process marks the
+    workflow as not manually startable. The start list shows it with the
+    label "Automatic" instead of "Start", and the server rejects a manual
+    start and a copy. The data
+    model action still starts it. See `docs/workflows.md`, "Lanes, roles and
+    ownership".
+
+### Fixed
+
+- **When** a workflow only has message start events:
+  - Before: the start list offered a "Start" for it. The started instance
+    waited for the message forever and had no task.
+  - Now: the engine treats such a workflow as not manually startable, like
+    `manual_start = false`. It still starts from its message.
+
 ## [0.1.47] - 2026-11-24
 
 ### Added

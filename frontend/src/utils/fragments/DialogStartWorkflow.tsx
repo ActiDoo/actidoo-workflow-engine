@@ -154,8 +154,13 @@ export const DialogStartWorkflow: React.FC = () => {
     environment.environmentLabel ||
     (environment.apiUrl.includes('localhost') ? 'LOCALHOST - TESTING' : '');
 
-  const renderWorkflowRow = (w: { name: string; title: string }): React.ReactNode => {
+  const renderWorkflowRow = (w: {
+    name: string;
+    title: string;
+    manual_start?: boolean;
+  }): React.ReactNode => {
     const isPinned = pinnedSet.has(w.name);
+    const manualStart = w.manual_start !== false;
     return (
       <div
         key={`workflow_${w.name}`}
@@ -167,21 +172,36 @@ export const DialogStartWorkflow: React.FC = () => {
           <Text>{highlightMatch(w.title, search)}</Text>
         </div>
         <div className="flex items-center gap-3">
-          <Icon
-            name={isPinned ? 'pushpin-on' : 'pushpin-off'}
-            accessibleName={t(isPinned ? 'dialogStartWorkflow.unpin' : 'dialogStartWorkflow.pin')}
-            className={`cursor-pointer ${isPinned ? '!text-brand-primary' : ''}`}
-            onClick={() => {
-              togglePin(w.name);
-            }}
-          />
-          <Text
-            className="!font-bold !text-brand-primary cursor-pointer"
-            onClick={() => {
-              dispatch(postRequest(WeDataKey.START_WORKFLOW, { name: w.name }));
-            }}>
-            {t('dialogStartWorkflow.start')}
-          </Text>
+          {(manualStart || isPinned) && (
+            <Icon
+              name={isPinned ? 'pushpin-on' : 'pushpin-off'}
+              accessibleName={t(isPinned ? 'dialogStartWorkflow.unpin' : 'dialogStartWorkflow.pin')}
+              className={`cursor-pointer ${isPinned ? '!text-brand-primary' : ''}`}
+              onClick={() => {
+                togglePin(w.name);
+              }}
+            />
+          )}
+          {manualStart ? (
+            <Text
+              className="!font-bold !text-brand-primary cursor-pointer"
+              onClick={() => {
+                dispatch(postRequest(WeDataKey.START_WORKFLOW, { name: w.name }));
+              }}>
+              {t('dialogStartWorkflow.start')}
+            </Text>
+          ) : (
+            <span className="group relative">
+              <Text className="!font-bold !text-neutral-500">
+                {t('dialogStartWorkflow.noManualStart')}
+              </Text>
+              <span
+                role="tooltip"
+                className="hidden group-hover:block absolute right-full top-1/2 -translate-y-1/2 mr-2 z-10 w-max max-w-56 rounded bg-neutral-700 px-2 py-1 text-sm text-white">
+                {t('dialogStartWorkflow.noManualStartHint')}
+              </span>
+            </span>
+          )}
         </div>
       </div>
     );

@@ -4,6 +4,11 @@
     <bpmn:participant id="Participant_demo_change" name="Demo Expense Change" processRef="TestFlowDemoExpenseChange" />
   </bpmn:collaboration>
   <bpmn:process id="TestFlowDemoExpenseChange" name="Demo Expense Change" isExecutable="true">
+    <bpmn:extensionElements>
+      <zeebe:properties>
+        <zeebe:property name="manual_start" value="false" />
+      </zeebe:properties>
+    </bpmn:extensionElements>
     <bpmn:laneSet id="LaneSet_demo_change">
       <bpmn:lane id="EditorLane" name="Editor">
         <bpmn:extensionElements>

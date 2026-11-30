@@ -911,10 +911,11 @@ class TestStartWorkflowForExistingDataModel:
             started = uuid.uuid4()
             captured = {}
 
-            def fake_start_workflow(db, name, user_id, initial_task_data=None, trusted_seed=False):
+            def fake_start_workflow(db, name, user_id, initial_task_data=None, trusted_seed=False, manual_start=True):
                 captured["name"] = name
                 captured["data"] = initial_task_data
                 captured["trusted_seed"] = trusted_seed
+                captured["manual_start"] = manual_start
                 return started
 
             import actidoo_wfe.wf.service_application as service_application
@@ -928,6 +929,7 @@ class TestStartWorkflowForExistingDataModel:
             assert resp.status_code == 200
             assert resp.json()["workflow_instance_id"] == str(started)
             assert captured["name"] == "TargetWf"
+            assert captured["manual_start"] is False
             # Only the server-built payload is seeded; the injected ``data`` is ignored.
             assert captured["data"] == {"source_id": row_id}
             # The trusted seed preserves technical fields through the target's first form.

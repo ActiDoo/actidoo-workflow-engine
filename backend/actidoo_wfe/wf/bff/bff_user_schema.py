@@ -168,6 +168,7 @@ class GetWorkflowsResponseItem(BaseModel):
 
     name: str
     title: str
+    manual_start: bool = True
 
 
 class GetPinnedWorkflowsResponse(BaseModel):

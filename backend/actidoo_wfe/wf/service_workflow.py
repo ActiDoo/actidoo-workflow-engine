@@ -23,6 +23,7 @@ from SpiffWorkflow.bpmn import BpmnEvent, BpmnWorkflow
 from SpiffWorkflow.bpmn.parser.ProcessParser import ProcessParser
 from SpiffWorkflow.bpmn.parser.ValidationException import ValidationException
 from SpiffWorkflow.bpmn.specs.bpmn_task_spec import BpmnTaskSpec
+from SpiffWorkflow.bpmn.specs.defaults import StartEvent
 from SpiffWorkflow.bpmn.specs.event_definitions.timer import CycleTimerEventDefinition, DurationTimerEventDefinition, TimeDateEventDefinition, TimerEventDefinition
 from SpiffWorkflow.bpmn.util.event import PendingBpmnEvent
 from SpiffWorkflow.camunda.specs.event_definitions import MessageEventDefinition
@@ -691,6 +692,26 @@ def get_workflow_owner(name: str):
     except Exception:
         log.error(f"Cannot get workflow custom property wf-owner for workflow {name}")
         return None
+
+
+@cache
+def get_manual_start_cached(name: str) -> bool:
+    """Whether users may start the workflow themselves.
+
+    False when the process carries the custom property ``manual_start = false`` or
+    when all its start events are message start events.
+    """
+    assert name is not None and name != ""
+
+    try:
+        process = load_process_from_file(name=name)
+        if str(process.spec.custom_props.get("manual_start", "")).strip().lower() == "false":
+            return False
+        start_events = [spec for spec in process.spec.task_specs.values() if isinstance(spec, StartEvent)]
+        return not start_events or any(not isinstance(spec.event_definition, MessageEventDefinition) for spec in start_events)
+    except Exception:
+        log.error(f"Cannot get workflow custom property manual_start for workflow {name}")
+        return True
 
 
 def get_wf_owner_role_to_workflow_mapping():

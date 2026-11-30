@@ -171,6 +171,7 @@ class WorkflowRepresentation(BaseModel):
 
     name: str
     title: str
+    manual_start: bool = True
 
 
 class WorkflowPreviewRepresentation(BaseModel):

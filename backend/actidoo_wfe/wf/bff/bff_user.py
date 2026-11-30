@@ -449,7 +449,7 @@ def get_workflows(db: Annotated[Session, Depends(get_db)], user: Annotated[Workf
     workflows: list[WorkflowRepresentation] = service_application.get_allowed_workflows_to_start(db=db, user_id=user.id)
 
     return GetWorkflowsResponse(
-        workflows=[GetWorkflowsResponseItem(name=x.name, title=x.title) for x in workflows],
+        workflows=[GetWorkflowsResponseItem(name=x.name, title=x.title, manual_start=x.manual_start) for x in workflows],
     )
 
 

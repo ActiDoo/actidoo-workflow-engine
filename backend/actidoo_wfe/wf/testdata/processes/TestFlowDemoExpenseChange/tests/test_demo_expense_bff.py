@@ -22,6 +22,8 @@ from sqlalchemy import select
 
 from actidoo_wfe.database import SessionLocal, SessionMaker, setup_db
 from actidoo_wfe.settings import settings
+from actidoo_wfe.wf import service_application
+from actidoo_wfe.wf.exceptions import UserMayNotStartWorkflowException
 from actidoo_wfe.wf.testdata.datamodels.demo_expense_model import DemoExpense, register_demo_expense
 from actidoo_wfe.wf.tests.helpers.client import Client
 from actidoo_wfe.wf.tests.helpers.overrides import disable_role_check, override_get_user
@@ -359,6 +361,32 @@ def test_change_ignores_injected_source_id(db_engine_ctx):
         # The new version was appended to the real record (v1 + v2), not the injected id.
         assert sorted(r.version for r in real_versions) == [1, 2]
         assert injected_rows == []
+
+
+def test_change_workflow_starts_only_from_the_action(db_engine_ctx):
+    """``manual_start = false`` on the change workflow: the start list still shows it,
+    marked as not manually startable, and a manual start or copy is rejected."""
+    with db_engine_ctx():
+        db = SessionLocal()
+        wf = _setup(db)
+        _create_record(wf)
+        editor_id = wf.user("editor").user.id
+
+        listed = {w.name: w for w in service_application.get_allowed_workflows_to_start(db=db, user_id=editor_id)}
+        assert listed["TestFlowDemoExpenseChange"].manual_start is False
+        assert listed["TestFlowDemoExpenseCreate"].manual_start is True
+
+        client = Client()
+        with override_get_user(client=client, user=wf.user("editor").user), disable_role_check(client):
+            record_id = _head_item(client)["data"]["id"]
+            started = _start_edit(client, record_id)
+        assert started.status_code == 200
+
+        _drop_read_snapshot(db)
+        with pytest.raises(UserMayNotStartWorkflowException):
+            service_application.start_workflow(db=db, name="TestFlowDemoExpenseChange", user_id=editor_id)
+        with pytest.raises(UserMayNotStartWorkflowException):
+            service_application.start_workflow(db=db, name=None, user_id=editor_id, copy_from=uuid.UUID(started.json()["workflow_instance_id"]))
 
 
 def test_modify_permission_viewer_forbidden(db_engine_ctx):

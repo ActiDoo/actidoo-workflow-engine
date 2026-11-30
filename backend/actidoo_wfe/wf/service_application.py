@@ -75,7 +75,7 @@ from actidoo_wfe.wf.types import (
 log = logging.getLogger(__name__)
 
 
-def _resolve_workflow_start(db: Session, name: str | None, user_id: uuid.UUID, copy_from: uuid.UUID | None):
+def _resolve_workflow_start(db: Session, name: str | None, user_id: uuid.UUID, copy_from: uuid.UUID | None, manual_start: bool = True):
     source = None
     if copy_from is not None:
         try:
@@ -93,6 +93,8 @@ def _resolve_workflow_start(db: Session, name: str | None, user_id: uuid.UUID, c
         raise InvalidWorkflowSpecException()
     if not service_workflow.user_may_start_workflow(name=name, user=user):
         raise UserMayNotStartWorkflowException()
+    if manual_start and not service_workflow.get_manual_start_cached(name=name):
+        raise UserMayNotStartWorkflowException()
     return name, user, source
 
 
@@ -103,6 +105,7 @@ def start_workflow(
     initial_task_data: dict | None = None,
     trusted_seed: bool = False,
     copy_from: uuid.UUID | None = None,
+    manual_start: bool = True,
 ) -> uuid.UUID:
     """Starts a workflow with the given name, and the given user as creator. Returns the workflow ID.
 
@@ -113,8 +116,11 @@ def start_workflow(
 
     ``copy_from`` starts a copy of that instance: workflow and first-task data come
     from it. Values that break today's form still land in the task; its submit checks them.
+
+    ``manual_start=False`` marks a start the user did not trigger from the start list,
+    e.g. a data-model action; it may start workflows that are not manually startable.
     """
-    name, user_rep, source = _resolve_workflow_start(db, name, user_id, copy_from)
+    name, user_rep, source = _resolve_workflow_start(db, name, user_id, copy_from, manual_start)
     workflow = service_workflow.start_process(name=name, created_by=user_rep)
 
     # A trusted seed is the workflow's engine start data: seed it into the root task
@@ -820,6 +826,7 @@ def get_allowed_workflows_to_start(db: Session, user_id: uuid.UUID):
         WorkflowRepresentation(
             name=name,
             title=service_workflow.get_workflow_title_cached(name, locale=locale),
+            manual_start=service_workflow.get_manual_start_cached(name),
         )
         for name in service_workflow.get_allowed_workflow_names_to_start(user=user)
     ]

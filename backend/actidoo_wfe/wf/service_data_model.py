@@ -353,4 +353,5 @@ def start_workflow_for_existing_data_model(
         # though the form has no field for them, and it is not subjected to form
         # validation. The client supplies no free-form data.
         trusted_seed=True,
+        manual_start=False,
     )

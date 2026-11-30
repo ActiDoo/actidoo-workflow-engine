@@ -122,6 +122,7 @@ export interface GetWorkflowResponse {
   workflows: Array<{
     name: string;
     title: string;
+    manual_start?: boolean;
   }>;
 }
 

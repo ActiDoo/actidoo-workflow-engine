@@ -475,6 +475,8 @@ export const de = {
     start: 'Starten',
     pin: 'Workflow anheften',
     unpin: 'Workflow ablösen',
+    noManualStart: 'Automatisch',
+    noManualStartHint: 'Nicht manuell startbar, wird bei Bedarf automatisch gestartet',
     noneFound: 'Keine Workflows gefunden!',
     success: 'Workflow erfolgreich gestartet',
     error: 'Neuer Workflow konnte nicht erstellt werden. Bitte versuche es erneut',

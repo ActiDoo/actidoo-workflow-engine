@@ -471,6 +471,8 @@ export const en = {
     start: 'Start',
     pin: 'Pin workflow',
     unpin: 'Unpin workflow',
+    noManualStart: 'Automatic',
+    noManualStartHint: 'Cannot be started manually, started automatically when needed',
     noneFound: 'No Workflows found!',
     success: 'Workflow successfully started',
     error: 'Could not create new workflow. Please try again',
