@@ -125,6 +125,8 @@ class WorkflowInstanceTaskInlineRepresentation(BaseModel):
     can_be_assigned_as_delegate: bool = Field(default=False)
     is_readonly: bool = Field(default=False)
     deadline: TaskDeadlineRepresentation | None = Field(default=None)
+    created_at: datetime.datetime
+    completed_at: datetime.datetime | None = Field(default=None)
 
 
 class WorkflowInstanceRepresentation(BaseModel):

@@ -148,6 +148,7 @@ export interface WorkflowInstance {
   subtitle?: string;
   is_completed?: boolean;
   created_at?: string;
+  completed_at?: string | null;
   priority_date?: string | null;
   active_tasks?: ActiveTaskInstance[];
   completed_tasks?: ActiveTaskInstance[];
@@ -201,6 +202,7 @@ export interface ActiveTaskInstance {
   delegate_submit_comment?: string | null;
   can_be_assigned_as_delegate?: boolean;
   created_at?: string | Date;
+  completed_at?: string | Date | null;
   is_readonly?: boolean;
   deadline?: WorkflowDeadline | null;
 }

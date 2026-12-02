@@ -127,6 +127,8 @@ class GetWorkflowInstancesResponseItemTask(BaseModel):
     can_be_assigned_as_delegate: bool
     is_readonly: bool = Field(default=False)
     deadline: WorkflowDeadlineResponse | None = None
+    created_at: datetime.datetime
+    completed_at: datetime.datetime | None = None
 
 
 class GetWorkflowInstancesResponseItem(BaseModel):

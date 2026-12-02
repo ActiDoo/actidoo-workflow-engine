@@ -17,6 +17,7 @@ import {
   type ResponsivePopoverDomRef,
 } from '@ui5/webcomponents-react';
 import { useSelector } from 'react-redux';
+import { compact, maxBy, minBy } from 'lodash';
 import { State } from '@/store';
 import { WeDataKey } from '@/store/generic-data/setup';
 import { useNavigate, useParams } from 'react-router-dom';
@@ -52,7 +53,10 @@ export const WeSideBarList: React.FC<WeSideBarListProps> = props => {
   const [infoContent, setInfoContent] = useState<{
     title?: string;
     subtitle?: string;
-    startDate?: string;
+    workflowStartedAt?: string;
+    workflowCompletedAt?: string | null;
+    taskReceivedAt?: string | Date;
+    taskCompletedAt?: string | Date;
     worfkFlowID: string;
     deadLine?: string | null;
   } | null>(null);
@@ -122,7 +126,7 @@ export const WeSideBarList: React.FC<WeSideBarListProps> = props => {
     </div>
   );
 
-  const formatDateTime = (value?: string | Date | null) => {
+  const formatDateTime = (value?: string | Date | null, withTime = false) => {
     if (!value) return undefined;
 
     const date = new Date(value);
@@ -130,7 +134,23 @@ export const WeSideBarList: React.FC<WeSideBarListProps> = props => {
 
     return new Intl.DateTimeFormat(language === 'de' ? 'de-DE' : language, {
       dateStyle: 'medium',
+      timeStyle: withTime ? 'short' : undefined,
     }).format(date);
+  };
+
+  const toTime = (value: string | Date) => new Date(value).getTime();
+
+  const dateInfo = (label: string, value?: string | Date | null) => {
+    const date = formatDateTime(value);
+    if (!date) return null;
+    return (
+      <div className="flex flex-col gap-1 mb-3">
+        <Text className="!text-xs !font-bold !text-neutral-700">{label}</Text>
+        <Text className="!text-xs !text-neutral-600" title={formatDateTime(value, true)}>
+          {date}
+        </Text>
+      </div>
+    );
   };
 
   const formatDeadlineInfo = (deadline?: WorkflowDeadline | null): string => {
@@ -211,20 +231,16 @@ export const WeSideBarList: React.FC<WeSideBarListProps> = props => {
         placementType="Right"
         className="mt-[45px] ml-1">
         <div className="flex flex-col">
-          {infoContent?.startDate && (
-            <div className="flex flex-col gap-1 mb-4">
-              <Text className="!text-xs !font-bold !text-neutral-700">
-                {t('sidebar.startDate')}
-              </Text>
-              <Text className="!text-xs !text-neutral-600">{infoContent.startDate}</Text>
-            </div>
-          )}
-          <div className="flex flex-col gap-1 !max-w-[250px] !break-words mb-4">
+          {dateInfo(t('sidebar.workflowStartedAt'), infoContent?.workflowStartedAt)}
+          {dateInfo(t('sidebar.workflowCompletedAt'), infoContent?.workflowCompletedAt)}
+          {dateInfo(t('sidebar.taskReceivedAt'), infoContent?.taskReceivedAt)}
+          {dateInfo(t('sidebar.taskCompletedAt'), infoContent?.taskCompletedAt)}
+          <div className="flex flex-col gap-1 !max-w-[250px] !break-words mb-3">
             <Text className="!text-xs !font-bold !text-neutral-700">{t('sidebar.subtitle')}</Text>
             <Text className="!text-xs !text-neutral-600">{infoContent?.subtitle ?? '-'}</Text>
           </div>
           {infoContent?.worfkFlowID && (
-            <div className="flex flex-col gap-1 !max-w-[250px] !break-words mb-4">
+            <div className="flex flex-col gap-1 !max-w-[250px] !break-words mb-3">
               <Text className="!text-xs !font-bold !text-neutral-700">
                 {t('sidebar.workFlowInstanceID')}
               </Text>
@@ -341,7 +357,16 @@ export const WeSideBarList: React.FC<WeSideBarListProps> = props => {
                           setInfoContent({
                             title: instance.title,
                             subtitle: instance.subtitle ?? undefined,
-                            startDate: formatDateTime(instance.created_at),
+                            workflowStartedAt: instance.created_at,
+                            workflowCompletedAt: instance.completed_at,
+                            taskReceivedAt: minBy(
+                              compact(tasks?.map(task => task.created_at)),
+                              toTime
+                            ),
+                            taskCompletedAt: maxBy(
+                              compact(tasks?.map(task => task.completed_at)),
+                              toTime
+                            ),
                             worfkFlowID: instance.id,
                             deadLine: formatDeadlineInfo(instance.deadline),
                           });

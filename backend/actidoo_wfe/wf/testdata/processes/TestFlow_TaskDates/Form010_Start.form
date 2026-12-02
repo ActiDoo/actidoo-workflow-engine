@@ -1,0 +1,23 @@
+{
+  "components": [
+    {
+      "label": "Note",
+      "type": "textfield",
+      "layout": {
+        "row": "Row_td010",
+        "columns": null
+      },
+      "id": "Field_td010",
+      "key": "note"
+    }
+  ],
+  "type": "default",
+  "id": "Form010_Start",
+  "executionPlatform": "Camunda Cloud",
+  "executionPlatformVersion": "8.5.0",
+  "exporter": {
+    "name": "Camunda Modeler",
+    "version": "5.25.0"
+  },
+  "schemaVersion": 16
+}
