@@ -1,0 +1,133 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<bpmn:definitions xmlns:bpmn="http://www.omg.org/spec/BPMN/20100524/MODEL" xmlns:bpmndi="http://www.omg.org/spec/BPMN/20100524/DI" xmlns:dc="http://www.omg.org/spec/DD/20100524/DC" xmlns:di="http://www.omg.org/spec/DD/20100524/DI" xmlns:zeebe="http://camunda.org/schema/zeebe/1.0" id="Definitions_td" targetNamespace="http://bpmn.io/schema/bpmn">
+  <bpmn:collaboration id="Collaboration_td">
+    <bpmn:participant id="Participant_td" name="Task Dates" processRef="TestFlow_TaskDates" />
+  </bpmn:collaboration>
+  <bpmn:process id="TestFlow_TaskDates" name="Task Dates" isExecutable="true">
+    <bpmn:laneSet id="LaneSet_td">
+      <bpmn:lane id="InitLane" name="Init Lane">
+        <bpmn:extensionElements>
+          <zeebe:properties>
+            <zeebe:property name="initiator" value="true" />
+          </zeebe:properties>
+        </bpmn:extensionElements>
+        <bpmn:flowNodeRef>StartEvent_td</bpmn:flowNodeRef>
+        <bpmn:flowNodeRef>Form010_Start</bpmn:flowNodeRef>
+        <bpmn:flowNodeRef>Split_td</bpmn:flowNodeRef>
+        <bpmn:flowNodeRef>Form020_Parallel</bpmn:flowNodeRef>
+        <bpmn:flowNodeRef>Form030_Before</bpmn:flowNodeRef>
+        <bpmn:flowNodeRef>Form040_After</bpmn:flowNodeRef>
+        <bpmn:flowNodeRef>Join_td</bpmn:flowNodeRef>
+        <bpmn:flowNodeRef>EndEvent_td</bpmn:flowNodeRef>
+      </bpmn:lane>
+    </bpmn:laneSet>
+    <bpmn:startEvent id="StartEvent_td">
+      <bpmn:outgoing>Flow_start_form010</bpmn:outgoing>
+    </bpmn:startEvent>
+    <bpmn:userTask id="Form010_Start" name="Start">
+      <bpmn:incoming>Flow_start_form010</bpmn:incoming>
+      <bpmn:outgoing>Flow_form010_split</bpmn:outgoing>
+    </bpmn:userTask>
+    <bpmn:parallelGateway id="Split_td">
+      <bpmn:incoming>Flow_form010_split</bpmn:incoming>
+      <bpmn:outgoing>Flow_split_form020</bpmn:outgoing>
+      <bpmn:outgoing>Flow_split_form030</bpmn:outgoing>
+    </bpmn:parallelGateway>
+    <bpmn:userTask id="Form020_Parallel" name="Parallel task">
+      <bpmn:incoming>Flow_split_form020</bpmn:incoming>
+      <bpmn:outgoing>Flow_form020_join</bpmn:outgoing>
+    </bpmn:userTask>
+    <bpmn:userTask id="Form030_Before" name="First step">
+      <bpmn:incoming>Flow_split_form030</bpmn:incoming>
+      <bpmn:outgoing>Flow_form030_form040</bpmn:outgoing>
+    </bpmn:userTask>
+    <bpmn:userTask id="Form040_After" name="Second step">
+      <bpmn:incoming>Flow_form030_form040</bpmn:incoming>
+      <bpmn:outgoing>Flow_form040_join</bpmn:outgoing>
+    </bpmn:userTask>
+    <bpmn:parallelGateway id="Join_td">
+      <bpmn:incoming>Flow_form020_join</bpmn:incoming>
+      <bpmn:incoming>Flow_form040_join</bpmn:incoming>
+      <bpmn:outgoing>Flow_join_end</bpmn:outgoing>
+    </bpmn:parallelGateway>
+    <bpmn:endEvent id="EndEvent_td">
+      <bpmn:incoming>Flow_join_end</bpmn:incoming>
+    </bpmn:endEvent>
+    <bpmn:sequenceFlow id="Flow_start_form010" sourceRef="StartEvent_td" targetRef="Form010_Start" />
+    <bpmn:sequenceFlow id="Flow_form010_split" sourceRef="Form010_Start" targetRef="Split_td" />
+    <bpmn:sequenceFlow id="Flow_split_form020" sourceRef="Split_td" targetRef="Form020_Parallel" />
+    <bpmn:sequenceFlow id="Flow_split_form030" sourceRef="Split_td" targetRef="Form030_Before" />
+    <bpmn:sequenceFlow id="Flow_form030_form040" sourceRef="Form030_Before" targetRef="Form040_After" />
+    <bpmn:sequenceFlow id="Flow_form020_join" sourceRef="Form020_Parallel" targetRef="Join_td" />
+    <bpmn:sequenceFlow id="Flow_form040_join" sourceRef="Form040_After" targetRef="Join_td" />
+    <bpmn:sequenceFlow id="Flow_join_end" sourceRef="Join_td" targetRef="EndEvent_td" />
+  </bpmn:process>
+  <bpmndi:BPMNDiagram id="BPMNDiagram_1">
+    <bpmndi:BPMNPlane id="BPMNPlane_1" bpmnElement="Collaboration_td">
+      <bpmndi:BPMNShape id="Participant_td_di" bpmnElement="Participant_td" isHorizontal="true">
+        <dc:Bounds x="100" y="60" width="900" height="260" />
+      </bpmndi:BPMNShape>
+      <bpmndi:BPMNShape id="InitLane_di" bpmnElement="InitLane" isHorizontal="true">
+        <dc:Bounds x="130" y="60" width="870" height="260" />
+      </bpmndi:BPMNShape>
+      <bpmndi:BPMNShape id="StartEvent_td_di" bpmnElement="StartEvent_td">
+        <dc:Bounds x="172" y="122" width="36" height="36" />
+      </bpmndi:BPMNShape>
+      <bpmndi:BPMNShape id="Form010_Start_di" bpmnElement="Form010_Start">
+        <dc:Bounds x="250" y="100" width="100" height="80" />
+      </bpmndi:BPMNShape>
+      <bpmndi:BPMNShape id="Split_td_di" bpmnElement="Split_td">
+        <dc:Bounds x="395" y="115" width="50" height="50" />
+      </bpmndi:BPMNShape>
+      <bpmndi:BPMNShape id="Form020_Parallel_di" bpmnElement="Form020_Parallel">
+        <dc:Bounds x="490" y="100" width="100" height="80" />
+      </bpmndi:BPMNShape>
+      <bpmndi:BPMNShape id="Form030_Before_di" bpmnElement="Form030_Before">
+        <dc:Bounds x="490" y="220" width="100" height="80" />
+      </bpmndi:BPMNShape>
+      <bpmndi:BPMNShape id="Form040_After_di" bpmnElement="Form040_After">
+        <dc:Bounds x="640" y="220" width="100" height="80" />
+      </bpmndi:BPMNShape>
+      <bpmndi:BPMNShape id="Join_td_di" bpmnElement="Join_td">
+        <dc:Bounds x="795" y="115" width="50" height="50" />
+      </bpmndi:BPMNShape>
+      <bpmndi:BPMNShape id="EndEvent_td_di" bpmnElement="EndEvent_td">
+        <dc:Bounds x="902" y="122" width="36" height="36" />
+      </bpmndi:BPMNShape>
+      <bpmndi:BPMNEdge id="Flow_start_form010_di" bpmnElement="Flow_start_form010">
+        <di:waypoint x="208" y="140" />
+        <di:waypoint x="250" y="140" />
+      </bpmndi:BPMNEdge>
+      <bpmndi:BPMNEdge id="Flow_form010_split_di" bpmnElement="Flow_form010_split">
+        <di:waypoint x="350" y="140" />
+        <di:waypoint x="395" y="140" />
+      </bpmndi:BPMNEdge>
+      <bpmndi:BPMNEdge id="Flow_split_form020_di" bpmnElement="Flow_split_form020">
+        <di:waypoint x="445" y="140" />
+        <di:waypoint x="490" y="140" />
+      </bpmndi:BPMNEdge>
+      <bpmndi:BPMNEdge id="Flow_split_form030_di" bpmnElement="Flow_split_form030">
+        <di:waypoint x="420" y="165" />
+        <di:waypoint x="420" y="260" />
+        <di:waypoint x="490" y="260" />
+      </bpmndi:BPMNEdge>
+      <bpmndi:BPMNEdge id="Flow_form030_form040_di" bpmnElement="Flow_form030_form040">
+        <di:waypoint x="590" y="260" />
+        <di:waypoint x="640" y="260" />
+      </bpmndi:BPMNEdge>
+      <bpmndi:BPMNEdge id="Flow_form020_join_di" bpmnElement="Flow_form020_join">
+        <di:waypoint x="590" y="140" />
+        <di:waypoint x="795" y="140" />
+      </bpmndi:BPMNEdge>
+      <bpmndi:BPMNEdge id="Flow_form040_join_di" bpmnElement="Flow_form040_join">
+        <di:waypoint x="740" y="260" />
+        <di:waypoint x="820" y="260" />
+        <di:waypoint x="820" y="165" />
+      </bpmndi:BPMNEdge>
+      <bpmndi:BPMNEdge id="Flow_join_end_di" bpmnElement="Flow_join_end">
+        <di:waypoint x="845" y="140" />
+        <di:waypoint x="902" y="140" />
+      </bpmndi:BPMNEdge>
+    </bpmndi:BPMNPlane>
+  </bpmndi:BPMNDiagram>
+</bpmn:definitions>

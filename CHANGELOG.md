@@ -7,6 +7,16 @@ releases correspond to the git tags of this repository.
 
 ## [Unreleased]
 
+### Added
+
+- **When** a user opens the info popover ("i") of an entry in the task list:
+  - Before: it showed one date labelled "Start date" ("Eingangsdatum" in
+    German), which was the start of the workflow, not of the task.
+  - Now: it shows "Workflow started", "Task received" and, once done,
+    "Workflow completed" and "Task completed". If the entry holds several
+    of the user's tasks, it shows when the first arrived and when the last
+    was completed. Hovering a date shows the time as well.
+
 ## [0.1.48] - 2026-11-27
 
 ### Fixed
