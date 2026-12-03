@@ -36,7 +36,7 @@ describe('FeelWorkflow — hide-if in nested dynamic lists', () => {
     await addOuterRow(form);
 
     await form.field(NUMBER_C).fill('33');
-    await expect.element(form.field(NUMBER_D)).not.toBeVisible();
+    await expect.element(form.field(NUMBER_D)).not.toBeInTheDocument();
 
     await form.field(NUMBER_C).fill('34');
     await expect.element(form.field(NUMBER_D)).toBeVisible();
@@ -57,7 +57,7 @@ describe('FeelWorkflow — hide-if in nested dynamic lists', () => {
 
     await form.field(NUMBER_D).fill('4');
     await form.field(NUMBER_C).fill('33');
-    await expect.element(form.field(NUMBER_D)).not.toBeVisible();
+    await expect.element(form.field(NUMBER_D)).not.toBeInTheDocument();
 
     await form.submit();
 
@@ -73,7 +73,7 @@ describe('FeelWorkflow — hide-if in nested dynamic lists', () => {
     await addOuterRow(form);
 
     await form.field(NUMBER_C).fill('33');
-    await expect.element(form.field(NUMBER_D)).not.toBeVisible();
+    await expect.element(form.field(NUMBER_D)).not.toBeInTheDocument();
 
     await form.submit();
 
@@ -87,6 +87,6 @@ describe('FeelWorkflow — hide-if in nested dynamic lists', () => {
 
     await form.field(NUMBER_A).fill('7');
 
-    await expect.element(form.field(NUMBER_C)).not.toBeVisible();
+    await expect.element(form.field(NUMBER_C)).not.toBeInTheDocument();
   });
 });

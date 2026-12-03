@@ -1,0 +1,100 @@
+{
+  "components": [
+    {
+      "text": "Pick a commitment period: only the matching risk class text is shown, and it takes the first column. Then hide field A: field B moves left and keeps its width.",
+      "type": "text",
+      "layout": {
+        "row": "Row_intro",
+        "columns": null
+      },
+      "id": "Field_intro"
+    },
+    {
+      "text": "**Risk class A**\n\nCommitment to after sales > 5 years",
+      "type": "text",
+      "layout": {
+        "row": "Row_risk",
+        "columns": null
+      },
+      "id": "Field_text_five",
+      "conditional": {
+        "hide": "=period != \"five\""
+      }
+    },
+    {
+      "text": "**Risk class A**\n\nCommitment to after sales > 10 years",
+      "type": "text",
+      "layout": {
+        "row": "Row_risk",
+        "columns": null
+      },
+      "id": "Field_text_ten",
+      "conditional": {
+        "hide": "=period != \"ten\""
+      }
+    },
+    {
+      "label": "Commitment period",
+      "values": [
+        {
+          "label": "5 years",
+          "value": "five"
+        },
+        {
+          "label": "10 years",
+          "value": "ten"
+        }
+      ],
+      "type": "radio",
+      "layout": {
+        "row": "Row_risk",
+        "columns": null
+      },
+      "id": "Field_period",
+      "key": "period",
+      "defaultValue": "five"
+    },
+    {
+      "label": "Hide field A",
+      "type": "checkbox",
+      "layout": {
+        "row": "Row_hide",
+        "columns": null
+      },
+      "id": "Field_hide_a",
+      "key": "hide_a"
+    },
+    {
+      "label": "Field A (8 columns)",
+      "type": "textfield",
+      "layout": {
+        "row": "Row_fixed",
+        "columns": 8
+      },
+      "id": "Field_field_a",
+      "key": "field_a",
+      "conditional": {
+        "hide": "=hide_a = true"
+      }
+    },
+    {
+      "label": "Field B (8 columns)",
+      "type": "textfield",
+      "layout": {
+        "row": "Row_fixed",
+        "columns": 8
+      },
+      "id": "Field_field_b",
+      "key": "field_b"
+    }
+  ],
+  "type": "default",
+  "id": "Form010_Fill",
+  "executionPlatform": "Camunda Cloud",
+  "executionPlatformVersion": "8.6.0",
+  "exporter": {
+    "name": "Camunda Modeler",
+    "version": "5.38.1"
+  },
+  "schemaVersion": 19
+}

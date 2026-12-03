@@ -1,0 +1,126 @@
+{
+  "jsonschema": {
+    "definitions": {},
+    "type": "object",
+    "properties": {
+      "Field_intro": {
+        "type": "null",
+        "title": ""
+      },
+      "Field_text_five": {
+        "type": "null",
+        "title": "",
+        "hideif": "=period != \"five\""
+      },
+      "Field_text_ten": {
+        "type": "null",
+        "title": "",
+        "hideif": "=period != \"ten\""
+      },
+      "period": {
+        "type": "string",
+        "title": "Commitment period",
+        "default": "five",
+        "oneOf": [
+          {
+            "const": "five",
+            "title": "5 years"
+          },
+          {
+            "const": "ten",
+            "title": "10 years"
+          }
+        ]
+      },
+      "hide_a": {
+        "type": "boolean",
+        "title": "Hide field A"
+      },
+      "field_a": {
+        "type": "string",
+        "title": "Field A (8 columns)",
+        "hideif": "=hide_a = true"
+      },
+      "field_b": {
+        "type": "string",
+        "title": "Field B (8 columns)"
+      }
+    }
+  },
+  "uischema": {
+    "ui:field": "layout",
+    "ui:layout": {
+      "Row_intro": [
+        "Field_intro"
+      ],
+      "Row_risk": [
+        "Field_text_five",
+        "Field_text_ten",
+        "period"
+      ],
+      "Row_hide": [
+        "hide_a"
+      ],
+      "Row_fixed": [
+        "field_a",
+        "field_b"
+      ]
+    },
+    "Field_intro": {
+      "ui:description": "Pick a commitment period: only the matching risk class text is shown, and it takes the first column. Then hide field A: field B moves left and keeps its width.",
+      "ui:enableMarkdownInDescription": true,
+      "ui:path": [
+        "Field_intro"
+      ]
+    },
+    "Field_text_five": {
+      "ui:description": "**Risk class A**\n\nCommitment to after sales > 5 years",
+      "ui:enableMarkdownInDescription": true,
+      "ui:path": [
+        "Field_text_five"
+      ],
+      "ui:hideif": "=period != \"five\""
+    },
+    "Field_text_ten": {
+      "ui:description": "**Risk class A**\n\nCommitment to after sales > 10 years",
+      "ui:enableMarkdownInDescription": true,
+      "ui:path": [
+        "Field_text_ten"
+      ],
+      "ui:hideif": "=period != \"ten\""
+    },
+    "period": {
+      "ui:description": "",
+      "ui:enableMarkdownInDescription": true,
+      "ui:path": [
+        "period"
+      ],
+      "ui:widget": "radio"
+    },
+    "hide_a": {
+      "ui:description": "",
+      "ui:enableMarkdownInDescription": true,
+      "ui:path": [
+        "hide_a"
+      ]
+    },
+    "field_a": {
+      "ui:description": "",
+      "ui:enableMarkdownInDescription": true,
+      "ui:path": [
+        "field_a"
+      ],
+      "ui:columns": 8,
+      "ui:hideif": "=hide_a = true"
+    },
+    "field_b": {
+      "ui:description": "",
+      "ui:enableMarkdownInDescription": true,
+      "ui:path": [
+        "field_b"
+      ],
+      "ui:columns": 8
+    },
+    "ui:templateMode": "blacklist"
+  }
+}

@@ -56,14 +56,16 @@ export function CustomObjectFieldTemplate<
         {description}
         {layout
           ? Object.keys(layout).map(rowId => {
-              const itemNames: string[] = layout[rowId];
+              const itemNames: string[] = layout[rowId].filter(
+                (name: string) => !properties.find(p => p.name === name)?.hidden
+              );
               const items = itemNames.map(name => {
                 return properties.find(p => p.name === name);
               });
               const gridTemplateColumns = computeGridTemplate(
                 itemNames.map(name => uiSchema?.[name]?.['ui:columns'])
               );
-              return items.some(i => !i?.hidden) ? (
+              return items.length > 0 ? (
                 <div className="row pc-row" style={{ gridTemplateColumns }} key={`pc-row-${rowId}`}>
                   {items.map((item, index) => {
                     return <div key={`pc-col-${item?.name}-${index}`}>{item?.content}</div>;
