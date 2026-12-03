@@ -529,6 +529,10 @@ export const de = {
   editableData: {
     treeView: 'Baumansicht',
     editJson: 'JSON bearbeiten',
+    showEmptyResults: 'Leere Service-Ergebnisse anzeigen',
+    showEmptyResultsTooltip: 'Ohne Haken werden leere result_…-Felder ausgeblendet',
+    expandAll: 'Alle ausklappen',
+    collapseAll: 'Alle einklappen',
     saveSuccess: 'JSON-Schema erfolgreich gespeichert',
     saveError: 'JSON-Schema konnte nicht gespeichert werden. Bitte versuche es erneut',
     noValidJson: 'Kein gültiges JSON',

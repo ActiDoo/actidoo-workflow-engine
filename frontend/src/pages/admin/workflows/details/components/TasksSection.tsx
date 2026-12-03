@@ -25,6 +25,7 @@ const AdminWorkflowDetailsTasksSection: React.FC = () => {
 
   const [selectedTask, setSelectedTask] = useState<TaskItem | undefined>(undefined);
   const [tasks, setSelectedTasks] = useState<TaskItem[] | undefined>(undefined);
+  const [showEmptyResults, setShowEmptyResults] = useState(false);
   const data = useSelector((state: State) => state.data[WeDataKey.ADMIN_TASKS_OF_WORKFLOW]);
 
   useEffect(() => {
@@ -106,6 +107,8 @@ const AdminWorkflowDetailsTasksSection: React.FC = () => {
               <WeEditableDataSection
                 taskId={selectedTask.id}
                 data={selectedTask?.data}
+                showEmptyResults={showEmptyResults}
+                onShowEmptyResultsChange={setShowEmptyResults}
                 key={selectedTask.id}
               />
             </>

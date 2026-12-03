@@ -525,6 +525,10 @@ export const en = {
   editableData: {
     treeView: 'Tree view',
     editJson: 'Edit JSON',
+    showEmptyResults: 'Show empty service results',
+    showEmptyResultsTooltip: 'When unchecked, empty result_… fields are hidden',
+    expandAll: 'Expand all',
+    collapseAll: 'Collapse all',
     saveSuccess: 'JSON Schema successfully saved',
     saveError: 'Could not save JSON Schema. Please try again',
     noValidJson: 'No valid JSON',
