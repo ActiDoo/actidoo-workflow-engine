@@ -300,6 +300,8 @@ Set `SENTRY_DSN` to report unhandled exceptions to Sentry; `SENTRY_TRACES_SAMPLE
 
 When a service function raises — say `post_expense` cannot reach O365 — its task becomes an [erroneous task](glossary.md#erroneous-task): the branch stops, other branches continue, the workflow owners (`expense-admin`) get a mail at once, and admins and owners get the daily reminder until it is fixed. Members of `wf-admin` and the workflow owners find these under Admin, "Erroneous Running Tasks". Opening the task shows the recorded stack trace, lets you edit the task data, and offers "Try again", which reruns the task; on success the workflow instance continues. A changed service function is picked up at the next run without redeploying instances, because only BPMN and forms are frozen into an instance.
 
+The task data opens as an expanded tree. It hides service results without a return value (`result_<task id>` with `null`) until you tick "Show empty service results", which only appears when the task data contains such a result; the choice stays while you switch tasks of the instance and is reset when you leave the page. A form field whose key starts with `result_` is hidden the same way while its value is `null`. "Edit JSON" always shows and saves the complete task data.
+
 ## Related
 
 - [Workflow project](workflow-project.md) — create the extension and its image

@@ -9,13 +9,17 @@ const valueClassName = (value: unknown): string => {
   return 'text-blue-700';
 };
 
-const JsonNode: React.FC<{ name: string; value: unknown }> = ({ name, value }) => {
+const JsonNode: React.FC<{ name: string; value: unknown; expanded: boolean }> = ({
+  name,
+  value,
+  expanded,
+}) => {
   const label = <span className="text-purple-800">{name}: </span>;
 
   if (value !== null && typeof value === 'object') {
     const entries = Object.entries(value);
     return (
-      <details>
+      <details open={expanded}>
         <summary className="cursor-pointer">
           {label}
           <span className="text-neutral-500">
@@ -24,7 +28,7 @@ const JsonNode: React.FC<{ name: string; value: unknown }> = ({ name, value }) =
         </summary>
         <div className="ml-4">
           {entries.map(([key, child]) => (
-            <JsonNode key={key} name={key} value={child} />
+            <JsonNode key={key} name={key} value={child} expanded={expanded} />
           ))}
         </div>
       </details>
@@ -39,10 +43,12 @@ const JsonNode: React.FC<{ name: string; value: unknown }> = ({ name, value }) =
   );
 };
 
-export const WeJsonTree: React.FC<{ data: unknown }> = ({ data }) => (
+export const WeJsonTree: React.FC<{ data: unknown; expanded: boolean }> = ({ data, expanded }) => (
   <div className="mt-2 font-mono text-sm p-2 max-h-[30rem] overflow-auto border border-solid border-[color:var(--sapField_BorderColor)] rounded-[var(--sapField_BorderCornerRadius)] bg-[var(--sapField_Background)]">
     {data !== null && typeof data === 'object' ? (
-      Object.entries(data).map(([key, value]) => <JsonNode key={key} name={key} value={value} />)
+      Object.entries(data).map(([key, value]) => (
+        <JsonNode key={key} name={key} value={value} expanded={expanded} />
+      ))
     ) : (
       <span className={valueClassName(data)}>{JSON.stringify(data)}</span>
     )}

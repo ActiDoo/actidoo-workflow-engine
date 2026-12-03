@@ -7,6 +7,19 @@ releases correspond to the git tags of this repository.
 
 ## [Unreleased]
 
+### Changed
+
+- **When** an administrator looks at the task data on the admin details page
+  of an instance or a task:
+  - Before: the data opened as JSON text, also showing every service result
+    without a return value as `result_<task id>: null`. The tree view started
+    collapsed.
+  - Now: the data opens as a fully expanded tree with buttons to collapse and
+    expand all levels. Empty service results are hidden unless "Show empty
+    service results" is ticked; the checkbox only appears when the task data
+    contains such results. The choice stays while switching tasks and is reset
+    when the page is left. "Edit JSON" still shows and saves the complete data.
+
 ## [0.1.48] - 2026-11-27
 
 ### Fixed

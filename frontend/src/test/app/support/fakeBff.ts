@@ -17,6 +17,7 @@ interface FakeTask {
   title: string;
   instanceId: string;
   assignedUserId: string | null;
+  data?: object;
 }
 
 interface FakeInstance {
@@ -55,6 +56,7 @@ export const createFakeBff = (options: FakeBffOptions) => {
       state_ready: true,
       created_at: new Date('2026-01-01T09:00:00Z'),
       assigned_user: userById(task.assignedUserId),
+      data: task.data,
       workflow_instance: instance
         ? { id: instance.id, name: instance.name, title: instance.title }
         : undefined,
@@ -94,7 +96,11 @@ export const createFakeBff = (options: FakeBffOptions) => {
 
       case 'POST admin/all_tasks': {
         const wanted = queryParams?.f_id;
-        const items = tasks.filter(task => !wanted || task.id === wanted).map(taskItem);
+        const instanceId = queryParams?.f_workflow_instance___id;
+        const items = tasks
+          .filter(task => !wanted || task.id === wanted)
+          .filter(task => !instanceId || task.instanceId === instanceId)
+          .map(taskItem);
         return { data: { ITEMS: items, COUNT: items.length }, response: 200 };
       }
 

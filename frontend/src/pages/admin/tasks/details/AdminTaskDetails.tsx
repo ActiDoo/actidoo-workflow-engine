@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: Apache-2.0
 // Copyright (c) 2025 ActiDoo GmbH
 
-import React, { useEffect } from 'react';
+import React, { useEffect, useState } from 'react';
 import { PcDetailsPage } from '@/ui5-components';
 import { ObjectPageSection, Title, TitleLevel } from '@ui5/webcomponents-react';
 import '@ui5/webcomponents-icons/dist/synchronize';
@@ -23,6 +23,7 @@ const AdminTaskDetails: React.FC = () => {
   const { t } = useTranslation();
   const { taskId } = useParams();
   const dispatch = useDispatch();
+  const [showEmptyResults, setShowEmptyResults] = useState(false);
 
   const data = useSelector(
     (state: State) => state.data[WeDataKey.ADMIN_ALL_TASKS]
@@ -87,7 +88,12 @@ const AdminTaskDetails: React.FC = () => {
         titleText={t('admin.data')}>
         <Title level={TitleLevel.H4}>{t('admin.data')}</Title>
         <div className="bg-white p-4 rounded mt-2">
-          <WeEditableDataSection taskId={taskId} data={data?.data} />
+          <WeEditableDataSection
+            taskId={taskId}
+            data={data?.data}
+            showEmptyResults={showEmptyResults}
+            onShowEmptyResultsChange={setShowEmptyResults}
+          />
         </div>
       </ObjectPageSection>
       <ObjectPageSection
