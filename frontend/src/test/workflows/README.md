@@ -40,5 +40,5 @@ regenerated.
    `my_list_0_number_a`), `addListRow(label)`, `selectOption(key, label)`,
    `uploadFile(key, file)`, `submit()` and the `submitted` spy. Fill fields with
    `field(key).fill(value)`, check hide-if with `expect.element(field(key)).toBeVisible()`
-   / `.not.toBeVisible()`. The submit payload equals the request body of
+   / `.not.toBeInTheDocument()`. The submit payload equals the request body of
    `POST user/submit_task_data`.

@@ -99,9 +99,8 @@ export const renderTaskForm = (
   );
 
   // A form field by its rjsf id ("root_<key>", inside lists "root_<list>_<index>_<key>") —
-  // stable, unlike display labels. A field hidden by hide-if is still in the DOM as
-  // <input type="hidden"> under the same id, so `expect.element(field(key)).toBeVisible()`
-  // tells visible from hidden.
+  // stable, unlike display labels. A field hidden by hide-if is not rendered, so
+  // `expect.element(field(key)).not.toBeInTheDocument()` tells hidden from visible.
   const field = (key: string): Locator => page.getById(`root_${key}`);
 
   // Clicks "Add" on the dynamic list with the given label (ui:label in the uischema). The

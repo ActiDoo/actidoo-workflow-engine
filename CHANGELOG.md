@@ -7,6 +7,15 @@ releases correspond to the git tags of this repository.
 
 ## [Unreleased]
 
+### Fixed
+
+- **When** a field in a form row is hidden by its `hide-if`:
+  - Before: it kept its space in the row, and the visible fields stayed in
+    place next to a gap.
+  - Now: it takes no space, as in the Modeler preview. The visible fields
+    move left; fields without a width share the free space, a field with a
+    width keeps it.
+
 ## [0.1.48] - 2026-11-27
 
 ### Fixed
