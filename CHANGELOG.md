@@ -7,6 +7,15 @@ releases correspond to the git tags of this repository.
 
 ## [Unreleased]
 
+### Added
+
+- **When** a service task needs the completion date of a task that ran more
+  than once, for example in a rework cycle:
+  - Before: `get_task_completion_day` and `get_task_completion_datetime`
+    always returned the date of the first run.
+  - Now: `occurrence="last"` returns the date of the last completed run.
+    Without it, the first run is used as before.
+
 ## [0.1.48] - 2026-11-27
 
 ### Fixed

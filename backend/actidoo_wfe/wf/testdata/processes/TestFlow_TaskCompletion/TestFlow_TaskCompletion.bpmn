@@ -1,0 +1,134 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<bpmn:definitions xmlns:bpmn="http://www.omg.org/spec/BPMN/20100524/MODEL" xmlns:bpmndi="http://www.omg.org/spec/BPMN/20100524/DI" xmlns:dc="http://www.omg.org/spec/DD/20100524/DC" xmlns:zeebe="http://camunda.org/schema/zeebe/1.0" xmlns:di="http://www.omg.org/spec/DD/20100524/DI" xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance" id="Definitions_tc" targetNamespace="http://bpmn.io/schema/bpmn">
+  <bpmn:collaboration id="Collaboration_tc">
+    <bpmn:participant id="Participant_tc" name="Task completion" processRef="TestFlow_TaskCompletion" />
+  </bpmn:collaboration>
+  <bpmn:process id="TestFlow_TaskCompletion" name="Task completion" isExecutable="true">
+    <bpmn:laneSet id="LaneSet_tc">
+      <bpmn:lane id="InitLane" name="Init Lane">
+        <bpmn:extensionElements>
+          <zeebe:properties>
+            <zeebe:property name="initiator" value="true" />
+          </zeebe:properties>
+        </bpmn:extensionElements>
+        <bpmn:flowNodeRef>StartEvent_tc</bpmn:flowNodeRef>
+        <bpmn:flowNodeRef>Form010_Request</bpmn:flowNodeRef>
+        <bpmn:flowNodeRef>Form020_Review</bpmn:flowNodeRef>
+        <bpmn:flowNodeRef>Gateway_rework</bpmn:flowNodeRef>
+        <bpmn:flowNodeRef>ReportCompletion</bpmn:flowNodeRef>
+        <bpmn:flowNodeRef>Form030_Dates</bpmn:flowNodeRef>
+        <bpmn:flowNodeRef>EndEvent_tc</bpmn:flowNodeRef>
+      </bpmn:lane>
+    </bpmn:laneSet>
+    <bpmn:startEvent id="StartEvent_tc">
+      <bpmn:outgoing>Flow_start_request</bpmn:outgoing>
+    </bpmn:startEvent>
+    <bpmn:userTask id="Form010_Request" name="Request">
+      <bpmn:incoming>Flow_start_request</bpmn:incoming>
+      <bpmn:incoming>Flow_rework</bpmn:incoming>
+      <bpmn:outgoing>Flow_request_review</bpmn:outgoing>
+    </bpmn:userTask>
+    <bpmn:userTask id="Form020_Review" name="Review">
+      <bpmn:incoming>Flow_request_review</bpmn:incoming>
+      <bpmn:outgoing>Flow_review_gateway</bpmn:outgoing>
+    </bpmn:userTask>
+    <bpmn:exclusiveGateway id="Gateway_rework" name="Rework?" default="Flow_approved">
+      <bpmn:incoming>Flow_review_gateway</bpmn:incoming>
+      <bpmn:outgoing>Flow_rework</bpmn:outgoing>
+      <bpmn:outgoing>Flow_approved</bpmn:outgoing>
+    </bpmn:exclusiveGateway>
+    <bpmn:serviceTask id="ReportCompletion" name="Report completion dates">
+      <bpmn:extensionElements>
+        <zeebe:taskDefinition type="report_completion" />
+      </bpmn:extensionElements>
+      <bpmn:incoming>Flow_approved</bpmn:incoming>
+      <bpmn:outgoing>Flow_report_dates</bpmn:outgoing>
+    </bpmn:serviceTask>
+    <bpmn:userTask id="Form030_Dates" name="Completion dates">
+      <bpmn:incoming>Flow_report_dates</bpmn:incoming>
+      <bpmn:outgoing>Flow_dates_end</bpmn:outgoing>
+    </bpmn:userTask>
+    <bpmn:endEvent id="EndEvent_tc">
+      <bpmn:incoming>Flow_dates_end</bpmn:incoming>
+    </bpmn:endEvent>
+    <bpmn:sequenceFlow id="Flow_start_request" sourceRef="StartEvent_tc" targetRef="Form010_Request" />
+    <bpmn:sequenceFlow id="Flow_request_review" sourceRef="Form010_Request" targetRef="Form020_Review" />
+    <bpmn:sequenceFlow id="Flow_review_gateway" sourceRef="Form020_Review" targetRef="Gateway_rework" />
+    <bpmn:sequenceFlow id="Flow_rework" name="yes" sourceRef="Gateway_rework" targetRef="Form010_Request">
+      <bpmn:conditionExpression xsi:type="bpmn:tFormalExpression">=rework = true</bpmn:conditionExpression>
+    </bpmn:sequenceFlow>
+    <bpmn:sequenceFlow id="Flow_approved" name="no" sourceRef="Gateway_rework" targetRef="ReportCompletion" />
+    <bpmn:sequenceFlow id="Flow_report_dates" sourceRef="ReportCompletion" targetRef="Form030_Dates" />
+    <bpmn:sequenceFlow id="Flow_dates_end" sourceRef="Form030_Dates" targetRef="EndEvent_tc" />
+  </bpmn:process>
+  <bpmndi:BPMNDiagram id="BPMNDiagram_tc">
+    <bpmndi:BPMNPlane id="BPMNPlane_tc" bpmnElement="Collaboration_tc">
+      <bpmndi:BPMNShape id="Participant_tc_di" bpmnElement="Participant_tc" isHorizontal="true">
+        <dc:Bounds x="100" y="60" width="1010" height="260" />
+      </bpmndi:BPMNShape>
+      <bpmndi:BPMNShape id="InitLane_di" bpmnElement="InitLane" isHorizontal="true">
+        <dc:Bounds x="130" y="60" width="980" height="260" />
+      </bpmndi:BPMNShape>
+      <bpmndi:BPMNShape id="StartEvent_tc_di" bpmnElement="StartEvent_tc">
+        <dc:Bounds x="180" y="202" width="36" height="36" />
+      </bpmndi:BPMNShape>
+      <bpmndi:BPMNShape id="Form010_Request_di" bpmnElement="Form010_Request">
+        <dc:Bounds x="260" y="180" width="100" height="80" />
+      </bpmndi:BPMNShape>
+      <bpmndi:BPMNShape id="Form020_Review_di" bpmnElement="Form020_Review">
+        <dc:Bounds x="410" y="180" width="100" height="80" />
+      </bpmndi:BPMNShape>
+      <bpmndi:BPMNShape id="Gateway_rework_di" bpmnElement="Gateway_rework" isMarkerVisible="true">
+        <dc:Bounds x="565" y="195" width="50" height="50" />
+        <bpmndi:BPMNLabel>
+          <dc:Bounds x="567" y="252" width="46" height="14" />
+        </bpmndi:BPMNLabel>
+      </bpmndi:BPMNShape>
+      <bpmndi:BPMNShape id="ReportCompletion_di" bpmnElement="ReportCompletion">
+        <dc:Bounds x="670" y="180" width="100" height="80" />
+      </bpmndi:BPMNShape>
+      <bpmndi:BPMNShape id="Form030_Dates_di" bpmnElement="Form030_Dates">
+        <dc:Bounds x="830" y="180" width="100" height="80" />
+      </bpmndi:BPMNShape>
+      <bpmndi:BPMNShape id="EndEvent_tc_di" bpmnElement="EndEvent_tc">
+        <dc:Bounds x="992" y="202" width="36" height="36" />
+      </bpmndi:BPMNShape>
+      <bpmndi:BPMNEdge id="Flow_start_request_di" bpmnElement="Flow_start_request">
+        <di:waypoint x="216" y="220" />
+        <di:waypoint x="260" y="220" />
+      </bpmndi:BPMNEdge>
+      <bpmndi:BPMNEdge id="Flow_request_review_di" bpmnElement="Flow_request_review">
+        <di:waypoint x="360" y="220" />
+        <di:waypoint x="410" y="220" />
+      </bpmndi:BPMNEdge>
+      <bpmndi:BPMNEdge id="Flow_review_gateway_di" bpmnElement="Flow_review_gateway">
+        <di:waypoint x="510" y="220" />
+        <di:waypoint x="565" y="220" />
+      </bpmndi:BPMNEdge>
+      <bpmndi:BPMNEdge id="Flow_rework_di" bpmnElement="Flow_rework">
+        <di:waypoint x="590" y="195" />
+        <di:waypoint x="590" y="110" />
+        <di:waypoint x="310" y="110" />
+        <di:waypoint x="310" y="180" />
+        <bpmndi:BPMNLabel>
+          <dc:Bounds x="441" y="92" width="18" height="14" />
+        </bpmndi:BPMNLabel>
+      </bpmndi:BPMNEdge>
+      <bpmndi:BPMNEdge id="Flow_approved_di" bpmnElement="Flow_approved">
+        <di:waypoint x="615" y="220" />
+        <di:waypoint x="670" y="220" />
+        <bpmndi:BPMNLabel>
+          <dc:Bounds x="636" y="202" width="13" height="14" />
+        </bpmndi:BPMNLabel>
+      </bpmndi:BPMNEdge>
+      <bpmndi:BPMNEdge id="Flow_report_dates_di" bpmnElement="Flow_report_dates">
+        <di:waypoint x="770" y="220" />
+        <di:waypoint x="830" y="220" />
+      </bpmndi:BPMNEdge>
+      <bpmndi:BPMNEdge id="Flow_dates_end_di" bpmnElement="Flow_dates_end">
+        <di:waypoint x="930" y="220" />
+        <di:waypoint x="992" y="220" />
+      </bpmndi:BPMNEdge>
+    </bpmndi:BPMNPlane>
+  </bpmndi:BPMNDiagram>
+</bpmn:definitions>

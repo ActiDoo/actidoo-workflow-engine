@@ -1,0 +1,62 @@
+{
+  "components": [
+    {
+      "text": "## Completion of **Request**\n\nFirst and last run.",
+      "type": "text",
+      "layout": {
+        "row": "Row_intro",
+        "columns": null
+      },
+      "id": "Field_intro"
+    },
+    {
+      "label": "First run – day",
+      "type": "textfield",
+      "layout": {
+        "row": "Row_first",
+        "columns": null
+      },
+      "id": "Field_first_day",
+      "key": "first_day",
+      "disabled": true
+    },
+    {
+      "label": "First run – date and time",
+      "type": "textfield",
+      "layout": {
+        "row": "Row_first",
+        "columns": null
+      },
+      "id": "Field_first_datetime",
+      "key": "first_datetime",
+      "disabled": true
+    },
+    {
+      "label": "Last run – day",
+      "type": "textfield",
+      "layout": {
+        "row": "Row_last",
+        "columns": null
+      },
+      "id": "Field_last_day",
+      "key": "last_day",
+      "disabled": true
+    },
+    {
+      "label": "Last run – date and time",
+      "type": "textfield",
+      "layout": {
+        "row": "Row_last",
+        "columns": null
+      },
+      "id": "Field_last_datetime",
+      "key": "last_datetime",
+      "disabled": true
+    }
+  ],
+  "type": "default",
+  "id": "Form030_Dates",
+  "executionPlatform": "Camunda Cloud",
+  "executionPlatformVersion": "8.4.0",
+  "schemaVersion": 16
+}

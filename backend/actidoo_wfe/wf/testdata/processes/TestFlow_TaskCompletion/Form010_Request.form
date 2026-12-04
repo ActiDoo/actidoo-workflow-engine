@@ -1,0 +1,18 @@
+{
+  "components": [
+    {
+      "text": "## Request\n\nSubmit this form, then send it back for rework in **Review** as often as you like. After approval the completion dates of the first and the last run are shown.",
+      "type": "text",
+      "layout": {
+        "row": "Row_intro",
+        "columns": null
+      },
+      "id": "Field_intro"
+    }
+  ],
+  "type": "default",
+  "id": "Form010_Request",
+  "executionPlatform": "Camunda Cloud",
+  "executionPlatformVersion": "8.4.0",
+  "schemaVersion": 16
+}
