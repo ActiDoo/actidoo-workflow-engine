@@ -7,6 +7,16 @@ releases correspond to the git tags of this repository.
 
 ## [Unreleased]
 
+### Changed
+
+- **When** a user wants to see the workflow statistics or the build numbers:
+  - Before: both pages were only linked in the admin menu. The help page sat
+    behind a question-mark icon.
+  - Now: the help page is the "Information" page behind an info icon, with the
+    tabs "Help", "Statistics", "System Information" and "Third-party
+    components", visible to every user. The statistics graph is only shown to
+    admins and workflow owners.
+
 ## [0.1.48] - 2026-11-27
 
 ### Fixed

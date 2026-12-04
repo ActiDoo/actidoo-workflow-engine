@@ -7,7 +7,6 @@ import { useDispatch, useSelector } from 'react-redux';
 import { State } from '@/store';
 import { WeDataKey } from '@/store/generic-data/setup';
 import { getRequest } from '@/store/generic-data/actions';
-import { PcDynamicPage } from '@/ui5-components';
 import { environment } from '@/environment';
 import { AnalyticalTable } from '@ui5/webcomponents-react';
 import { useTranslation } from '@/i18n';
@@ -23,10 +22,7 @@ const AdminInfo: React.FC = () => {
   }, []);
 
   return (
-    <PcDynamicPage
-      header={{ title: t('navigation.systemInformation') }}
-      showHideHeaderButton={false}
-      headerContentPinnable={false}>
+    <div className="max-w-5xl pb-6">
       <AnalyticalTable
         className="mb-4"
         columns={[
@@ -51,7 +47,7 @@ const AdminInfo: React.FC = () => {
           },
         ]}
       />
-    </PcDynamicPage>
+    </div>
   );
 };
 

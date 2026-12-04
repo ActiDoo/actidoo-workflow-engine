@@ -117,6 +117,42 @@ export const createFakeBff = (options: FakeBffOptions) => {
         return { data: taskItem(task), response: 200 };
       }
 
+      case 'GET user/statistics':
+        return {
+          data: {
+            workflows: [...new Set(instances.map(instance => instance.name))].map(name => ({
+              name,
+              title: name,
+              active_instances: instances.filter(instance => instance.name === name).length,
+              completed_instances: 0,
+              estimated_saved_mins_per_instance: 0,
+              estimated_instances_per_year: 0,
+              estimated_savings_per_year: 0,
+            })),
+          },
+          response: 200,
+        };
+
+      case 'POST admin/statistics_information':
+        return {
+          data: {
+            ITEMS: instances
+              .filter(instance =>
+                currentUser.workflows_the_user_is_admin_for.includes(instance.name)
+              )
+              .map(instance => ({
+                id: instance.id,
+                name: instance.name,
+                title: instance.title,
+                created_at: '2026-01-01T09:00:00Z',
+              })),
+          },
+          response: 200,
+        };
+
+      case 'GET admin/system_information':
+        return { data: { build_number: 'backend-sha' }, response: 200 };
+
       default:
         throw new Error(`fake BFF: no handler for ${route}`);
     }

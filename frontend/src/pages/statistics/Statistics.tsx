@@ -3,7 +3,7 @@
 
 import React, { useEffect, useState } from 'react';
 import '@/pages/tasks/Tasks.scss';
-import { PcArrowLink, PcDynamicPage } from '@/ui5-components';
+import { PcArrowLink } from '@/ui5-components';
 import { WeDataKey } from '@/store/generic-data/setup';
 import { getRequest } from '@/store/generic-data/actions';
 import { useDispatch, useSelector } from 'react-redux';
@@ -33,23 +33,27 @@ const Statistics: React.FC = () => {
   });
 
   const data = useSelector((state: State) => state.data[key]);
+  const loginState = useSelector((state: State) => state.auth.loginState.data);
+  const user = useSelector((state: State) => state.data['wfe-user']?.data);
+  const showGraph =
+    loginState?.can_access_wf_admin === true ||
+    (user?.workflows_the_user_is_admin_for?.length ?? 0) > 0;
 
   useEffect(() => {
     dispatch(getRequest(key));
   }, []);
 
   return (
-    <PcDynamicPage
-      header={{ title: t('statistics.title') }}
-      showHideHeaderButton={false}
-      headerContentPinnable={false}>
-      <Graph
-        workflows={graphData}
-        startSetter={setStartDate}
-        endSetter={setEndDate}
-        startDate={startDate}
-        endDate={endDate}
-      />
+    <div className="pb-6">
+      {showGraph && (
+        <Graph
+          workflows={graphData}
+          startSetter={setStartDate}
+          endSetter={setEndDate}
+          startDate={startDate}
+          endDate={endDate}
+        />
+      )}
 
       <AnalyticalTable
         className="mb-4"
@@ -140,7 +144,7 @@ const Statistics: React.FC = () => {
         data={data?.data?.workflows ?? []}
         visibleRowCountMode="Auto"
       />
-    </PcDynamicPage>
+    </div>
   );
 };
 

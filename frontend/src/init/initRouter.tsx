@@ -131,11 +131,6 @@ const Wrapper: React.FC = () => {
       { title: t('navigation.numberRanges'), to: '/admin/number-ranges' },
     ];
 
-    if (loginState?.can_access_wf_admin) {
-      subNav.push({ title: t('navigation.statistics'), to: '/statistics' });
-      subNav.push({ title: t('navigation.systemInformation'), to: '/admin/sysinfo' });
-    }
-
     navigation.push({
       title: t('navigation.admin'),
       activeRoute: '/admin',
@@ -238,7 +233,6 @@ const router = createBrowserRouter(
           <Route path="all" element={<MyWorkflowsAll />} errorElement={<PcErrorView />} />
         </Route>
 
-        <Route path="/statistics" element={<Statistics />} errorElement={<PcErrorView />} />
         <Route
           path="/statistics/overview/:name"
           element={<AdminWorkflowDiagram />}
@@ -308,7 +302,6 @@ const router = createBrowserRouter(
           }
           errorElement={<PcErrorView />}
         />
-        <Route path="/admin/sysinfo" element={<AdminInfo />} errorElement={<PcErrorView />} />
         <Route
           path="/admin/number-ranges"
           element={<AdminNumberRanges />}
@@ -332,6 +325,8 @@ const router = createBrowserRouter(
         <Route path="/about" element={<About />} errorElement={<PcErrorView />}>
           <Route index element={<Navigate to="help" replace />} />
           <Route path="help" element={<AboutHelp />} errorElement={<PcErrorView />} />
+          <Route path="statistics" element={<Statistics />} errorElement={<PcErrorView />} />
+          <Route path="system" element={<AdminInfo />} errorElement={<PcErrorView />} />
           <Route path="notices" element={<AboutNotices />} errorElement={<PcErrorView />} />
         </Route>
         <Route path="/data" element={<DataModels />} errorElement={<PcErrorView />} />
