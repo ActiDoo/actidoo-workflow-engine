@@ -7,7 +7,7 @@ export const en = {
     appTitle: 'Workflow Engine',
     signOut: 'Sign out',
     settings: 'Settings',
-    about: 'Help',
+    about: 'Information',
   },
   navigation: {
     tasks: 'Tasks',
@@ -437,7 +437,6 @@ export const en = {
     cancelledBy: 'Cancelled by',
   },
   statistics: {
-    title: 'Workflow Statistics',
     sumForAll: 'Sum for all workflows listed below',
     activeInstances: 'Active instances',
     completedInstances: 'Completed Instances',
@@ -532,10 +531,10 @@ export const en = {
     saveChanges: 'Save changes',
   },
   about: {
-    title: 'Help',
+    title: 'Information',
     description: 'Information and license notices for this application.',
     help: {
-      tab: 'General',
+      tab: 'Help',
       fallback: 'No help text has been configured for this application yet.',
     },
     openRawNotices: 'Open third-party notices (raw)',

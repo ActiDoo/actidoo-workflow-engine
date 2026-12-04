@@ -36,7 +36,7 @@ Model the process in the Camunda Modeler (Camunda 8 profile) and save it into th
 
 To rename a workflow, change only the process name; keep the process id and the folder name. The process id is the workflow's identity: a new id is a new workflow, and the existing instances and their statistics stay with the old one.
 
-Every instance stores the title it was started with. The admin workflow and task lists show that stored title, so after a rename older instances appear under the old name and newer ones under the new name. The statistics page counts per workflow: the table and the graph add up old and new instances and show them under the current name. The current name takes effect after a backend restart, because the title is cached.
+Every instance stores the title it was started with. The admin workflow and task lists show that stored title, so after a rename older instances appear under the old name and newer ones under the new name. The statistics page (a tab of the information page behind the info icon in the header) counts per workflow: the table and the graph add up old and new instances and show them under the current name. The graph is shown only to admins and workflow owners and covers only the workflows they administer. The current name takes effect after a backend restart, because the title is cached.
 
 ### Lanes, roles and ownership
 

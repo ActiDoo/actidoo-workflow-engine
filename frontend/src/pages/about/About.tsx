@@ -13,7 +13,7 @@ const About: React.FC = () => {
   const { t } = useTranslation();
   const navigate = useNavigate();
   const { pathname } = useLocation();
-  const selectedTab = pathname.includes('/notices') ? 'notices' : 'help';
+  const selectedTab = pathname.split('/')[2] ?? 'help';
 
   return (
     <PcDetailsPage
@@ -31,6 +31,24 @@ const About: React.FC = () => {
         aria-label={t('about.help.tab')}
         id="help"
         titleText={t('about.help.tab')}>
+        <Suspense>
+          <Outlet />
+        </Suspense>
+      </ObjectPageSection>
+      <ObjectPageSection
+        className="mt-8"
+        aria-label={t('navigation.statistics')}
+        id="statistics"
+        titleText={t('navigation.statistics')}>
+        <Suspense>
+          <Outlet />
+        </Suspense>
+      </ObjectPageSection>
+      <ObjectPageSection
+        className="mt-8"
+        aria-label={t('navigation.systemInformation')}
+        id="system"
+        titleText={t('navigation.systemInformation')}>
         <Suspense>
           <Outlet />
         </Suspense>

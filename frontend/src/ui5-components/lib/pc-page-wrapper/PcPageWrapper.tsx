@@ -7,7 +7,7 @@ import { NavLink, useNavigate } from 'react-router-dom';
 import { Bar, Text } from '@ui5/webcomponents-react';
 import '@ui5/webcomponents-icons/dist/journey-depart';
 import '@ui5/webcomponents-icons/dist/action-settings';
-import '@ui5/webcomponents-icons/dist/question-mark';
+import '@ui5/webcomponents-icons/dist/hint';
 
 import { PcIconButton } from '@/ui5-components/lib/pc-icon-button/PcIconButton';
 import '@/ui5-components/lib/pc-page-wrapper/PcPageWrapper.styles';
@@ -78,7 +78,7 @@ export const PcPageWrapper: React.FC<PcPageWrapperProps> = props => {
       {props.user ? <Text className="whitespace-nowrap hidden xl:inline">{props.user}</Text> : null}
       {props.helpRoute && (
         <PcIconButton
-          icon="question-mark"
+          icon="hint"
           tooltip={t('layout.about')}
           onClick={() => {
             if (props.helpRoute) {
