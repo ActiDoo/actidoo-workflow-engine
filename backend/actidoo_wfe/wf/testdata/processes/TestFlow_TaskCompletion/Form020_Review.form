@@ -1,0 +1,19 @@
+{
+  "components": [
+    {
+      "label": "Send back for rework",
+      "type": "checkbox",
+      "layout": {
+        "row": "Row_rework",
+        "columns": null
+      },
+      "id": "Field_rework",
+      "key": "rework"
+    }
+  ],
+  "type": "default",
+  "id": "Form020_Review",
+  "executionPlatform": "Camunda Cloud",
+  "executionPlatformVersion": "8.4.0",
+  "schemaVersion": 16
+}

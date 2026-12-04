@@ -15,7 +15,7 @@ import re
 from collections import defaultdict
 from datetime import datetime, timezone
 from io import BytesIO
-from typing import Callable
+from typing import Callable, Literal
 from uuid import UUID
 from zoneinfo import ZoneInfo
 
@@ -94,8 +94,12 @@ class ServiceTaskHelper:
                 return task
         return None
 
-    def _get_db_task(self, bpmn_task_id) -> WorkflowInstanceTask:
-        spiff_task = self.get_task(bpmn_task_id=bpmn_task_id)
+    def _get_db_task(self, bpmn_task_id, occurrence: Literal["first", "last"] = "first") -> WorkflowInstanceTask:
+        if occurrence == "last":
+            completed = [task for task in self.workflow.get_tasks(state=TaskState.COMPLETED) if task.task_spec.bpmn_id == bpmn_task_id]
+            spiff_task = max(completed, key=lambda task: task.last_state_change, default=None)
+        else:
+            spiff_task = self.get_task(bpmn_task_id=bpmn_task_id)
         if not spiff_task:
             raise TaskNotFoundException(f"{bpmn_task_id} not found")
 
@@ -105,9 +109,9 @@ class ServiceTaskHelper:
 
         return db_task
 
-    def get_task_completion_day(self, bpmn_task_id) -> str:
+    def get_task_completion_day(self, bpmn_task_id, occurrence: Literal["first", "last"] = "first") -> str:
         try:
-            datetime_obj = self._get_db_task(bpmn_task_id).completed_at
+            datetime_obj = self._get_db_task(bpmn_task_id, occurrence).completed_at
             # timing problem: "completed_at" may not be written into the database, yet.
             # Use now() in such a case.:
             if not datetime_obj:
@@ -124,9 +128,9 @@ class ServiceTaskHelper:
             log.exception(f"{type(error).__name__}: {error.args}")
             return "??.??.????"
 
-    def get_task_completion_datetime(self, bpmn_task_id) -> str:
+    def get_task_completion_datetime(self, bpmn_task_id, occurrence: Literal["first", "last"] = "first") -> str:
         try:
-            datetime_obj = self._get_db_task(bpmn_task_id).completed_at.replace(tzinfo=timezone.utc)  # timedate.replace will make the object timezone-aware
+            datetime_obj = self._get_db_task(bpmn_task_id, occurrence).completed_at.replace(tzinfo=timezone.utc)  # timedate.replace will make the object timezone-aware
             datetime_obj = datetime_obj.astimezone(ZoneInfo("Europe/Berlin"))
 
             # Format the date

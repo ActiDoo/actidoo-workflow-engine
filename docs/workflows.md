@@ -217,7 +217,7 @@ When the function raises, when no function of that name exists, or when the retu
 
 ### What the task helper offers
 
-`sth.task_data` is the running task's data dictionary; write it with `sth.set_task_data({...})` or `sth.set_task_data_key(key, value)`. Pass the BPMN task id (not the form file name) to the methods that take one.
+`sth.task_data` is the running task's data dictionary; write it with `sth.set_task_data({...})` or `sth.set_task_data_key(key, value)`. Pass the BPMN task id (not the form file name) to the methods that take one. When a task ran more than once, for example in a rework cycle, `get_task_completion_day` and `get_task_completion_datetime` use its first run; pass `occurrence="last"` for the last completed run.
 
 | Group | Key methods |
 |---|---|
