@@ -7,6 +7,13 @@ releases correspond to the git tags of this repository.
 
 ## [Unreleased]
 
+### Fixed
+
+- **When** a user scrolls a task form with a dynamic list or a file upload:
+  - Before: the label on the frame of the list or upload slid over the
+    buttons at the bottom of the task.
+  - Now: the buttons stay on top.
+
 ## [0.1.48] - 2026-11-27
 
 ### Fixed
