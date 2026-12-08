@@ -27,7 +27,7 @@ export function getTableDataFromQueryParams(
   for (const key in queryParams) {
     if (key.includes('f_')) {
       // debugger;
-      filter[key.replace('f_', '')] = queryParams[key];
+      filter[queryParamToAccessor(key.replace('f_', ''))] = queryParams[key];
     }
   }
   return [offset, search, filter, sortItem];

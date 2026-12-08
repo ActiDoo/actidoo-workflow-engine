@@ -4,6 +4,7 @@
 import React, { useEffect, useMemo, useState } from 'react';
 
 import { useDispatch, useSelector } from 'react-redux';
+import { useSearchParams } from 'react-router-dom';
 import { State } from '@/store';
 import { WeDataKey } from '@/store/generic-data/setup';
 import { getRequest, postRequest } from '@/store/generic-data/actions';
@@ -53,7 +54,10 @@ const MyWorkflowsAll: React.FC = () => {
   const loadingState = useSelectUiLoading(key, 'POST');
   const submittedFormLoading = useSelectUiLoading(WeDataKey.MY_USER_TASKS);
   const submittedTask = useSelectCurrentTask(selectedTaskId ?? undefined);
-  const [offset, search, filter, sort] = getTableDataFromQueryParams(data?.queryParams);
+  const [searchParams, setSearchParams] = useSearchParams();
+  const [offset, search, filter, sort] = getTableDataFromQueryParams(
+    Object.fromEntries(searchParams)
+  );
 
   const [tableData] = useAdditionalTableFunctions(
     environment.tableCount,
@@ -63,6 +67,13 @@ const MyWorkflowsAll: React.FC = () => {
     sort
   );
   const [showInstanceID, setShowInstanceID] = useState(false);
+
+  useEffect(() => {
+    const params = getQueryParamsFromTableData(tableData);
+    setSearchParams(Object.fromEntries(Object.entries(params).map(([k, v]) => [k, String(v)])), {
+      replace: true,
+    });
+  }, [tableData.loadData]);
 
   useEffect(() => {
     dispatch(
