@@ -7,6 +7,16 @@ releases correspond to the git tags of this repository.
 
 ## [Unreleased]
 
+### Fixed
+
+- **When** a user opens an entry from one of the lists "Workflows", "Tasks",
+  "Erroneous tasks" or "Users" in the admin area, or from "My workflows →
+  All", and goes back:
+  - Before: search, filters, sorting and page were reset.
+  - Now: the list comes back as it was left. The list state is part of the
+    address, so reloading the page keeps it and a filtered list can be
+    shared as a link.
+
 ## [0.1.48] - 2026-11-27
 
 ### Fixed

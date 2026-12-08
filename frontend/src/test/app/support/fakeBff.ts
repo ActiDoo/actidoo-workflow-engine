@@ -98,6 +98,22 @@ export const createFakeBff = (options: FakeBffOptions) => {
         return { data: { ITEMS: items, COUNT: items.length }, response: 200 };
       }
 
+      case 'POST admin/all_workflow_instances': {
+        const search = String(queryParams?.search ?? '').toLowerCase();
+        const items = instances
+          .filter(instance => instance.title.toLowerCase().includes(search))
+          .map(instance => ({
+            id: instance.id,
+            name: instance.name,
+            title: instance.title,
+            is_completed: false,
+            has_task_in_error_state: false,
+            created_by: currentUser,
+            created_at: new Date('2026-01-01T09:00:00Z'),
+          }));
+        return { data: { ITEMS: items, COUNT: items.length }, response: 200 };
+      }
+
       case 'POST admin/search_wf_users': {
         const search = String(
           (body as { search?: string } | undefined)?.search ?? ''

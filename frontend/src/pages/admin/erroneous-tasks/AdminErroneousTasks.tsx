@@ -4,6 +4,7 @@
 import React, { useEffect } from 'react';
 
 import { useDispatch, useSelector } from 'react-redux';
+import { useSearchParams } from 'react-router-dom';
 import { State } from '@/store';
 import { WeDataKey } from '@/store/generic-data/setup';
 import { postRequest } from '@/store/generic-data/actions';
@@ -29,7 +30,10 @@ const AdminErroneousTasks: React.FC = () => {
 
   const data = useSelector((state: State) => state.data[key]);
   const loadingState = useSelectUiLoading(key, 'POST');
-  const [offset, search, filter, sort] = getTableDataFromQueryParams(data?.queryParams);
+  const [searchParams, setSearchParams] = useSearchParams();
+  const [offset, search, filter, sort] = getTableDataFromQueryParams(
+    Object.fromEntries(searchParams)
+  );
   const finalFilter: StringDict = {
     ...filter,
     state_error: true,
@@ -42,6 +46,13 @@ const AdminErroneousTasks: React.FC = () => {
     finalFilter,
     sort
   );
+
+  useEffect(() => {
+    const params = getQueryParamsFromTableData(tableData);
+    setSearchParams(Object.fromEntries(Object.entries(params).map(([k, v]) => [k, String(v)])), {
+      replace: true,
+    });
+  }, [tableData.loadData]);
 
   useEffect(() => {
     dispatch(
