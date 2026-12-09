@@ -7,6 +7,15 @@ releases correspond to the git tags of this repository.
 
 ## [Unreleased]
 
+### Fixed
+
+- **When** a form sets a minimum or maximum (length) and the Camunda Modeler
+  saves it as text, e.g. `"maxLength": "10"`:
+  - Before: the form was rejected as a FEEL expression and the workflow did
+    not appear in the list of workflows to start.
+  - Now: numbers saved as text are read as numbers, and an empty value counts
+    as not set. FEEL expressions such as `"=limit"` are still rejected.
+
 ## [0.1.48] - 2026-11-27
 
 ### Fixed

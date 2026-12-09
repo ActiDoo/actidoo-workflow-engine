@@ -57,6 +57,32 @@ def test__backend_validation_enforces_the_limits(type_, validate, value, valid):
     assert (_errors(type_, value, **validate) is None) is valid
 
 
+@pytest.mark.parametrize(
+    "type_, keyword, schema_keyword, value, expected",
+    [
+        ("number", "min", "minimum", "-5", -5),
+        ("number", "max", "maximum", "10", 10),
+        ("number", "max", "maximum", "0.5", 0.5),
+        ("textfield", "minLength", "minLength", "2", 2),
+        ("textfield", "maxLength", "maxLength", " 11 ", 11),
+    ],
+)
+def test__numbers_saved_as_strings_are_accepted(type_, keyword, schema_keyword, value, expected):
+    assert _schema(type_, **{keyword: value})[schema_keyword] == expected
+
+
+@pytest.mark.parametrize("keyword", ["min", "max", "minLength", "maxLength"])
+def test__empty_strings_are_ignored(keyword):
+    schema = _schema("number", **{keyword: ""})
+    assert "minimum" not in schema and "maximum" not in schema
+    assert "minLength" not in schema and "maxLength" not in schema
+
+
+def test__fractional_length_is_rejected():
+    with pytest.raises(ValueError, match="maxLength"):
+        _schema("textfield", maxLength="10.5")
+
+
 @pytest.mark.parametrize("keyword", ["min", "max", "minLength", "maxLength"])
 def test__feel_expressions_are_rejected(keyword):
     with pytest.raises(ValueError, match="FEEL expressions are not supported"):

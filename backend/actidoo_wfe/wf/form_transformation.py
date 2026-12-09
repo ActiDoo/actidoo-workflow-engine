@@ -530,7 +530,9 @@ def _handle_validate(component, jsonschema, key):
         if value is None:
             continue
         if isinstance(value, str):
-            raise ValueError(f"field '{key}': FEEL expressions are not supported for '{camunda_keyword}' ({value!r})")
+            value = _parse_limit(key, camunda_keyword, value)
+            if value is None:
+                continue
         jsonschema["properties"][key][schema_keyword] = value
     if validate.get("pattern"):
         pattern = validate["pattern"]
@@ -539,6 +541,19 @@ def _handle_validate(component, jsonschema, key):
         except (TypeError, re.error) as error:
             raise ValueError(f"field '{key}': invalid pattern: {error}") from error
         jsonschema["properties"][key]["pattern"] = pattern
+
+
+def _parse_limit(key, camunda_keyword, value):
+    text = value.strip()
+    if not text:
+        return None
+    try:
+        if camunda_keyword in ("minLength", "maxLength"):
+            return int(text)
+        number = float(text)
+        return int(number) if number.is_integer() else number
+    except ValueError:
+        raise ValueError(f"field '{key}': FEEL expressions are not supported for '{camunda_keyword}' ({value!r})") from None
 
 
 def _handle_pattern_message(component, uischema, key):
