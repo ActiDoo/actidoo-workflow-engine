@@ -7,6 +7,16 @@ releases correspond to the git tags of this repository.
 
 ## [Unreleased]
 
+### Fixed
+
+- **When** a lane in the BPMN has no name:
+  - Before: its settings were ignored. A task in an `initiator` lane was not
+    assigned to the initiator, a task in a lane with `roles` was visible to
+    no one, and an administrator had to assign each task by hand.
+  - Now: the lane's ID serves as its name, so `initiator` and `roles` work as
+    for a named lane. Instances started before the update keep the old
+    behaviour.
+
 ## [0.1.48] - 2026-11-27
 
 ### Fixed

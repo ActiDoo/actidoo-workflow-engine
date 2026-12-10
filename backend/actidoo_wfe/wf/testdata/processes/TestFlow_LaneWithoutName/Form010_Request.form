@@ -1,0 +1,16 @@
+{
+  "components": [
+    {
+      "label": "Request",
+      "type": "textfield",
+      "layout": {"row": "Row_1", "columns": null},
+      "id": "Field_request",
+      "key": "request"
+    }
+  ],
+  "type": "default",
+  "id": "Form010_Request",
+  "executionPlatform": "Camunda Cloud",
+  "executionPlatformVersion": "8.4.0",
+  "schemaVersion": 16
+}
