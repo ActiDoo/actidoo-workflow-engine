@@ -445,8 +445,6 @@ class MyProcessParser(ProcessParser):
                 raise Exception(f"Lane without ID found in {self.spec.name}. This should not happen if Camunda Modeler saved the file correctly.")  # type: ignore
 
             lane_name = lane.get("name")
-            if not lane_name:
-                log.warning(f"Lane with no name found in {self.spec.name}, will take id='{lane_id}' as fallback")  # type: ignore
             custom_properties = {}
 
             properties = lane.xpath(custom_properties_xpath, namespaces=MY_NSMAP)
@@ -473,6 +471,10 @@ class MyProcessParser(ProcessParser):
         return props
 
     def _parse(self):
+        for lane in self.xpath("//bpmn:lane"):
+            if not lane.get("name") and lane.get("id"):
+                log.warning(f"Lane with no name found in {self.bpmn_id}, will take id='{lane.get('id')}' as fallback")
+                lane.set("name", lane.get("id"))
         # This is where the real parsing of the BPMN happens by the SpiffWorkflow engine
         ret = super()._parse()
         self.spec.custom_props = self.get_custom_props()

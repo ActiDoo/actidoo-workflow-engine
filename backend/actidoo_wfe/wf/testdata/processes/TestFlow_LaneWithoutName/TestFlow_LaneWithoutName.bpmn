@@ -1,0 +1,108 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<bpmn:definitions xmlns:bpmn="http://www.omg.org/spec/BPMN/20100524/MODEL" xmlns:bpmndi="http://www.omg.org/spec/BPMN/20100524/DI" xmlns:dc="http://www.omg.org/spec/DD/20100524/DC" xmlns:zeebe="http://camunda.org/schema/zeebe/1.0" xmlns:di="http://www.omg.org/spec/DD/20100524/DI" xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance" xmlns:modeler="http://camunda.org/schema/modeler/1.0" id="Definitions_lwn" targetNamespace="http://bpmn.io/schema/bpmn" exporter="Camunda Modeler" exporterVersion="5.24.0" modeler:executionPlatform="Camunda Cloud" modeler:executionPlatformVersion="8.4.0">
+  <bpmn:collaboration id="Collaboration_lwn">
+    <bpmn:participant id="Participant_lwn" name="Lanes without name" processRef="TestFlow_LaneWithoutName" />
+  </bpmn:collaboration>
+  <bpmn:process id="TestFlow_LaneWithoutName" name="Lanes without name" isExecutable="true">
+    <bpmn:laneSet id="LaneSet_lwn">
+      <bpmn:lane id="Lane_initiator">
+        <bpmn:extensionElements>
+          <zeebe:properties>
+            <zeebe:property name="initiator" value="true" />
+          </zeebe:properties>
+        </bpmn:extensionElements>
+        <bpmn:flowNodeRef>StartEvent_lwn</bpmn:flowNodeRef>
+        <bpmn:flowNodeRef>Form010_Request</bpmn:flowNodeRef>
+      </bpmn:lane>
+      <bpmn:lane id="Lane_review">
+        <bpmn:extensionElements>
+          <zeebe:properties>
+            <zeebe:property name="roles" value="wf-reviewer" />
+          </zeebe:properties>
+        </bpmn:extensionElements>
+        <bpmn:flowNodeRef>Form020_Review</bpmn:flowNodeRef>
+        <bpmn:flowNodeRef>Gateway_rework</bpmn:flowNodeRef>
+        <bpmn:flowNodeRef>EndEvent_lwn</bpmn:flowNodeRef>
+      </bpmn:lane>
+    </bpmn:laneSet>
+    <bpmn:startEvent id="StartEvent_lwn">
+      <bpmn:outgoing>Flow_start</bpmn:outgoing>
+    </bpmn:startEvent>
+    <bpmn:userTask id="Form010_Request" name="Request">
+      <bpmn:incoming>Flow_start</bpmn:incoming>
+      <bpmn:incoming>Flow_rework</bpmn:incoming>
+      <bpmn:outgoing>Flow_request_review</bpmn:outgoing>
+    </bpmn:userTask>
+    <bpmn:userTask id="Form020_Review" name="Review">
+      <bpmn:incoming>Flow_request_review</bpmn:incoming>
+      <bpmn:outgoing>Flow_review_gateway</bpmn:outgoing>
+    </bpmn:userTask>
+    <bpmn:exclusiveGateway id="Gateway_rework" name="Rework?" default="Flow_done">
+      <bpmn:incoming>Flow_review_gateway</bpmn:incoming>
+      <bpmn:outgoing>Flow_rework</bpmn:outgoing>
+      <bpmn:outgoing>Flow_done</bpmn:outgoing>
+    </bpmn:exclusiveGateway>
+    <bpmn:endEvent id="EndEvent_lwn">
+      <bpmn:incoming>Flow_done</bpmn:incoming>
+    </bpmn:endEvent>
+    <bpmn:sequenceFlow id="Flow_start" sourceRef="StartEvent_lwn" targetRef="Form010_Request" />
+    <bpmn:sequenceFlow id="Flow_request_review" sourceRef="Form010_Request" targetRef="Form020_Review" />
+    <bpmn:sequenceFlow id="Flow_review_gateway" sourceRef="Form020_Review" targetRef="Gateway_rework" />
+    <bpmn:sequenceFlow id="Flow_rework" name="yes" sourceRef="Gateway_rework" targetRef="Form010_Request">
+      <bpmn:conditionExpression xsi:type="bpmn:tFormalExpression">=rework = true</bpmn:conditionExpression>
+    </bpmn:sequenceFlow>
+    <bpmn:sequenceFlow id="Flow_done" name="no" sourceRef="Gateway_rework" targetRef="EndEvent_lwn" />
+  </bpmn:process>
+  <bpmndi:BPMNDiagram id="BPMNDiagram_lwn">
+    <bpmndi:BPMNPlane id="BPMNPlane_lwn" bpmnElement="Collaboration_lwn">
+      <bpmndi:BPMNShape id="Participant_lwn_di" bpmnElement="Participant_lwn" isHorizontal="true">
+        <dc:Bounds x="130" y="80" width="760" height="400" />
+      </bpmndi:BPMNShape>
+      <bpmndi:BPMNShape id="Lane_initiator_di" bpmnElement="Lane_initiator" isHorizontal="true">
+        <dc:Bounds x="160" y="80" width="730" height="200" />
+      </bpmndi:BPMNShape>
+      <bpmndi:BPMNShape id="Lane_review_di" bpmnElement="Lane_review" isHorizontal="true">
+        <dc:Bounds x="160" y="280" width="730" height="200" />
+      </bpmndi:BPMNShape>
+      <bpmndi:BPMNShape id="StartEvent_lwn_di" bpmnElement="StartEvent_lwn">
+        <dc:Bounds x="192" y="162" width="36" height="36" />
+      </bpmndi:BPMNShape>
+      <bpmndi:BPMNShape id="Form010_Request_di" bpmnElement="Form010_Request">
+        <dc:Bounds x="280" y="140" width="100" height="80" />
+      </bpmndi:BPMNShape>
+      <bpmndi:BPMNShape id="Form020_Review_di" bpmnElement="Form020_Review">
+        <dc:Bounds x="440" y="340" width="100" height="80" />
+      </bpmndi:BPMNShape>
+      <bpmndi:BPMNShape id="Gateway_rework_di" bpmnElement="Gateway_rework" isMarkerVisible="true">
+        <dc:Bounds x="615" y="355" width="50" height="50" />
+      </bpmndi:BPMNShape>
+      <bpmndi:BPMNShape id="EndEvent_lwn_di" bpmnElement="EndEvent_lwn">
+        <dc:Bounds x="752" y="362" width="36" height="36" />
+      </bpmndi:BPMNShape>
+      <bpmndi:BPMNEdge id="Flow_start_di" bpmnElement="Flow_start">
+        <di:waypoint x="228" y="180" />
+        <di:waypoint x="280" y="180" />
+      </bpmndi:BPMNEdge>
+      <bpmndi:BPMNEdge id="Flow_request_review_di" bpmnElement="Flow_request_review">
+        <di:waypoint x="380" y="180" />
+        <di:waypoint x="410" y="180" />
+        <di:waypoint x="410" y="380" />
+        <di:waypoint x="440" y="380" />
+      </bpmndi:BPMNEdge>
+      <bpmndi:BPMNEdge id="Flow_review_gateway_di" bpmnElement="Flow_review_gateway">
+        <di:waypoint x="540" y="380" />
+        <di:waypoint x="615" y="380" />
+      </bpmndi:BPMNEdge>
+      <bpmndi:BPMNEdge id="Flow_rework_di" bpmnElement="Flow_rework">
+        <di:waypoint x="640" y="355" />
+        <di:waypoint x="640" y="110" />
+        <di:waypoint x="330" y="110" />
+        <di:waypoint x="330" y="140" />
+      </bpmndi:BPMNEdge>
+      <bpmndi:BPMNEdge id="Flow_done_di" bpmnElement="Flow_done">
+        <di:waypoint x="665" y="380" />
+        <di:waypoint x="752" y="380" />
+      </bpmndi:BPMNEdge>
+    </bpmndi:BPMNPlane>
+  </bpmndi:BPMNDiagram>
+</bpmn:definitions>
