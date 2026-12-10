@@ -7,6 +7,14 @@ releases correspond to the git tags of this repository.
 
 ## [Unreleased]
 
+### Changed
+
+- **When** a user has pinned workflows in the "Start workflow" dialog:
+  - Before: pinned and other workflows followed each other without a break.
+    After pinning a workflow far down the list, it seemed to disappear.
+  - Now: a line with some space separates the pinned workflows from the
+    others, so the list visibly shifts when a workflow is pinned.
+
 ## [0.1.48] - 2026-11-27
 
 ### Fixed
