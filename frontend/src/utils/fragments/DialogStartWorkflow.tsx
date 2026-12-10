@@ -259,6 +259,9 @@ export const DialogStartWorkflow: React.FC = () => {
                 {hasResults ? (
                   <>
                     {pinnedGroup.map(renderWorkflowRow)}
+                    {pinnedGroup.length > 0 && restGroup.length > 0 && (
+                      <div className="my-2 h-0.5 bg-brand-primary [[media-range=S]_&]:-mx-4 [[media-range=M]_&]:-mx-8 [[media-range=L]_&]:-mx-8 [[media-range=XL]_&]:-mx-12" />
+                    )}
                     {restGroup.map(renderWorkflowRow)}
                   </>
                 ) : (
