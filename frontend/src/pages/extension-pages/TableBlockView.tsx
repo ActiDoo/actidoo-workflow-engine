@@ -145,7 +145,10 @@ const RecordsTable: React.FC<Props> = ({ pageName, block, urlState }) => {
     ...(records.data?.data_model
       ? recordLinks(pageName, pathname, block.source, sourceParams)
       : {}),
-    ...(block.selectable === 'detail' && { detailLink: row => openRecordUrl(String(row.__key)) }),
+    ...(block.selectable &&
+      (block.selectable === 'detail' || !records.data?.data_model) && {
+        detailLink: row => openRecordUrl(String(row.__key)),
+      }),
     showFullIds,
     onToggleIdDisplay: () => {
       setShowFullIds(full => !full);
@@ -237,9 +240,9 @@ const RecordsTable: React.FC<Props> = ({ pageName, block, urlState }) => {
           const row = event?.detail.row as { original?: { __key?: string } } | undefined;
           const clicked = row?.original?.__key;
           if (!block.selectable || clicked === undefined) return;
+          if (event?.target instanceof Element && event.target.closest('a,button,ui5-button'))
+            return;
           if (block.selectable === 'detail') {
-            if (event?.target instanceof Element && event.target.closest('a,button,ui5-button'))
-              return;
             navigate(openRecordUrl(clicked));
             return;
           }

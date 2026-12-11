@@ -23,6 +23,7 @@ class ValidationTaskHelper:
         path: list | None = None,
         key: str | None = None,
         value=None,
+        locale: str | None = None,
     ):
         self.db: Session = SessionLocal()
         self.form_data = form_data
@@ -31,6 +32,7 @@ class ValidationTaskHelper:
         self.path = path
         self.key = key
         self.value = value
+        self.locale = locale
 
     def get_connector(self, type_name: str, instance_name: str):
         """Obtain a configured connector as a context manager."""

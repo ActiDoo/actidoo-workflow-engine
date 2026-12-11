@@ -1,9 +1,9 @@
 <?xml version="1.0" encoding="UTF-8"?>
 <bpmn:definitions xmlns:bpmn="http://www.omg.org/spec/BPMN/20100524/MODEL" xmlns:bpmndi="http://www.omg.org/spec/BPMN/20100524/DI" xmlns:dc="http://www.omg.org/spec/DD/20100524/DC" xmlns:di="http://www.omg.org/spec/DD/20100524/DI" xmlns:zeebe="http://camunda.org/schema/zeebe/1.0" id="Definitions_demo_create" targetNamespace="http://bpmn.io/schema/bpmn">
   <bpmn:collaboration id="Collaboration_demo_create">
-    <bpmn:participant id="Participant_demo_create" name="Expense claim" processRef="TestFlowDemoExpenseCreate" />
+    <bpmn:participant id="Participant_demo_create" name="Travel expense report" processRef="TestFlowDemoExpenseCreate" />
   </bpmn:collaboration>
-  <bpmn:process id="TestFlowDemoExpenseCreate" name="Expense claim" isExecutable="true">
+  <bpmn:process id="TestFlowDemoExpenseCreate" name="Travel expense report" isExecutable="true">
     <bpmn:laneSet id="LaneSet_demo_create">
       <bpmn:lane id="EditorLane" name="Editor">
         <bpmn:extensionElements>

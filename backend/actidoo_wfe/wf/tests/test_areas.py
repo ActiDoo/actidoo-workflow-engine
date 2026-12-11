@@ -9,14 +9,15 @@ from babel.messages.pofile import write_po
 from sqlalchemy import select
 
 from actidoo_wfe import i18n
-from actidoo_wfe.database import SessionLocal, SessionMaker
+from actidoo_wfe.database import SessionLocal
 from actidoo_wfe.fastapi import app
 from actidoo_wfe.wf import service_application, service_pages
 from actidoo_wfe.wf.cli_i18n import catalog_messages
 from actidoo_wfe.wf.models import WorkflowUser
 from actidoo_wfe.wf.service_data_sources import register_data_source
 from actidoo_wfe.wf.service_pages import AreaDeclaration, AreaEntry, area_registry, page_entry, register_area, register_page, workflow_start_entry
-from actidoo_wfe.wf.testdata.datamodels.demo_expense_model import DemoExpense, register_demo_expense
+from actidoo_wfe.wf.testdata.datamodels.demo_expense_model import register_demo_expense
+from actidoo_wfe.wf.tests.helpers.demo_trip import create_demo_tables, trip
 from actidoo_wfe.wf.tests.helpers.client import Client
 from actidoo_wfe.wf.tests.helpers.overrides import disable_role_check, override_get_user
 from actidoo_wfe.wf.tests.helpers.workflow_dummy import WorkflowDummy
@@ -38,9 +39,9 @@ def _users(db) -> WorkflowDummy:
 def _expense(db, users: WorkflowDummy) -> None:
     """The demo data model with one record, entered by anna."""
     register_demo_expense()
-    DemoExpense.__table__.create(bind=SessionMaker.kw["bind"], checkfirst=True)
+    create_demo_tables()
     claim = WorkflowDummy(db_session=db, users_with_roles={"anna": ["wf-user", "sales", "demo-editor"]}, workflow_name="TestFlowDemoExpenseCreate", start_user="anna")
-    claim.user("anna").submit(task_data={"title": "Lunch", "amount": 42.5, "category": "Food"}, workflow_instance_id=claim.workflow_instance_id)
+    claim.user("anna").submit(task_data=trip("Lunch", 42.5, "Food"), workflow_instance_id=claim.workflow_instance_id)
 
 
 def _areas(db, users: WorkflowDummy, user: str) -> dict:
@@ -74,7 +75,7 @@ def test_a_user_finds_the_entries_they_may_use(db_engine_ctx):
         assert _areas(db, users, "anna") == {
             "sales": [
                 ("page", "orders", "Open orders"),
-                ("workflow_start", "TestFlowDemoExpenseCreate", "Expense claim"),
+                ("workflow_start", "TestFlowDemoExpenseCreate", "Travel expense report"),
                 ("workflow_start", "TestFlowBff", "Test Flow BFF"),
             ],
         }

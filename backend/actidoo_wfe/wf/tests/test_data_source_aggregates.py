@@ -8,13 +8,14 @@ import datetime
 import pytest
 from sqlalchemy import select, update
 
-from actidoo_wfe.database import SessionLocal, SessionMaker
+from actidoo_wfe.database import SessionLocal
 from actidoo_wfe.settings import settings
 from actidoo_wfe.wf import repository, service_application, service_data_sources
 from actidoo_wfe.wf.exceptions import DataSourceParameterError
 from actidoo_wfe.wf.models import WorkflowInstance
 from actidoo_wfe.wf.service_data_sources import FieldDef, register_data_source
-from actidoo_wfe.wf.testdata.datamodels.demo_expense_model import DemoExpense, register_demo_expense
+from actidoo_wfe.wf.testdata.datamodels.demo_expense_model import register_demo_expense
+from actidoo_wfe.wf.tests.helpers.demo_trip import create_demo_tables, trip
 from actidoo_wfe.wf.tests.helpers.workflow_dummy import WorkflowDummy
 from actidoo_wfe.wf.types import AggregateResponse
 
@@ -27,28 +28,29 @@ def _claims(isolated_data_model_registry, isolated_data_source_registry, isolate
     @register_data_source(
         name="claims",
         workflows=["TestFlowDemoExpenseCreate"],
-        data_models=["DemoExpense"],
+        data_models=["DemoExpense", "DemoTripItem"],
         key="id",
         fields=[FieldDef("title"), FieldDef("amount", format="currency:EUR"), FieldDef("category", values={"Food": "Meals"}), FieldDef("created_at")],
     )
     def claims(src, user, *, category: str | None = None, since: datetime.datetime | None = None):
         instances, expenses = src.workflow_instances, src.model("DemoExpense")
-        query = select(instances.c.id, expenses.c.title, expenses.c.amount, expenses.c.category, instances.c.created_at)
-        query = query.join_from(instances, expenses, expenses.c.workflow_instance_id == instances.c.id).where(instances.c.created_by_id == user.id)
+        items = src.model("DemoTripItem")
+        query = select(instances.c.id, expenses.c.title, items.c.amount, items.c.category, instances.c.created_at)
+        query = query.join_from(instances, expenses, expenses.c.workflow_instance_id == instances.c.id).join(items, items.c.workflow_instance_id == instances.c.id).where(instances.c.created_by_id == user.id)
         if since is not None:
             query = query.where(instances.c.created_at >= since)
-        return query if category is None else query.where(expenses.c.category == category)
+        return query if category is None else query.where(items.c.category == category)
 
 
 def _users(db) -> WorkflowDummy:
-    DemoExpense.__table__.create(bind=SessionMaker.kw["bind"], checkfirst=True)
+    create_demo_tables()
     return WorkflowDummy(db_session=db, users_with_roles={"anna": ["wf-user", "demo-editor"], "ben": ["wf-user", "demo-editor"], "admin": ["wf-admin"]})
 
 
 def _claim(db, users: WorkflowDummy, user: str, title: str, amount: float, category: str, started: datetime.date | None = None) -> None:
     instance_id = service_application.start_workflow(db=db, name="TestFlowDemoExpenseCreate", user_id=users.user(user).user.id)
     db.commit()
-    users.user(user).submit(task_data={"title": title, "amount": amount, "category": category}, workflow_instance_id=instance_id)
+    users.user(user).submit(task_data=trip(title, amount, category), workflow_instance_id=instance_id)
     if started is not None:
         noon = datetime.datetime.combine(started, datetime.time(12), tzinfo=datetime.timezone.utc)
         db.execute(update(WorkflowInstance).where(WorkflowInstance.id == instance_id).values(created_at=noon))

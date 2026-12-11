@@ -19,14 +19,6 @@ msgstr ""
 "Content-Transfer-Encoding: 8bit\n"
 "Generated-By: Babel 2.17.0\n"
 
-msgctxt "title.label"
-msgid "Title"
-msgstr "Verwendungszweck"
-
-msgctxt "amount.label"
-msgid "Amount"
-msgstr "Betrag (EUR)"
-
 msgctxt "category.label"
 msgid "Category"
 msgstr "Kategorie"
@@ -35,18 +27,125 @@ msgctxt "description.label"
 msgid "Description"
 msgstr "Beschreibung"
 
-msgctxt "TestFlowDemoExpenseChange.process"
-msgid "Expense correction"
-msgstr "Änderungsantrag"
-
 msgctxt "EditorLane.lane"
 msgid "Editor"
 msgstr "Erfassung"
 
-msgctxt "EditExpense.userTask"
-msgid "Edit Expense"
-msgstr "Ausgabe korrigieren"
-
 msgctxt "change_reason.label"
 msgid "Reason for correction (optional)"
 msgstr "Änderungsgrund (optional)"
+
+msgctxt "amount.label"
+msgid "Receipt total (EUR)"
+msgstr "Belegbetrag (EUR)"
+
+msgctxt "amount.description"
+msgid ""
+"For an itemized receipt, enter its items below. Their amounts must add up"
+" to the receipt total."
+msgstr ""
+"Bei einem Sammelbeleg kannst du die Positionen unten einzeln erfassen. "
+"Ihre Summe muss dem Belegbetrag entsprechen."
+
+msgctxt "category.value.Food"
+msgid "Meals"
+msgstr "Verpflegung"
+
+msgctxt "category.value.Travel"
+msgid "Transport"
+msgstr "Fahrtkosten"
+
+msgctxt "category.value.Hotel"
+msgid "Lodging"
+msgstr "Übernachtung"
+
+msgctxt "category.value.Office"
+msgid "Office supplies"
+msgstr "Bürobedarf"
+
+msgctxt "category.value.Other"
+msgid "Other"
+msgstr "Sonstiges"
+
+msgctxt "other_category.label"
+msgid "Other category (optional)"
+msgstr "Andere Kategorie (optional)"
+
+msgctxt "title.label"
+msgid "Trip purpose"
+msgstr "Reisezweck"
+
+msgctxt "trip_start.label"
+msgid "Departure date"
+msgstr "Reisebeginn"
+
+msgctxt "trip_end.label"
+msgid "Return date"
+msgstr "Reiseende"
+
+msgctxt "line_items.label"
+msgid "Expenses"
+msgstr "Ausgaben"
+
+msgctxt "line_items.expense_date.label"
+msgid "Expense date"
+msgstr "Ausgabedatum"
+
+msgctxt "line_items.category.label"
+msgid "Category"
+msgstr "Kategorie"
+
+msgctxt "line_items.item_description.label"
+msgid "Description"
+msgstr "Beschreibung"
+
+msgctxt "line_items.line_amount.label"
+msgid "Item amount (EUR)"
+msgstr "Betrag (EUR)"
+
+msgctxt "line_items.receipt.label"
+msgid "Receipt"
+msgstr "Beleg"
+
+msgctxt "Text_items_total.text"
+msgid "Trip total: {{sum(for item in line_items return item.line_amount)}} EUR"
+msgstr "Gesamtbetrag: {{sum(for item in line_items return item.line_amount)}} EUR"
+
+msgctxt "TestFlowDemoExpenseChange.process"
+msgid "Travel expense correction"
+msgstr "Reisekostenkorrektur"
+
+msgctxt "EditExpense.userTask"
+msgid "Edit Expense"
+msgstr "Reisekosten korrigieren"
+
+msgctxt "line_items.category.value.Food"
+msgid "Meals"
+msgstr "Verpflegung"
+
+msgctxt "line_items.category.value.Travel"
+msgid "Transport"
+msgstr "Fahrtkosten"
+
+msgctxt "line_items.category.value.Hotel"
+msgid "Lodging"
+msgstr "Übernachtung"
+
+msgctxt "line_items.category.value.Office"
+msgid "Office supplies"
+msgstr "Bürobedarf"
+
+msgctxt "line_items.category.value.Other"
+msgid "Other"
+msgstr "Sonstiges"
+
+msgid "Add expense"
+msgstr "Ausgabe hinzufügen"
+
+msgctxt "line_items.category.value.Rail"
+msgid "Rail"
+msgstr "Bahn"
+
+msgctxt "line_items.category.value.Taxi"
+msgid "Taxi"
+msgstr "Taxi"

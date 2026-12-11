@@ -1,0 +1,44 @@
+msgid ""
+msgstr ""
+"Language: de\n"
+"Content-Type: text/plain; charset=UTF-8\n"
+
+msgctxt "TestFlowDemoLeave.process"
+msgid "Leave request"
+msgstr "Urlaubsantrag"
+
+msgctxt "RequestLeave.userTask"
+msgid "Request leave"
+msgstr "Urlaub beantragen"
+
+msgctxt "ReviewLeave.userTask"
+msgid "Review leave request"
+msgstr "Urlaubsantrag prüfen"
+
+msgctxt "InitLaneID.lane"
+msgid "Employee"
+msgstr "Antragstellung"
+
+msgctxt "RoleLaneID.lane"
+msgid "Reviewer"
+msgstr "Prüfung"
+
+msgctxt "leave_start.label"
+msgid "First day of leave"
+msgstr "Erster Urlaubstag"
+
+msgctxt "leave_end.label"
+msgid "Last day of leave"
+msgstr "Letzter Urlaubstag"
+
+msgctxt "decision.label"
+msgid "Decision"
+msgstr "Entscheidung"
+
+msgctxt "decision.value.approved"
+msgid "Approve"
+msgstr "Genehmigen"
+
+msgctxt "decision.value.declined"
+msgid "Decline"
+msgstr "Ablehnen"

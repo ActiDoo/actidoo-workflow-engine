@@ -52,6 +52,14 @@ export interface ParagraphBlock {
   text: string;
 }
 
+export interface CurrentRecordBlock {
+  type: 'current_record';
+  source: string;
+  record: string;
+  params: Record<string, unknown>;
+  fields?: string[] | null;
+}
+
 export interface TableBlock {
   type: 'table';
   key: string;
@@ -200,6 +208,7 @@ export type PageBlock =
   | HeadingBlock
   | ParagraphBlock
   | TableBlock
+  | CurrentRecordBlock
   | KeyFigureBlock
   | ChartBlock
   | TimelineBlock

@@ -151,6 +151,14 @@ describe('The areas of the menu', () => {
     expect(app.router.state.location.pathname).toBe('/areas/sales/pages/orders');
   });
 
+  it('shows a matching area and page label only once on the tile', async () => {
+    world([sales, { ...dataArea, label: 'Records' }]);
+    const app = renderApp(routes, '/areas');
+    await page.getByRole('button', { name: 'Records', exact: true }).click();
+    await expect.element(text('All records')).toBeVisible();
+    expect(app.router.state.location.pathname).toBe('/areas/data/pages/records');
+  });
+
   it('narrows the tiles to what is searched for', async () => {
     world([sales, dataArea]);
     renderApp(routes, '/areas');

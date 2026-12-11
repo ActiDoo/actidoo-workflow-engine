@@ -744,6 +744,14 @@ class TableBlock(BaseModel):
     export: bool = False
 
 
+class CurrentRecordBlock(BaseModel):
+    type: Literal["current_record"] = "current_record"
+    source: str
+    record: str
+    params: dict[str, Any]
+    fields: list[str] | None = None
+
+
 class KeyFigureBlock(BaseModel):
     """One number over the records of ``source``. The client fetches it as an aggregate."""
 
@@ -862,6 +870,7 @@ Block = Annotated[
     | HeadingBlock
     | ParagraphBlock
     | TableBlock
+    | CurrentRecordBlock
     | KeyFigureBlock
     | ChartBlock
     | TimelineBlock

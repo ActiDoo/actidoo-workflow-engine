@@ -76,7 +76,7 @@ msgid "Reports"
 msgstr "Berichte"
 
 msgid "Expense summary"
-msgstr "Ausgabenübersicht"
+msgstr "Reisekostenbericht"
 
 msgid "Original claims"
 msgstr "Erstanträge"
@@ -86,3 +86,90 @@ msgstr "Änderungsanträge"
 
 msgid "Submissions for this expense"
 msgstr "Einreichungen zu dieser Ausgabe"
+
+msgid "Submitted form"
+msgstr "Eingereichtes Formular"
+
+msgid "Travel expense reports"
+msgstr "Reisekostenabrechnungen"
+
+msgid "Start travel expense report"
+msgstr "Reisekosten abrechnen"
+
+msgid "Submission history"
+msgstr "Einreichungen"
+
+msgid "Average trip total"
+msgstr "Durchschnittlicher Abrechnungsbetrag"
+
+msgid "Travel expenses"
+msgstr "Reisekosten"
+
+msgid "Expense reports"
+msgstr "Abrechnungen"
+
+msgid "Leave"
+msgstr "Urlaub"
+
+msgid "My leave requests"
+msgstr "Meine Urlaubsanträge"
+
+msgid "Leave analysis"
+msgstr "Urlaubsauswertung"
+
+msgid "Request leave"
+msgstr "Urlaub beantragen"
+
+msgid "Leave must end on or after its first day."
+msgstr "Das Urlaubsende muss am oder nach dem ersten Urlaubstag liegen."
+
+msgid "First day of leave"
+msgstr "Erster Urlaubstag"
+
+msgid "Last day of leave"
+msgstr "Letzter Urlaubstag"
+
+msgid "Calendar days"
+msgstr "Kalendertage"
+
+msgid "Notice (days)"
+msgstr "Vorlauf (Tage)"
+
+msgid "Pending review"
+msgstr "In Prüfung"
+
+msgid "Approved"
+msgstr "Genehmigt"
+
+msgid "Declined"
+msgstr "Abgelehnt"
+
+msgid "Submitted requests"
+msgstr "Eingereichte Anträge"
+
+msgid "Requests by notice period"
+msgstr "Anträge nach Vorlaufzeit"
+
+msgid "After leave started"
+msgstr "Nach Urlaubsbeginn"
+
+msgid "0–6 days"
+msgstr "0–6 Tage"
+
+msgid "7–29 days"
+msgstr "7–29 Tage"
+
+msgid "30 days or more"
+msgstr "Ab 30 Tagen"
+
+msgid "Requested calendar days by month"
+msgstr "Beantragte Kalendertage je Monat"
+
+msgid "Requested calendar days"
+msgstr "Beantragte Kalendertage"
+
+msgid "The report includes all submitted requests, regardless of the decision. Days spanning two months count in their respective months."
+msgstr "Gezählt werden alle eingereichten Anträge, unabhängig von der Entscheidung. Bei Urlaub über eine Monatsgrenze zählen die Kalendertage im jeweiligen Monat."
+
+msgid "Submitted"
+msgstr "Eingereicht am"

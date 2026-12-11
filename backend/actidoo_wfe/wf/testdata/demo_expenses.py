@@ -8,21 +8,133 @@ import uuid
 from decimal import Decimal
 from pathlib import Path
 
-from sqlalchemy import Numeric, Row, Select, column, select
+from sqlalchemy import Numeric, Row, Select, Text, column, func, select
 from sqlalchemy.orm import Mapped, Session, mapped_column
 
-from actidoo_wfe.i18n import register_catalog
+from actidoo_wfe.i18n import register_catalog, translate_label
 from actidoo_wfe.settings import settings
+from actidoo_wfe.wf import repository
+from actidoo_wfe.wf.service_task_helper import ServiceTaskHelper
 from actidoo_wfe.wf.models import ProjectionMixin, extension_model_base
 from actidoo_wfe.wf.service_data_sources import ActionDef, FieldDef, Resources, register_data_source, requires_role
-from actidoo_wfe.wf.service_pages import Page, course, page_entry, record_overview, register_area, register_page, workflow_start_entry
+from actidoo_wfe.wf.service_pages import Page, page_entry, register_area, register_page
 from actidoo_wfe.wf.service_projections import register_projection
 from actidoo_wfe.wf.types import UserRepresentation, WorkflowInstanceState
+from actidoo_wfe.wf.validation_task_helper import ValidationTaskHelper
 
 DemoFacts = extension_model_base("demo")
 
 # A claim with this title makes the projection fail, to try Admin → Projections.
 FAILING_TITLE = "Projection failure"
+
+EXPENSE_CATEGORIES = {"Food": "Meals", "Rail": "Rail", "Taxi": "Taxi", "Travel": "Transport", "Hotel": "Lodging", "Office": "Office supplies", "Other": "Other"}
+
+
+def expense_category(data: dict) -> str | None:
+    category = data.get("category")
+    if category == "Other":
+        return (data.get("other_category") or "").strip() or "Other"
+    return category
+
+
+def validate_receipt_total(vth: ValidationTaskHelper) -> None:
+    amounts = [vth.value]
+    items = vth.form_data.get("line_items", [])
+    if not isinstance(items, list):
+        return
+    for item in items:
+        if not isinstance(item, dict):
+            return  # The form schema reports the incomplete row.
+        amounts.append(item.get("line_amount"))
+    if not all(isinstance(value, (int, float, Decimal)) and not isinstance(value, bool) for value in amounts):
+        return
+    decimals = [Decimal(str(value)) for value in amounts]
+    if any(not value.is_finite() or not 0 < value <= Decimal("99999999.99") for value in decimals):
+        return  # Each amount field enforces its range.
+    if any(value != value.quantize(Decimal("0.01")) for value in decimals):
+        vth.raise_error(translate_label("Use at most two decimal places for amounts.", "demo_data", vth.locale))
+    total, *lines = decimals
+    if lines and sum(lines) != total:
+        vth.raise_error(translate_label("The items must add up to the receipt total.", "demo_data", vth.locale))
+
+
+def validate_trip(vth: ValidationTaskHelper) -> None:
+    data = vth.form_data
+    if data.get("trip_start") and vth.value and vth.value < data["trip_start"]:
+        vth.raise_error(translate_label("Return must be on or after departure.", "demo_data", vth.locale))
+    items = data.get("line_items")
+    if not items:
+        vth.raise_error(translate_label("Enter at least one expense.", "demo_data", vth.locale))
+    total = Decimal(0)
+    for item in items:
+        value = item.get("line_amount") if isinstance(item, dict) else None
+        if not isinstance(value, (int, float, Decimal)) or isinstance(value, bool):
+            return
+        amount = Decimal(str(value))
+        if not amount.is_finite() or not 0 < amount <= Decimal("99999999.99"):
+            return  # The amount field reports its own range error.
+        if amount != amount.quantize(Decimal("0.01")):
+            vth.raise_error(translate_label("Use at most two decimal places for amounts.", "demo_data", vth.locale))
+        total += amount
+    if total > Decimal("99999999.99"):
+        vth.raise_error(translate_label("The trip total exceeds the limit.", "demo_data", vth.locale))
+
+
+def persist_trip(sth: ServiceTaskHelper, *, correction: bool) -> None:
+    """Write the header, dates, positions and file links together for this submission."""
+
+    data = sth.task_data
+    expense = sth.get_model("DemoExpense")
+    trip = bool(data.get("trip_start"))
+    items = data.get("line_items") or []
+    amount = sum(Decimal(str(item["line_amount"])) for item in items) if trip else data.get("amount")
+    report = expense(
+        **({"id": data["source_id"]} if correction else {}),
+        workflow_instance_id=sth.workflow_instance_id,
+        action="UPDATE" if correction else "CREATE",
+        title=data["title"],
+        description=data.get("description"),
+        amount=amount,
+        category=None if trip else expense_category(data),
+        status="submitted" if trip else "open",
+    )
+    sth.db.add(report)
+    if trip:
+        period = sth.get_model("DemoTripPeriod")
+        line = sth.get_model("DemoTripItem")
+        sth.db.add(
+            period(
+                id=sth.workflow_instance_id,
+                trip_start=datetime.date.fromisoformat(data["trip_start"]),
+                trip_end=datetime.date.fromisoformat(data["trip_end"]),
+            )
+        )
+        sth.clear_files(report, "receipt")
+        uploads = {
+            str(link.workflow_attachment_id): link
+            for link in repository.find_task_attachments_by_worfklow_instance_id(sth.db, sth.workflow_instance_id)
+        }
+        for position, item in enumerate(items, start=1):
+            row = line(
+                workflow_instance_id=sth.workflow_instance_id,
+                position=position,
+                title=item["item_description"],
+                expense_date=datetime.date.fromisoformat(item["expense_date"]),
+                category=item["category"],
+                amount=item["line_amount"],
+            )
+            sth.db.add(row)
+            receipt = item.get("receipt")
+            if receipt:
+                link = uploads.get(str(receipt.get("id")))
+                if not link or link.attachment.hash != receipt.get("hash"):
+                    raise ValueError("Receipt does not belong to this submission")
+                sth.attach_files(
+                    row, "receipt", {**receipt, "filename": link.filename, "mimetype": link.attachment.mimetype}
+                )
+    elif data.get("receipt"):
+        sth.attach_files(report, "receipt", data["receipt"])
+    sth.db.flush()
 
 
 class DemoExpenseFact(DemoFacts, ProjectionMixin):
@@ -40,27 +152,41 @@ def _expense_facts(state: WorkflowInstanceState) -> list[DemoExpenseFact]:
     return [DemoExpenseFact(row_key="claim", runtime_hours=None if runtime is None else round(Decimal(runtime), 2))]
 
 
+class DemoExpenseCorrection(DemoFacts, ProjectionMixin):
+    _ext_table = "expense_correction"
+    reason: Mapped[str | None] = mapped_column(Text)
+
+
+def _correction_reason(state: WorkflowInstanceState) -> list[DemoExpenseCorrection]:
+    for task in state.tasks:
+        if task.is_user_task and task.status == "completed":
+            return [DemoExpenseCorrection(row_key="correction", reason=task.data.get("change_reason"))]
+    return []
+
+
 def register_demo_expense_facts() -> None:
     register_projection(name="demo_expense_facts", workflow="TestFlowDemoExpenseCreate", revision=1, tables=[DemoExpenseFact])(_expense_facts)
+    register_projection(name="demo_expense_corrections", workflow="TestFlowDemoExpenseChange", revision=1, tables=[DemoExpenseCorrection])(_correction_reason)
 
 
 def _expense_records_source(src: Resources, user: UserRepresentation) -> Select:
     expense = src.model("DemoExpense")
-    # One row per record: its current version.
-    return select(expense.c.id, expense.c.title, expense.c.amount, expense.c.category, expense.c.status, expense.c.version, expense.c.description, expense.c.created_at).where(expense.c.is_current)
+    period = src.model("DemoTripPeriod")
+    return select(
+        expense.c.id, expense.c.title, period.c.trip_start, period.c.trip_end, expense.c.amount, expense.c.category, expense.c.status, expense.c.version,
+        (expense.c.version - 1).label("changes"), expense.c.description, expense.c.created_at,
+    ).select_from(expense.outerjoin(period, period.c.id == expense.c.workflow_instance_id)).where(expense.c.is_current)
 
 
 def _editable(query: Select, db: Session, user: UserRepresentation) -> Select:
-    """Editors may change an expense while it is open."""
-    return requires_role("demo-editor")(query, db, user).where(column("status") == "open")
+    """Editors can correct a submitted report, including older single-expense claims."""
+    return requires_role("demo-editor")(query, db, user).where(column("status").in_(["open", "submitted"]))
 
 
 def _edit_payload(record: Row) -> dict:
     return {
         "source_id": str(record.id),
         "title": record.title,
-        "amount": float(record.amount) if record.amount is not None else None,
-        # The edit form takes a text, never nothing.
         "description": record.description or "",
     }
 
@@ -69,28 +195,70 @@ def register_demo_expenses() -> None:
     register_catalog("demo_data", Path(__file__).parent / "i18n")
     register_data_source(
         name="demo_expenses",
-        label="Expense register",
+        label="Travel expense reports",
         catalog="demo_data",
         model="DemoExpense",
+        data_models=["DemoTripPeriod"],
         fields=[
-            FieldDef("title", label="Title"),
-            FieldDef("amount", label="Amount", type="decimal", format="currency:EUR"),
-            FieldDef("category", label="Category"),
-            FieldDef("status", label="Status", values={"open": "Open"}),
+            FieldDef("title", label="Trip purpose"),
+            FieldDef("amount", label="Trip total", type="decimal", format="currency:EUR"),
+            FieldDef("trip_start", label="Departure date"),
+            FieldDef("trip_end", label="Return date"),
+            FieldDef("status", label="Status", values={"open": "Filed", "submitted": "Filed"}),
             FieldDef("version", label="Version"),
+            FieldDef("changes", label="Changes"),
             FieldDef("description", label="Description"),
             FieldDef("created_at", label="Last submitted"),
             FieldDef("receipt", label="Receipt", type="file"),
         ],
-        actions=[ActionDef(key="edit", label="Correct expense", target="TestFlowDemoExpenseChange", row_filter=_editable, payload=_edit_payload)],
+        actions=[ActionDef(key="edit", label="Correct travel expense report", target="TestFlowDemoExpenseChange", row_filter=_editable, payload=_edit_payload)],
     )(_expense_records_source)
 
 
+def _trip_items_source(src: Resources, user: UserRepresentation, *, expense_id: uuid.UUID | None = None) -> Select:
+    expense, line = src.model("DemoExpense"), src.model("DemoTripItem")
+    return select(line).join(expense, expense.c.workflow_instance_id == line.c.workflow_instance_id).where(
+        expense.c.is_current, expense.c.id == expense_id,
+    )
+
+
+def _category_totals_source(
+    src: Resources, user: UserRepresentation, *, since: datetime.datetime | None = None
+) -> Select:
+    expense, line, instances = src.model("DemoExpense"), src.model("DemoTripItem"), src.workflow_instances
+    # Original single-expense submissions have a category and amount on the report itself.
+    query = (
+        select(
+            func.coalesce(line.c.id, expense.c.id).label("id"),
+            func.coalesce(line.c.category, expense.c.category).label("category"),
+            func.coalesce(line.c.amount, expense.c.amount).label("amount"),
+        )
+        .select_from(
+            expense.join(instances, instances.c.id == expense.c.workflow_instance_id).outerjoin(
+                line, line.c.workflow_instance_id == expense.c.workflow_instance_id
+            )
+        )
+        .where(expense.c.is_current)
+    )
+    if "demo-editor" not in user.roles:
+        query = query.where(instances.c.status == "completed")
+    if since is not None:
+        query = query.where(expense.c.created_at >= since)
+    return query
+
+
 def _expense_claims_source(
-    src: Resources, user: UserRepresentation, *, status: str | None = None, since: datetime.datetime | None = None,
-    current_only: bool = False, kind: str | None = None, related_to: uuid.UUID | None = None,
+    src: Resources,
+    user: UserRepresentation,
+    *,
+    status: str | None = None,
+    since: datetime.datetime | None = None,
+    current_only: bool = False,
+    kind: str | None = None,
+    expense_id: uuid.UUID | None = None,
 ) -> Select:
     instances, expenses, facts = src.workflow_instances, src.model("DemoExpense"), src.projection("demo_expense_facts")
+    corrections = src.projection("demo_expense_corrections")
     query = (
         select(
             instances.c.id,
@@ -105,16 +273,13 @@ def _expense_claims_source(
             expenses.c.created_at.label("submitted_at"),
             instances.c.created_by_name,
             facts.c.runtime_hours,
-            # Not shown, but needed to change the expense that a claim recorded.
-            expenses.c.id.label("expense_id"),
-            expenses.c.description,
-            expenses.c.status.label("expense_status"),
-            expenses.c.is_current,
+            corrections.c.reason,
         )
         # Submitting the form writes the expense version belonging to this instance.
         .join_from(instances, expenses, expenses.c.workflow_instance_id == instances.c.id)
         # The projection follows a claim a little later, and a change has no row in it.
         .join(facts, facts.c.workflow_instance_id == instances.c.id, isouter=True)
+        .outerjoin(corrections, corrections.c.workflow_instance_id == instances.c.id)
     )
     # Viewers see completed claims only.
     if "demo-editor" not in user.roles:
@@ -125,38 +290,50 @@ def _expense_claims_source(
         query = query.where(expenses.c.created_at >= since)
     if kind is not None:
         query = query.where(expenses.c.action == kind)
-    if related_to is not None:
-        submission = expenses.alias("submission")
-        query = query.where(expenses.c.id.in_(select(submission.c.id).where(submission.c.workflow_instance_id == related_to)))
+    if expense_id is not None:
+        query = query.where(expenses.c.id == expense_id)
     if current_only:
         # A change records the expense anew. This leaves out the versions it replaced.
         query = query.where(expenses.c.is_current.is_(True))
     return query
 
 
-def _changeable(query: Select, db: Session, user: UserRepresentation) -> Select:
-    """Editors may change an expense, and only its current version."""
-    return requires_role("demo-editor")(query, db, user).where(column("is_current").is_(True), column("expense_status") == "open")
-
-
-def _change_payload(record: Row) -> dict:
-    return {
-        "source_id": str(record.expense_id),
-        "title": record.title,
-        "amount": float(record.amount) if record.amount is not None else None,
-        "description": record.description or "",
-    }
-
-
 def register_demo_claims_source() -> None:
     register_catalog("demo_data", Path(__file__).parent / "i18n")
+    register_data_source(
+        name="demo_trip_items",
+        label="Expenses",
+        catalog="demo_data",
+        model="DemoTripItem",
+        data_models=["DemoExpense"],
+        fields=[
+            FieldDef("position", label="Position"),
+            FieldDef("expense_date", label="Expense date"),
+            FieldDef("category", label="Category", values=EXPENSE_CATEGORIES),
+            FieldDef("title", label="Description"),
+            FieldDef("amount", label="Amount", format="currency:EUR"),
+            FieldDef("receipt", label="Receipt", type="file"),
+        ],
+    )(_trip_items_source)
+    register_data_source(
+        name="demo_trip_categories",
+        label="Amount per category",
+        catalog="demo_data",
+        key="id",
+        workflows=["TestFlowDemoExpenseCreate", "TestFlowDemoExpenseChange"],
+        data_models=["DemoExpense", "DemoTripItem"],
+        fields=[
+            FieldDef("category", label="Category", values=EXPENSE_CATEGORIES),
+            FieldDef("amount", label="Amount", format="currency:EUR"),
+        ],
+    )(_category_totals_source)
     register_data_source(
         name="demo_expense_claims",
         label="Expense claims",
         catalog="demo_data",
         workflows=["TestFlowDemoExpenseCreate", "TestFlowDemoExpenseChange"],
         data_models=["DemoExpense"],
-        projections=["demo_expense_facts"],
+        projections=["demo_expense_facts", "demo_expense_corrections"],
         key="id",
         instance_key="id",
         # Who gets a claim may also read the form it was entered with, and its receipt.
@@ -164,18 +341,22 @@ def register_demo_claims_source() -> None:
         fields=[
             FieldDef("title", label="Title"),
             FieldDef("amount", label="Amount", format="currency:EUR"),
-            FieldDef("category", label="Category"),
+            FieldDef("category", label="Category", values=EXPENSE_CATEGORIES),
             FieldDef("kind", label="Request type", values={"CREATE": "Original claim", "UPDATE": "Change request"}),
             FieldDef("version", label="Version"),
+            FieldDef("reason", label="Reason for correction"),
             FieldDef("process", label="Process"),
             # The view delivers a code; the table and the charts show its label.
-            FieldDef("status", label="Status", values={"running": "Running", "completed": "Completed", "cancelled": "Cancelled"}),
+            FieldDef(
+                "status",
+                label="Status",
+                values={"running": "Running", "completed": "Completed", "cancelled": "Cancelled"},
+            ),
             FieldDef("created_at", label="Started"),
             FieldDef("submitted_at", label="Submitted"),
             FieldDef("created_by_name", label="Started by"),
             FieldDef("runtime_hours", label="Runtime (hours)"),
         ],
-        actions=[ActionDef(key="change", label="Correct expense", target="TestFlowDemoExpenseChange", row_filter=_changeable, payload=_change_payload)],
     )(_expense_claims_source)
 
 
@@ -184,80 +365,52 @@ EXPENSES = "demo_expenses"
 
 
 def _expense_records_page(page: Page) -> None:
-    # The description is long: the table leaves it out, the opened expense shows it.
-    record_overview(page, source=EXPENSES, columns=["title", "amount", "category", "version", "created_at", "receipt"])
-
-
-def _expense_claims_page(page: Page) -> None:
-    status = page.select(
-        "status",
-        label="Status",
-        options=[("", "All"), ("running", "Running"), ("completed", "Completed"), ("cancelled", "Cancelled")],
+    page.start_workflow("TestFlowDemoExpenseCreate", label="Start travel expense report")
+    current = page.table(
+        "records", source=EXPENSES, columns=["title", "trip_start", "trip_end", "amount", "status", "changes"],
+        sort="created_at.desc", selectable="detail", export=True, title="",
     )
-    since = page.date("since", label="Submitted since")
-    params = {"status": status or None, "since": since}
-
-    if page.tabs("view", options=[("claims", "Claims"), ("figures", "Figures")]) == "claims":
-        selected = page.table(
-            "claims",
-            source=SOURCE,
-            params=params,
-            columns=["title", "kind", "version", "amount", "submitted_at", "created_by_name"],
-            selectable="detail",
-            sort="submitted_at.desc",
+    if current:
+        page.current_record(source=EXPENSES, record=current, fields=["trip_start", "trip_end", "amount", "status", "description"])
+        history = {"expense_id": current}
+        page.table("items", source="demo_trip_items", params=history, title="Expenses", search=False, sort="position.asc",
+                   columns=["expense_date", "category", "title", "amount", "receipt"])
+        submission = page.table(
+            "history", source=SOURCE, params=history, title="Submission history",
+            columns=["kind", "submitted_at", "amount", "reason"], sort="version.desc", selectable=True, search=False,
         )
-        if selected:
-            course(page, source=SOURCE, params=params, instance=selected, title="Course")
-            page.table(
-                "history", source=SOURCE, params={"related_to": selected}, title="Submissions for this expense",
-                columns=["version", "kind", "submitted_at", "title", "amount"], sort="version.desc", search=False,
-            )
-        else:
-            page.start_workflow("TestFlowDemoExpenseCreate", label="Enter an expense")
-        return
-
-    _expense_figures(page, params=params)
+        if submission:
+            page.submitted_forms(source=SOURCE, params=history, instance=submission, title="Submitted form")
 
 
-def _expense_figures(page: Page, *, params: dict | None = None) -> None:
-    params = params or {}
+def _expense_figures(page: Page) -> None:
+    since = page.date("since", label="Submitted since")
+    params = {"since": since}
     # A change claims an expense anew, so amounts count each expense once: as it is now.
     current = {**params, "current_only": True}
     page.key_figure(label="Original claims", source=SOURCE, params={**params, "kind": "CREATE"})
     page.key_figure(label="Change requests", source=SOURCE, params={**params, "kind": "UPDATE"})
     page.key_figure(label="Current total amount", source=SOURCE, params=current, measure="sum", field="amount")
-    page.key_figure(label="Average current expense", source=SOURCE, params=current, measure="avg", field="amount")
+    page.key_figure(label="Average trip total", source=SOURCE, params=current, measure="avg", field="amount")
     page.key_figure(label="Average original claim duration (hours)", source=SOURCE, params=params, measure="avg", field="runtime_hours")
     # The chart over time gets the room: two thirds of the width.
     by_category, per_month = page.columns(1, 2)
     with by_category:
-        page.chart(title="Amount per category", source=SOURCE, params=current, group_by="category", measure="sum", field="amount")
+        page.chart(title="Amount per category", source="demo_trip_categories", params=params, group_by="category", measure="sum", field="amount")
     with per_month:
         page.chart(title="Submissions per month", source=SOURCE, params=params, group_by="submitted_at", bucket="month", kind="line")
 
 
 def register_demo_pages() -> None:
     register_catalog("demo_pages", Path(__file__).parent / "i18n")
-    register_page(
-        name="demo_expense_claims",
-        title="Expense claims",
-        catalog="demo_pages",
-        roles=["demo-viewer", "demo-editor"],
-        sources=[SOURCE],
-    )(_expense_claims_page)
-    register_page(name="demo_expense_records", title="Expense register", catalog="demo_pages", roles=["demo-viewer", "demo-editor"], sources=[EXPENSES])(_expense_records_page)
-    register_page(name="demo_expense_figures", title="Expense summary", catalog="demo_pages", roles=["demo-viewer", "demo-editor"], sources=[SOURCE])(_expense_figures)
+    register_page(name="demo_expense_records", title="Travel expense reports", catalog="demo_pages", roles=["demo-viewer", "demo-editor"], sources=[EXPENSES, SOURCE, "demo_trip_items"])(_expense_records_page)
+    register_page(name="demo_expense_figures", title="Expense summary", catalog="demo_pages", roles=["demo-viewer", "demo-editor"], sources=[SOURCE, "demo_trip_categories"])(_expense_figures)
     register_area(
         "demo_expenses",
-        label="Expenses",
+        label="Travel expenses",
         catalog="demo_pages",
-        entries=[
-            page_entry("demo_expense_claims"),
-            page_entry("demo_expense_records"),
-            workflow_start_entry("TestFlowDemoExpenseCreate", label="Enter an expense"),
-        ],
+        entries=[page_entry("demo_expense_records", label="Expense reports"), page_entry("demo_expense_figures", label="Reports")],
     )
-    register_area("demo_reports", label="Reports", catalog="demo_pages", entries=[page_entry("demo_expense_figures")])
 
 
 if settings.show_test_workflows:

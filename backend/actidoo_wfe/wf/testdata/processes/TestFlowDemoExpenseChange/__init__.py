@@ -1,70 +1,76 @@
 # SPDX-License-Identifier: Apache-2.0
 # Copyright (c) 2025 ActiDoo GmbH
 
-"""TestFlowDemoExpenseChange — edits an existing DemoExpense record.
+from sqlalchemy import select
 
-Started as the "edit" follow-up action from a DemoExpense row (via
-``start_workflow_for_existing_data_model``). The action's ``payload`` seeds the
-edit form with the current values plus ``source_id`` (the stable record id to
-update). A service task runs *before* the first user task and uses ``source_id``
-to prefill a field the payload does not carry — see
-``service_demo_prefill_from_source``. After the user edits, a service task appends
-a new version of that record (``action="UPDATE"``); the ``before_flush``
-versioning hook bumps ``version`` and demotes the previous head.
-"""
-
+from actidoo_wfe.wf.repository_data_model import record_files
+from actidoo_wfe.wf.views import load_instance_state
 from actidoo_wfe.wf.service_task_helper import ServiceTaskHelper
+from actidoo_wfe.wf.testdata.demo_expenses import (
+    EXPENSE_CATEGORIES,
+    persist_trip,
+    validate_receipt_total,
+    validate_trip,
+)
 
-DATA_MODELS = ["DemoExpense"]
+DATA_MODELS = ["DemoExpense", "DemoTripItem", "DemoTripPeriod"]
 
 
 def service_demo_prefill_from_source(sth: ServiceTaskHelper):
-    """Prefill the edit form from the source record — runs BEFORE the first user task.
-
-    Reference example for a server-set seed being available early: ``source_id`` is
-    seeded into the engine task data by the originating action, so a service task
-    that runs before any user task already sees it in ``task_data``. Here we load the
-    current source version by ``source_id`` and prefill ``category`` — a field the
-    action ``payload`` deliberately does not carry — so the edit form shows the
-    record's current category without the payload having to seed it. Defensive
-    (``one_or_none`` + guards) so the flow never breaks if the row is not visible.
-    """
-    DemoExpense = sth.get_model("DemoExpense")
     source_id = sth.task_data.get("source_id")
     if not source_id:
         return
-    source = DemoExpense.get_current_by_id(sth.db, source_id)
-    if source is not None and source.title:
-        sth.set_workflow_instance_subtitle(source.title)
-    if source is not None and source.category is not None:
-        sth.set_task_data_key("category", source.category)
+    source = sth.get_model("DemoExpense").get_current_by_id(sth.db, source_id)
+    if source is None:
+        return
+    sth.set_workflow_instance_subtitle(source.title)
+    period = sth.db.get(sth.get_model("DemoTripPeriod"), source.workflow_instance_id)
+    if period:
+        sth.set_task_data_key("trip_start", period.trip_start.isoformat())
+        sth.set_task_data_key("trip_end", period.trip_end.isoformat())
+        line = sth.get_model("DemoTripItem")
+        items = sth.db.scalars(
+            select(line).where(line.workflow_instance_id == source.workflow_instance_id).order_by(line.position)
+        ).all()
+        receipts = record_files(sth.db, "DemoTripItem", [(item.id, item.version) for item in items], ["receipt"])
+        lines = []
+        for item in items:
+            row = {
+                "expense_date": item.expense_date.isoformat(),
+                "category": item.category,
+                "item_description": item.title,
+                "line_amount": float(item.amount),
+            }
+            files = receipts.get((item.id, item.version), {}).get("receipt", [])
+            if files:
+                row["receipt"] = files[0]
+            lines.append(row)
+    else:
+        # Legacy claims had one receipt for an optional breakdown, and no travel dates.
+        state = load_instance_state(sth.db, source.workflow_instance_id)
+        entered = next((t.data for t in state.tasks if t.is_user_task and t.status == "completed"), {}) if state else {}
+        category = source.category if source.category in EXPENSE_CATEGORIES else "Other"
+        lines = [
+            {"item_description": row["item_description"], "line_amount": row["line_amount"], "category": category}
+            for row in entered.get("line_items") or []
+        ]
+        if not lines:
+            lines = [{"category": category, "item_description": source.title, "line_amount": float(source.amount)}]
+        files = record_files(sth.db, "DemoExpense", [(source.id, source.version)], ["receipt"])
+        receipts = files.get((source.id, source.version), {}).get("receipt", [])
+        if receipts:
+            lines[0]["receipt"] = receipts[0]
+    sth.set_task_data_key("line_items", lines)
 
 
 def service_demo_persist_update(sth: ServiceTaskHelper):
-    """Append a new version of the source record (action="UPDATE").
-
-    ``source_id`` is the stable record id, a server-set technical variable carried
-    by the engine (not a form field), so it is trusted here — the client picks the
-    row at action start, never re-supplies it. Adding a row with the existing ``id``
-    lets the versioning hook do the rest. The ``receipt`` file field is not
-    re-entered in the edit form, so the framework auto-copies it forward from the
-    previous version (call ``sth.clear_files(row, "receipt")`` to drop it instead).
-    """
-    DemoExpense = sth.get_model("DemoExpense")
-    source_id = sth.task_data.get("source_id")
-    sth.db.add(
-        DemoExpense(
-            id=source_id,
-            workflow_instance_id=sth.workflow_instance_id,
-            action="UPDATE",
-            title=sth.task_data.get("title"),
-            amount=sth.task_data.get("amount"),
-            category=sth.task_data.get("category"),
-            description=sth.task_data.get("description"),
-            status="open",
-        )
-    )
-    sth.db.flush()
+    persist_trip(sth, correction=True)
 
 
-__all__ = ["DATA_MODELS", "service_demo_prefill_from_source", "service_demo_persist_update"]
+__all__ = [
+    "DATA_MODELS",
+    "validate_receipt_total",
+    "validate_trip",
+    "service_demo_persist_update",
+    "service_demo_prefill_from_source",
+]

@@ -1063,7 +1063,7 @@ def remove_data_uri_fields(schema):
             remove_data_uri_fields(s)
 
 
-def make_custom_properties_validator(form: ReactJsonSchemaFormData, task_data, property_path, options_folder, functions_env, current_path=None):
+def make_custom_properties_validator(form: ReactJsonSchemaFormData, task_data, property_path, options_folder, functions_env, current_path=None, locale=None):
     def custom_properties_validator(validator, value, instance, schema):
         log.debug("custom_properties_validator: instance=%s, property_path=%s, value=%s)", instance, property_path, value)
 
@@ -1142,6 +1142,7 @@ def make_custom_properties_validator(form: ReactJsonSchemaFormData, task_data, p
                 path=list(current_path) if current_path else None,
                 key=current_path[-1] if current_path else None,
                 value=copy.deepcopy(instance),
+                locale=locale,
             )
             try:
                 data = func(vth=vth)
@@ -1337,6 +1338,7 @@ def validate_task_data(
                 property_path=position,
                 form=form,
                 current_path=current_path,
+                locale=locale,
             ),
             "accept": accept_validator,
         },

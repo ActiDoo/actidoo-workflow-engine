@@ -1,0 +1,40 @@
+{
+  "id": "RequestLeave",
+  "type": "default",
+  "schemaVersion": 16,
+  "executionPlatform": "Camunda Cloud",
+  "executionPlatformVersion": "8.4.0",
+  "components": [
+    {
+      "type": "datetime",
+      "subtype": "date",
+      "id": "Field_leave_start",
+      "key": "leave_start",
+      "dateLabel": "First day of leave",
+      "label": "First day of leave",
+      "layout": {
+        "row": "dates"
+      },
+      "validate": {
+        "required": true
+      }
+    },
+    {
+      "type": "datetime",
+      "subtype": "date",
+      "id": "Field_leave_end",
+      "key": "leave_end",
+      "dateLabel": "Last day of leave",
+      "label": "Last day of leave",
+      "layout": {
+        "row": "dates"
+      },
+      "validate": {
+        "required": true
+      },
+      "properties": {
+        "validation_function": "validate_leave_end"
+      }
+    }
+  ]
+}

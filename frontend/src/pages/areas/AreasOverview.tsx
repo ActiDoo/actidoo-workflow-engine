@@ -50,23 +50,28 @@ const AreasOverview: React.FC = () => {
       </div>
       {areas.data && shown.length === 0 ? <Text>{t('areas.empty')}</Text> : null}
       <div className="grid gap-4 grid-cols-1 md:grid-cols-2 xl:grid-cols-3">
-        {shown.map(area => (
-          // Flat like the other tiles of the application: a thin border, no shadow.
-          // Under the pointer and when pressed it takes the tile colours of the Fiori theme.
-          <button
-            key={area.id}
-            type="button"
-            className="pc-tile rounded border border-solid border-border-subtle bg-neutral-0 p-4 text-left focus-visible:border-brand-primary"
-            onClick={() => {
-              navigate(`/areas/${area.id}`);
-            }}>
-            {/* Plain text: a title element of the library keeps its own text cursor. */}
-            <span className="block text-base font-bold text-text-default">{area.name}</span>
-            <p className="mt-1 mb-0 text-sm text-text-subtle">
-              {area.entries.map(entry => entry.label).join(' · ')}
-            </p>
-          </button>
-        ))}
+        {shown.map(area => {
+          const entries = area.entries
+            .map(entry => entry.label)
+            .filter(label => label !== area.name);
+          return (
+            // Flat like the other tiles of the application: a thin border, no shadow.
+            // Under the pointer and when pressed it takes the tile colours of the Fiori theme.
+            <button
+              key={area.id}
+              type="button"
+              className="pc-tile rounded border border-solid border-border-subtle bg-neutral-0 p-4 text-left focus-visible:border-brand-primary"
+              onClick={() => {
+                navigate(`/areas/${area.id}`);
+              }}>
+              {/* Plain text: a title element of the library keeps its own text cursor. */}
+              <span className="block text-base font-bold text-text-default">{area.name}</span>
+              {entries.length > 0 && (
+                <p className="mt-1 mb-0 text-sm text-text-subtle">{entries.join(' · ')}</p>
+              )}
+            </button>
+          );
+        })}
       </div>
     </PcDynamicPage>
   );

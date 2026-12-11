@@ -85,8 +85,80 @@ msgstr "Änderungsantrag"
 msgid "Version"
 msgstr "Version"
 
+msgid "Changes"
+msgstr "Änderungen"
+
+msgid "Reason for correction"
+msgstr "Änderungsgrund"
+
 msgid "Submitted"
 msgstr "Eingereicht am"
 
+msgid "Filed"
+msgstr "Eingereicht"
+
 msgid "Open"
 msgstr "Offen"
+
+msgid "Meals"
+msgstr "Verpflegung"
+
+msgid "Transport"
+msgstr "Fahrtkosten"
+
+msgid "Lodging"
+msgstr "Übernachtung"
+
+msgid "Office supplies"
+msgstr "Bürobedarf"
+
+msgid "Other"
+msgstr "Sonstiges"
+
+msgid "Use at most two decimal places for amounts."
+msgstr "Beträge bitte mit höchstens zwei Nachkommastellen eingeben."
+
+msgid "The items must add up to the receipt total."
+msgstr "Die Summe der Belegpositionen muss dem Belegbetrag entsprechen."
+
+msgid "Departure date"
+msgstr "Reisebeginn"
+
+msgid "Return date"
+msgstr "Reiseende"
+
+msgid "Expense date"
+msgstr "Ausgabedatum"
+
+msgid "Expenses"
+msgstr "Ausgaben"
+
+msgid "Correct travel expense report"
+msgstr "Abrechnung korrigieren"
+
+msgid "Position"
+msgstr "Position"
+
+msgid "Return must be on or after departure."
+msgstr "Das Reiseende muss am oder nach dem Reisebeginn liegen."
+
+msgid "Enter at least one expense."
+msgstr "Bitte mindestens eine Ausgabe erfassen."
+
+msgid "The trip total exceeds the limit."
+msgstr "Der Gesamtbetrag überschreitet den Höchstbetrag."
+
+msgid "Rail"
+msgstr "Bahn"
+
+msgid "Taxi"
+msgstr "Taxi"
+
+msgid "Trip purpose"
+msgstr "Reisezweck"
+
+msgid "Trip total"
+msgstr "Gesamtbetrag"
+
+msgid "Travel expense reports"
+msgstr "Reisekostenabrechnungen"

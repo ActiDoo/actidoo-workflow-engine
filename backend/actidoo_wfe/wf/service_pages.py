@@ -25,6 +25,7 @@ from actidoo_wfe.wf.types import (
     Block,
     ChartBlock,
     ColumnsBlock,
+    CurrentRecordBlock,
     DateBlock,
     ExpanderBlock,
     HeadingBlock,
@@ -422,6 +423,13 @@ class Page:
         )
         return selected or None
 
+    def current_record(self, *, source: str, record: str, params: dict | None = None, fields: Sequence[str] | None = None) -> None:
+        """Display a model record with its current fields, files and available actions."""
+        self._require_source(source)
+        if data_source_registry.get(source).model is None:
+            raise PageDefinitionError(f"Page '{self._descriptor.name}': current_record requires a model-backed source.")
+        self._add(CurrentRecordBlock(source=source, record=record, params=dict(params or {}), fields=list(fields) if fields is not None else None))
+
     def key_figure(self, *, label: str, source: str, params: dict | None = None, measure: str = "count", field: str | None = None) -> None:
         """One number over the records of a data source.
 
@@ -543,6 +551,20 @@ class Page:
                 form=TaskFormReference(source=source, params=params, instance=str(instance_id), task=str(task_id)),
             ),
         )
+
+    def submitted_forms(self, *, source: str, instance: str | uuid.UUID, params: dict | None = None, title: str | None = None) -> None:
+        """Show the completed user forms the source grants for this instance."""
+        self._require_source(source)
+        params = dict(params or {})
+        instance_id = _uuid(instance)
+        instance_course = self._course(source, params, instance_id) if instance_id else None
+        if instance_course:
+            for step in instance_course.steps:
+                if step.task_id in instance_course.form_tasks:
+                    self._add(TaskFormBlock(
+                        title=self._label(title) if title else step.title,
+                        form=TaskFormReference(source=source, params=params, instance=str(instance_id), task=str(step.task_id)),
+                    ))
 
     def start_workflow(self, workflow: str, *, label: str | None = None) -> None:
         """A button that starts a workflow and opens its first task.

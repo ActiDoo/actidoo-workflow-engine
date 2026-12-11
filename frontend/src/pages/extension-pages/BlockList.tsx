@@ -18,6 +18,7 @@ import { ExpanderBlockView } from '@/pages/extension-pages/ExpanderBlockView';
 import { KeyFigureBlockView } from '@/pages/extension-pages/KeyFigureBlockView';
 import { SelectBlockView } from '@/pages/extension-pages/SelectBlockView';
 import { StartWorkflowBlockView } from '@/pages/extension-pages/StartWorkflowBlockView';
+import { CurrentRecordView } from '@/pages/extension-pages/RecordDetail';
 import { TableBlockView } from '@/pages/extension-pages/TableBlockView';
 import { TabsBlockView } from '@/pages/extension-pages/TabsBlockView';
 import { TaskFormBlockView } from '@/pages/extension-pages/TaskFormBlockView';
@@ -86,6 +87,11 @@ export const BlockList: React.FC<Props> = ({ pageName, blocks, urlState }) => {
 
     const block = unknownBlock as PageBlock;
     switch (block.type) {
+      case 'current_record':
+        rendered.push(
+          <CurrentRecordView key={`current-${index}`} pageName={pageName} block={block} />
+        );
+        break;
       case 'table':
         // Remounted with its parameters: the search field then starts from the address again.
         rendered.push(

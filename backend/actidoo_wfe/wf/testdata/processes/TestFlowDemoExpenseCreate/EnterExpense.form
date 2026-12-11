@@ -1,45 +1,186 @@
 {
   "components": [
     {
-      "label": "Title",
+      "label": "Trip purpose",
       "type": "textfield",
-      "layout": {"row": "Row_1", "columns": null},
+      "layout": {
+        "row": "Row_1",
+        "columns": null
+      },
       "id": "Field_title",
       "key": "title",
-      "validate": {"required": true}
+      "validate": {
+        "required": true,
+        "maxLength": 200
+      }
     },
     {
-      "label": "Amount",
-      "type": "number",
-      "layout": {"row": "Row_2", "columns": null},
-      "id": "Field_amount",
-      "key": "amount",
-      "validate": {"required": true, "min": 0.01}
+      "type": "datetime",
+      "subtype": "date",
+      "key": "trip_start",
+      "id": "Field_trip_start",
+      "label": "Departure date",
+      "layout": {
+        "row": "Row_dates"
+      },
+      "validate": {
+        "required": true
+      },
+      "dateLabel": "Departure date"
     },
     {
-      "label": "Category",
-      "type": "textfield",
-      "layout": {"row": "Row_3", "columns": null},
-      "id": "Field_category",
-      "key": "category",
-      "validate": {"required": true}
+      "type": "datetime",
+      "subtype": "date",
+      "key": "trip_end",
+      "id": "Field_trip_end",
+      "label": "Return date",
+      "layout": {
+        "row": "Row_dates"
+      },
+      "validate": {
+        "required": true
+      },
+      "properties": {
+        "validation_function": "validate_trip"
+      },
+      "dateLabel": "Return date"
+    },
+    {
+      "type": "dynamiclist",
+      "id": "Field_line_items",
+      "path": "line_items",
+      "label": "Expenses",
+      "layout": {
+        "row": "Row_items"
+      },
+      "showOutline": true,
+      "isRepeating": true,
+      "allowAddRemove": true,
+      "defaultRepetitions": 1,
+      "components": [
+        {
+          "type": "datetime",
+          "subtype": "date",
+          "key": "expense_date",
+          "id": "Field_expense_date",
+          "label": "Expense date",
+          "layout": {
+            "row": "Row_day"
+          },
+          "validate": {
+            "required": true
+          },
+          "dateLabel": "Expense date"
+        },
+        {
+          "label": "Category",
+          "type": "select",
+          "layout": {
+            "row": "Row_day"
+          },
+          "id": "Field_category",
+          "key": "category",
+          "validate": {
+            "required": true
+          },
+          "values": [
+            {
+              "value": "Food",
+              "label": "Meals"
+            },
+            {
+              "value": "Rail",
+              "label": "Rail"
+            },
+            {
+              "value": "Taxi",
+              "label": "Taxi"
+            },
+            {
+              "value": "Travel",
+              "label": "Transport"
+            },
+            {
+              "value": "Hotel",
+              "label": "Lodging"
+            },
+            {
+              "value": "Office",
+              "label": "Office supplies"
+            },
+            {
+              "value": "Other",
+              "label": "Other"
+            }
+          ]
+        },
+        {
+          "type": "textfield",
+          "key": "item_description",
+          "id": "Field_item_description",
+          "label": "Description",
+          "layout": {
+            "row": "Row_item",
+            "columns": 10
+          },
+          "validate": {
+            "required": true,
+            "maxLength": 200
+          }
+        },
+        {
+          "type": "number",
+          "key": "line_amount",
+          "id": "Field_line_amount",
+          "label": "Item amount (EUR)",
+          "layout": {
+            "row": "Row_item",
+            "columns": 6
+          },
+          "validate": {
+            "required": true,
+            "min": 0.01,
+            "max": 99999999.99
+          }
+        },
+        {
+          "type": "textfield",
+          "key": "receipt",
+          "id": "Field_receipt",
+          "label": "Receipt",
+          "layout": {
+            "row": "Row_receipt"
+          },
+          "properties": {
+            "custom_type": "attachment_single"
+          }
+        }
+      ],
+      "properties": {
+        "minItems": "1",
+        "itemgroup_addbutton": "Add expense"
+      }
+    },
+    {
+      "id": "Text_items_total",
+      "type": "text",
+      "text": "Trip total: {{sum(for item in line_items return item.line_amount)}} EUR",
+      "layout": {
+        "row": "Row_items_total"
+      },
+      "conditional": {
+        "hide": "=line_items = null"
+      }
     },
     {
       "label": "Description",
       "type": "textarea",
-      "layout": {"row": "Row_4", "columns": null},
+      "layout": {
+        "row": "Row_4",
+        "columns": null
+      },
       "id": "Field_description",
       "key": "description"
-    },
-    {
-      "label": "Receipt",
-      "type": "textfield",
-      "layout": {"row": "Row_5", "columns": null},
-      "id": "Field_receipt",
-      "key": "receipt",
-      "properties": {
-        "custom_type": "attachment_single"
-      }
     }
   ],
   "type": "default",

@@ -35,6 +35,8 @@ The page function receives one argument, the page. Its type is `Page` from `acti
 | `chart(source, group_by, bucket, kind, params, measure, field, title)` | A [chart](../glossary.md#chart) with one value per group of records of the source. |
 | `timeline(items, title, empty)` | A timeline of `TimelineItem` entries. While there are none, the text `empty` stands in their place. |
 | `task_form(source, instance, task, params, title)` | The read-only form of the completed user task `task` of the workflow instance `instance`. Shown only if the source grants access to task data and delivers the instance to the user. |
+| `submitted_forms(source, instance, params, title)` | Shows the submitted forms of an instance in task order when the source delivers that instance and grants access to its task data. |
+| `current_record(source, record, params, fields)` | Shows the current fields, files and available actions of a record delivered by a model-backed source. |
 | `start_workflow(workflow, label)` | A button that starts the workflow. Shown only if the user may start it. Without `label` it carries the title of the workflow. |
 
 A key starts with a lowercase letter and holds lowercase letters, digits and underscores. A page uses each key once.

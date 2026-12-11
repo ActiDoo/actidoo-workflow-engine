@@ -20,7 +20,8 @@ from actidoo_wfe.wf.cli_i18n import catalog_messages
 from actidoo_wfe.wf.exceptions import DataSourceNotFoundError, DataSourceParameterError, DataSourceRecordNotFoundError, DataSourceResourceError
 from actidoo_wfe.wf.models import WorkflowInstance, WorkflowInstanceTask, WorkflowInstanceTaskRole, WorkflowUser, workflow_view_instances, workflow_view_user_tasks
 from actidoo_wfe.wf.service_data_sources import ActionDef, FieldDef, Resources, data_source_registry, register_data_source, requires_role
-from actidoo_wfe.wf.testdata.datamodels.demo_expense_model import DemoExpense, register_demo_expense
+from actidoo_wfe.wf.testdata.datamodels.demo_expense_model import register_demo_expense
+from actidoo_wfe.wf.tests.helpers.demo_trip import create_demo_tables, trip
 from actidoo_wfe.wf.tests.helpers.workflow_dummy import WorkflowDummy
 
 if TYPE_CHECKING:
@@ -242,14 +243,14 @@ def test_a_source_joins_the_data_models_it_declares(db_engine_ctx):
     with db_engine_ctx():
         db = SessionLocal()
         register_demo_expense()
-        DemoExpense.__table__.create(bind=SessionMaker.kw["bind"], checkfirst=True)
+        create_demo_tables()
         workflow = WorkflowDummy(
             db_session=db,
             users_with_roles={"editor": ["wf-user", "demo-editor"]},
             workflow_name="TestFlowDemoExpenseCreate",
             start_user="editor",
         )
-        workflow.user("editor").submit(task_data={"title": "Lunch", "amount": 42.5, "category": "Food"}, workflow_instance_id=workflow.workflow_instance_id)
+        workflow.user("editor").submit(task_data=trip("Lunch", 42.5, "Food"), workflow_instance_id=workflow.workflow_instance_id)
 
         @register_data_source(
             name="claims",

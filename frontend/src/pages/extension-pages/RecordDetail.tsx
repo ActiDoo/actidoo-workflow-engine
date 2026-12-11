@@ -24,6 +24,7 @@ import '@ui5/webcomponents-icons/dist/history';
 import { PcDynamicPage } from '@/ui5-components';
 import { usePagesQuery } from '@/pages/extension-pages/usePagesQuery';
 import { type DataVersionChainResponse, type DataActionSchema } from '@/models/dataViewer';
+import type { CurrentRecordBlock } from '@/models/pages';
 import { FormatFieldCtx, formatFieldValue } from '@/pages/data/formatFieldValue';
 import { pageSourcePath, recordApiPath, recordFileUrl } from '@/services/ApiService';
 import { useTranslation } from '@/i18n';
@@ -43,27 +44,46 @@ const RecordDetail: React.FC = () => {
   );
 };
 
-const RecordVersions: React.FC<{ sourcePath: string; recordPath: string; recordId: string }> = ({
-  sourcePath,
-  recordPath,
-  recordId,
-}) => {
+export const CurrentRecordView: React.FC<{ pageName: string; block: CurrentRecordBlock }> = ({
+  pageName,
+  block,
+}) => (
+  <RecordVersions
+    key={JSON.stringify([pageName, block.source, block.record, block.params])}
+    sourcePath={pageSourcePath(pageName, block.source)}
+    recordPath={recordApiPath(pageName, block.source, block.record)}
+    recordId={block.record}
+    current={block}
+  />
+);
+
+const RecordVersions: React.FC<{
+  sourcePath: string;
+  recordPath: string;
+  recordId: string;
+  current?: CurrentRecordBlock;
+}> = ({ sourcePath, recordPath, recordId, current }) => {
   const { t, language } = useTranslation();
   const dispatch = useDispatch();
   const { pathname } = useLocation();
   const [searchParams, setSearchParams] = useSearchParams();
-  const selectedVersion = searchParams.get('version');
+  const selectedVersion = current ? null : searchParams.get('version');
   const [historyOpen, setHistoryOpen] = useState(selectedVersion !== null);
   const [pendingAction, setPendingAction] = useState<DataActionSchema | null>(null);
   const actionLoading = useSelectUiLoading(WeDataKey.START_WORKFLOW, 'POST');
   // The parameters of the source, as the table that led here passed them.
-  const sourceParams = searchParams.get('params') ?? '{}';
+  const sourceParams = current
+    ? JSON.stringify(current.params)
+    : searchParams.get('params') ?? '{}';
   const result = usePagesQuery<DataVersionChainResponse>(recordPath + '/versions', {
     params: sourceParams,
   });
   const chain = result.data;
   const versions = chain?.versions ?? [];
-  const fields = chain?.model?.fields ?? [];
+  const availableFields = chain?.model?.fields ?? [];
+  const fields = current?.fields
+    ? current.fields.flatMap(name => availableFields.filter(field => field.name === name))
+    : availableFields;
   const modelLabel = chain?.model?.label ?? chain?.model.name ?? '';
   const actions = chain?.actions ?? [];
   const headIndex = versions.length - 1; // endpoint returns oldest-first → head is last
@@ -119,34 +139,27 @@ const RecordVersions: React.FC<{ sourcePath: string; recordPath: string; recordI
     setHistoryOpen(!historyOpen);
   };
 
-  return (
-    <PcDynamicPage
-      header={{
-        title: pageTitle,
-        showBack: true,
-        forceBackTo: pathname.slice(0, pathname.lastIndexOf('/records/')),
-        actionSection: (
-          <div className="flex gap-2">
-            {headActions.map(action => (
-              <Button
-                key={action.key}
-                design={ButtonDesign.Transparent}
-                onClick={() => {
-                  setPendingAction(action);
-                }}>
-                {action.label}
-              </Button>
-            ))}
-            {versions.length > 1 && (
-              <Button icon="history" design={ButtonDesign.Transparent} onClick={toggleHistory}>
-                {t('data.history')}
-              </Button>
-            )}
-          </div>
-        ),
-      }}
-      showHideHeaderButton={false}
-      headerContentPinnable={false}>
+  const toolbar = (
+    <div className="flex gap-2">
+      {headActions.map(action => (
+        <Button
+          key={action.key}
+          design={ButtonDesign.Transparent}
+          onClick={() => {
+            setPendingAction(action);
+          }}>
+          {action.label}
+        </Button>
+      ))}
+      {!current && versions.length > 1 && (
+        <Button icon="history" design={ButtonDesign.Transparent} onClick={toggleHistory}>
+          {t('data.history')}
+        </Button>
+      )}
+    </div>
+  );
+  const content = (
+    <>
       {result.isLoading ? (
         <BusyIndicator active className="self-center mt-8" />
       ) : result.isError ? (
@@ -264,6 +277,30 @@ const RecordVersions: React.FC<{ sourcePath: string; recordPath: string; recordI
         </Dialog>,
         document.body
       )}
+    </>
+  );
+  if (current) {
+    return (
+      <section>
+        <div className="mb-3 flex flex-wrap items-center justify-between gap-2">
+          <h2 className="text-xl font-semibold">{recordTitle}</h2>
+          {toolbar}
+        </div>
+        {content}
+      </section>
+    );
+  }
+  return (
+    <PcDynamicPage
+      header={{
+        title: pageTitle,
+        showBack: true,
+        forceBackTo: pathname.slice(0, pathname.lastIndexOf('/records/')),
+        actionSection: toolbar,
+      }}
+      showHideHeaderButton={false}
+      headerContentPinnable={false}>
+      {content}
     </PcDynamicPage>
   );
 };
