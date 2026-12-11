@@ -12,7 +12,6 @@ export const en = {
   navigation: {
     tasks: 'Tasks',
     myWorkflows: 'My Workflows',
-    data: 'Data',
     areas: 'Areas',
     admin: 'Admin',
     adminWorkflows: 'Workflows',
@@ -607,11 +606,7 @@ export const en = {
       'Third-party notices are not available in this build. Run a production build to generate them.',
   },
   data: {
-    modelsTitle: 'Data',
-    noModels: 'No data models available.',
     actions: 'Actions',
-    modelName: 'Name',
-    rowCount: 'Count',
     exportCsv: 'Export CSV',
     startSuccess: 'Workflow started.',
     startError: 'Could not start the workflow.',

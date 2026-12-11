@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: Apache-2.0
 // Copyright (c) 2026 ActiDoo GmbH
 
-const AREA = /\/areas\/([^/]+)/;
+const AREA = /^\/areas\/([^/]+)/;
 
 /**
  * Where the user works on tasks, seen from where they are: inside the area they are

@@ -151,8 +151,14 @@ export const DialogStartWorkflow: React.FC = () => {
         )
       );
       closeDialog();
+      // A start made in this dialog opens in the task view. Any other start stays in
+      // the area the user is in.
       if (startData.data?.workflow_instance_id)
-        navigate(instancePath(pathname, startData.data.workflow_instance_id));
+        navigate(
+          open
+            ? `/tasks/open/${startData.data.workflow_instance_id}`
+            : instancePath(pathname, startData.data.workflow_instance_id)
+        );
     } else {
       dispatch(
         addToast(

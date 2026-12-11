@@ -5,7 +5,7 @@
 // buttons ask the backend to do. The backend itself is covered by its own tests.
 
 import { describe, expect, it } from 'vitest';
-import { page } from 'vitest/browser';
+import { page, userEvent } from 'vitest/browser';
 
 import AdminProjectionDetails from '@/pages/admin/projections/AdminProjectionDetails';
 import AdminProjections from '@/pages/admin/projections/AdminProjections';
@@ -67,12 +67,16 @@ const run: ProjectionRun = {
   detail: 'Traceback (most recent call last): KeyError: amount',
 };
 
-// What the Data Admin BFF answers, and what it was asked.
-const fakeAdmin = () => {
+// What the Data Admin BFF answers, and what it was asked. `refused` are the requests it
+// answers with an error.
+const fakeAdmin = (refused: string[] = []) => {
   const calls: FakeFetchCall[] = [];
   const handle = (call: FakeFetchCall): FakeFetchResult => {
     const path = call.url.replace(/^.*\/bff\//, '');
     calls.push({ ...call, url: path });
+    if (refused.includes(`${call.method} ${path}`)) {
+      return { data: { detail: 'Unprocessable' }, response: 422 };
+    }
     switch (`${call.method} ${path}`) {
       case 'POST user/my_wfe_user':
         return { data: { id: 'admin', workflows_the_user_is_admin_for: [] } };
@@ -144,6 +148,39 @@ describe('Admin → Projections', () => {
     await page.getByRole('button', { name: 'Retry all failed' }).click();
     await expect.poll(() => admin.to('admin/retry_projection')).toHaveLength(2);
     expect(admin.to('admin/retry_projection')[1].body).toEqual({ projection: 'expense_facts' });
+  });
+
+  it('says so when what failed cannot be loaded', async () => {
+    const admin = fakeAdmin(['POST admin/projection_failures']);
+    useFakeBackend(admin.handle);
+    renderApp(routes, '/admin/projections/expense_facts');
+
+    await expect
+      .element(page.getByText('An error has occurred while loading the table data.'))
+      .toBeVisible();
+    // No answer is not the same as nothing failed.
+    expect(text('No update has failed.').query()).toBeNull();
+    // The history arrived, and shows.
+    await expect.element(text('Show')).toBeVisible();
+  });
+
+  it('offers to sort only by what the backend sorts by', async () => {
+    const admin = fakeAdmin();
+    useFakeBackend(admin.handle);
+    renderApp(routes, '/admin/projections/expense_facts');
+    await expect.element(text('KeyError: amount')).toBeVisible();
+
+    // The error can be filtered, not sorted.
+    await page.getByRole('columnheader', { name: 'Error' }).click();
+    await expect.element(text('Filter').first()).toBeVisible();
+    expect(text('Sort Ascending').query()).toBeNull();
+    await userEvent.keyboard('{Escape}');
+
+    await page.getByRole('columnheader', { name: 'Attempts' }).click();
+    await text('Sort Ascending').click();
+    await expect
+      .poll(() => admin.to('admin/projection_failures').at(-1)?.queryParams?.sort)
+      .toBe('attempts.asc');
   });
 
   it('asks before it has a projection built anew', async () => {

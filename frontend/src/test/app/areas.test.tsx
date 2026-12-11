@@ -99,6 +99,7 @@ const workplace = [
           },
         ],
       },
+      { path: '/tasks/open/:workflowId', element: <div>Task view</div> },
     ],
   },
 ];
@@ -257,6 +258,32 @@ describe('The areas of the menu', () => {
     expect(app.router.state.location.pathname).toBe('/areas/approvals/instances');
     await expect.element(text('No task is waiting for you here.')).toBeVisible();
     await expect.element(page.getByRole('treeitem', { name: 'Open orders' })).toBeVisible();
+  });
+
+  it('opens a workflow started from the header in the task view, not in the area', async () => {
+    world([approvals]);
+    // The start dialog of the header offers a workflow the area is not about.
+    useFakeBackend(call =>
+      call.url.endsWith('user/workflows')
+        ? { data: { workflows: [{ name: 'TravelRequest', title: 'Travel request' }] } }
+        : bff.handle(call)
+    );
+    const app = renderApp(workplace, '/areas/approvals/pages/orders');
+    await expect.element(text('Order overview')).toBeVisible();
+
+    await page.getByRole('button', { name: 'Start workflow' }).click();
+    await text('Start').click();
+
+    await expect.element(text('Task view')).toBeVisible();
+    expect(app.router.state.location.pathname).toBe('/tasks/open/inst-started');
+  });
+
+  it('opens an area that only starts workflows with its tasks', async () => {
+    world([{ ...approvals, entries: approvals.entries.slice(2) }]);
+    const app = renderApp(workplace, '/areas/approvals');
+
+    await expect.element(text('No task selected')).toBeVisible();
+    expect(app.router.state.location.pathname).toBe('/areas/approvals/instances');
   });
 
   it('says so when an area holds nothing for the user', async () => {

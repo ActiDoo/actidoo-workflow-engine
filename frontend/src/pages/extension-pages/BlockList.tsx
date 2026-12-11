@@ -5,6 +5,7 @@ import React from 'react';
 import { MessageStrip, MessageStripDesign, Title, TitleLevel } from '@ui5/webcomponents-react';
 import { useTranslation } from '@/i18n';
 import {
+  type ChartBlock,
   type DateBlock,
   type KeyFigureBlock,
   type PageBlock,
@@ -51,6 +52,18 @@ const InputView: React.FC<{ block: InputBlock; urlState: UrlState }> = ({ block,
   }
 };
 
+// Tells a key figure or a chart from another one that takes its place, so that it never
+// shows the other one's values. The parameters are left out: while they change, the
+// block stays and shows its previous values until the new ones arrive.
+const aggregateKey = (place: number, block: KeyFigureBlock | ChartBlock): string =>
+  JSON.stringify([
+    place,
+    block.source,
+    block.measure,
+    block.field,
+    block.type === 'chart' ? [block.group_by, block.bucket, block.title] : block.label,
+  ]);
+
 export const BlockList: React.FC<Props> = ({ pageName, blocks, urlState }) => {
   const { t } = useTranslation();
   const rendered: React.ReactNode[] = [];
@@ -74,7 +87,7 @@ export const BlockList: React.FC<Props> = ({ pageName, blocks, urlState }) => {
               />
             ) : (
               <KeyFigureBlockView
-                key={position}
+                key={aggregateKey(position, member as KeyFigureBlock)}
                 pageName={pageName}
                 block={member as KeyFigureBlock}
               />
@@ -132,7 +145,9 @@ export const BlockList: React.FC<Props> = ({ pageName, blocks, urlState }) => {
         );
         break;
       case 'chart':
-        rendered.push(<ChartBlockView key={`chart-${index}`} pageName={pageName} block={block} />);
+        rendered.push(
+          <ChartBlockView key={aggregateKey(index, block)} pageName={pageName} block={block} />
+        );
         break;
       case 'columns':
         rendered.push(

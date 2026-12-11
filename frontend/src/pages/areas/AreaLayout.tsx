@@ -161,13 +161,14 @@ export const AreaNoTask: React.FC = () => {
   );
 };
 
-/** An area opened without an entry shows its first one. */
+/** An area opened without an entry shows its first one, or its tasks if no entry is a place. */
 export const AreaIndex: React.FC = () => {
   const { area, areaId } = useArea();
-  const first = area?.entries
+  if (!area) return null;
+  const first = area.entries
     .map(entry => entryPath(areaId, entry.kind, entry.target))
     .find(path => path !== undefined);
-  return first ? <Navigate to={first} replace /> : null;
+  return <Navigate to={first ?? 'instances'} replace />;
 };
 
 export default AreaLayout;

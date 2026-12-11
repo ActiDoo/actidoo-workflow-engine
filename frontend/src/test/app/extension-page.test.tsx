@@ -667,6 +667,26 @@ describe('A page that an extension defines', () => {
       await expect.poll(() => bff.callsTo('user/start_workflow')).toHaveLength(1);
       expect(bff.callsTo('user/start_workflow')[0].body).toEqual({ name: 'OrderApproval' });
     });
+
+    it('starts one workflow when the button of the page is clicked twice', async () => {
+      // The start is not answered before the second click.
+      let answer = (): void => {};
+      const answered = new Promise<void>(resolve => {
+        answer = resolve;
+      });
+      useFakeBackend(async call => {
+        const result = bff.handle(call);
+        if (call.url.endsWith('user/start_workflow')) await answered;
+        return result;
+      });
+      renderApp(routes, '/pages/orders');
+      await expect.element(text('Order 01')).toBeVisible();
+
+      await page.getByRole('button', { name: 'New order', exact: true }).dblClick();
+
+      expect(bff.callsTo('user/start_workflow')).toHaveLength(1);
+      answer();
+    });
   });
 
   describe('with a text and a day as inputs', () => {
@@ -948,6 +968,114 @@ describe('A page that an extension defines', () => {
       });
     });
 
+    it('shows no number of another figure after a tab change', async () => {
+      // Each tab holds one key figure, in the same place.
+      const figure = (label: string, source: string): PageResponse['blocks'][number] => ({
+        type: 'key_figure',
+        label,
+        source,
+        params: {},
+        measure: 'count',
+        field: null,
+      });
+      bff = createFakeBff({
+        currentUser: user,
+        users: [user],
+        instances: [],
+        tasks: [],
+        pages: {
+          orders: {
+            ...ordersPage,
+            render: values => ({
+              name: 'orders',
+              title: 'Orders',
+              time_zone: 'UTC',
+              blocks: [
+                {
+                  type: 'tabs',
+                  key: 'view',
+                  options: [
+                    { value: 'orders', label: 'Ordered' },
+                    { value: 'returns', label: 'Returned' },
+                  ],
+                  value: values.view === 'returns' ? 'returns' : 'orders',
+                },
+                values.view === 'returns'
+                  ? figure('All returns', 'returns')
+                  : figure('All orders', 'orders'),
+              ],
+            }),
+            aggregate: source => number(source === 'returns' ? 3 : 12),
+          },
+        },
+      });
+      // The returns are not counted before the test has looked at the page.
+      let count = (): void => {};
+      const counted = new Promise<void>(resolve => {
+        count = resolve;
+      });
+      useFakeBackend(async call => {
+        if (call.url.includes('/sources/returns/')) await counted;
+        return bff.handle(call);
+      });
+      renderApp(routes, '/pages/orders');
+      await expect.element(text('12')).toBeVisible();
+
+      await page.getByRole('tab', { name: 'Returned' }).click();
+
+      await expect.element(text('All returns')).toBeVisible();
+      expect(text('12').query()).toBeNull();
+      count();
+      await expect.element(text('3')).toBeVisible();
+    });
+
+    it('keeps the number of a figure, dimmed, while its parameters change', async () => {
+      bff = createFakeBff({
+        currentUser: user,
+        users: [user],
+        instances: [],
+        tasks: [],
+        pages: {
+          orders: {
+            ...ordersPage,
+            render: values => ({
+              name: 'orders',
+              title: 'Orders',
+              time_zone: 'UTC',
+              blocks: [
+                {
+                  type: 'key_figure',
+                  label: 'All orders',
+                  source: 'orders',
+                  params: { year: values.year ?? '2026' },
+                  measure: 'count',
+                  field: null,
+                },
+              ],
+            }),
+            aggregate: (_source, params) => number(params.year === '2025' ? 7 : 12),
+          },
+        },
+      });
+      // The orders of 2025 are not counted before the test has looked at the page.
+      let count = (): void => {};
+      const counted = new Promise<void>(resolve => {
+        count = resolve;
+      });
+      useFakeBackend(async call => {
+        if (call.queryParams?.params === '{"year":"2025"}') await counted;
+        return bff.handle(call);
+      });
+      const app = renderApp(routes, '/pages/orders');
+      await expect.element(text('12')).toBeVisible();
+
+      await app.navigate('/pages/orders?year=2025');
+
+      await expect.element(text('12')).toHaveClass('opacity-50');
+      count();
+      await expect.element(text('7')).toBeVisible();
+    });
+
     it('renders the page again with the tab that was chosen', async () => {
       const app = renderApp(routes, '/pages/orders');
       await expect.element(text('This year')).toBeVisible();
@@ -1005,6 +1133,98 @@ describe('A page that an extension defines', () => {
     expect(text('Order 01').query()).toBeNull();
     expect(app.router.state.location.search).toBe('?orders.search=Order+1');
     expect(renders()).toHaveLength(1);
+  });
+
+  it('empties the search field when the address drops the search', async () => {
+    const app = renderApp(routes, '/pages/orders');
+    await expect.element(text('Order 01')).toBeVisible();
+    await page.getByRole('textbox').first().fill('Order 1');
+    await page.getByRole('button', { name: 'Search', exact: true }).click();
+    await expect.element(text('Order 10')).toBeVisible();
+
+    // The entry of the page in the menu of an area leads to its address without a search.
+    await app.navigate('/pages/orders');
+
+    await expect.element(text('Order 01')).toBeVisible();
+    await expect.element(page.getByRole('textbox').first()).toHaveValue('');
+  });
+
+  it('keeps the marked row when a file of another row is clicked', async () => {
+    const stock: FakePage = {
+      render: values => ({
+        name: 'stock',
+        title: 'Stock',
+        time_zone: 'UTC',
+        blocks: [
+          {
+            type: 'table',
+            key: 'items',
+            source: 'stock',
+            params: {},
+            selectable: true,
+            search: false,
+            page_size: 20,
+            columns: null,
+            sort: null,
+            selected: values.items ?? null,
+          },
+        ],
+      }),
+      records: () => ({
+        data_model: 'Stock',
+        COUNT: 2,
+        ITEMS: ['r1', 'r2'].map(id => ({
+          key: id,
+          actions: [],
+          data: {
+            id,
+            version: 1,
+            title: `Item ${id}`,
+            receipt: [{ filename: `receipt-of-${id}.pdf`, hash: `hash-${id}` }],
+          },
+        })),
+        model: {
+          name: 'Stock',
+          fields: ['title', 'receipt'].map(name => ({
+            name,
+            label: name,
+            type: name === 'receipt' ? 'file' : 'string',
+            nullable: true,
+            primary_key: false,
+            virtual: name === 'receipt',
+            sortable: false,
+            filterable: false,
+          })),
+        },
+      }),
+    };
+    bff = createFakeBff({
+      currentUser: user,
+      users: [user],
+      instances: [],
+      tasks: [],
+      pages: { stock },
+    });
+    useFakeBackend(bff.handle);
+    const app = renderApp(routes, '/pages/stock?items=r1');
+    const marked = page.getByCss('[data-is-selected]');
+    await expect.element(marked).toHaveTextContent('Item r1');
+
+    // The test is about the row, not about the download the link opens.
+    window.addEventListener(
+      'click',
+      event => {
+        event.preventDefault();
+      },
+      { capture: true, once: true }
+    );
+    // On the name of the file, past the icon in front of it.
+    await page
+      .getByRole('link', { name: 'receipt-of-r2.pdf' })
+      .click({ position: { x: 60, y: 8 } });
+
+    await expect.element(marked).toHaveTextContent('Item r1');
+    expect(app.router.state.location.search).toBe('?items=r1');
   });
 
   it('shows the title of a table and what a timeline says while it is empty', async () => {

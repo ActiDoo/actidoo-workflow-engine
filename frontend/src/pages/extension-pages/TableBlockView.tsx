@@ -54,7 +54,8 @@ const selectionUrl = (
 ): string => {
   const next = new URLSearchParams(params);
   setPageValue(next, key, value);
-  return next.size ? `${path}?${next}` : path;
+  const query = next.toString();
+  return query ? `${path}?${query}` : path;
 };
 
 export const TableBlockView: React.FC<Props> = props => {

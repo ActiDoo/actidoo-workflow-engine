@@ -60,8 +60,8 @@ export const CompletedFormView: React.FC<Props> = ({ pageName, form }) => {
           taskId: loaded.data.task_id,
           // Files of the form are fetched through the page, which checks the access again.
           fileUrl: (file: { hash?: string | null }) =>
-            `${environment.apiUrl}${formPath(pageName, form)}/attachments/${String(
-              file.hash
+            `${environment.apiUrl}${formPath(pageName, form)}/attachments/${encodeURIComponent(
+              String(file.hash)
             )}?params=${encodeURIComponent(params)}`,
         }}
       />

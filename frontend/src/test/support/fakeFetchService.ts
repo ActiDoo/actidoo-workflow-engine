@@ -39,8 +39,14 @@ const dispatch = async (call: FakeFetchCall): Promise<FetchDataResponse> => {
       `fake backend: no handler registered (useFakeBackend) for ${call.method} ${call.url}`
     );
   }
-  const result = await handler(call);
-  return { response: 200, ...result };
+  const { data, response = 200 } = await handler(call);
+  if (response < 200 || response >= 300) {
+    // Like axios: an answer outside 2xx rejects, and the error carries the answer.
+    throw Object.assign(new Error(`Request failed with status code ${response}`), {
+      response: { status: response, data },
+    });
+  }
+  return { response, data };
 };
 
 const parseBody = (body: BodyInit | undefined): unknown =>

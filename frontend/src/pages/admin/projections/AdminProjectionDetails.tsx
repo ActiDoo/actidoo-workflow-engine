@@ -75,6 +75,7 @@ const AdminProjectionDetailsInner: React.FC<{ projectionName: string }> = ({ pro
   const runs = useSelector((state: State) => state.data[runsKey]);
   const failuresLoading = useSelectUiLoading(failuresKey, 'POST');
   const runsLoading = useSelectUiLoading(runsKey, 'POST');
+  const failuresFailed = (failures?.postResponse ?? 200) !== 200;
 
   const [failureTable] = useAdditionalTableFunctions(environment.tableCount);
   const [runTable] = useAdditionalTableFunctions(environment.tableCount);
@@ -209,7 +210,7 @@ const AdminProjectionDetailsInner: React.FC<{ projectionName: string }> = ({ pro
             initialPage={calculateInitialPage(failureTable.offset, environment.tableCount)}
             data={failures?.data?.ITEMS ?? []}
             loading={failuresLoading}
-            response={failures?.response}
+            response={failures?.postResponse}
             pageChange={failureTable.onPageClick}
             filter={failureTable.filter}
             sort={failureTable.sort}
@@ -218,7 +219,8 @@ const AdminProjectionDetailsInner: React.FC<{ projectionName: string }> = ({ pro
             limit={environment.tableCount}
             forcePage={failureTable.forcePage}
             filterable={true}
-            noDataText={t('projections.noFailures')}
+            // Only an answer can say that nothing failed.
+            noDataText={failuresFailed ? undefined : t('projections.noFailures')}
           />
 
           <Title level={TitleLevel.H5} className="mt-6 mb-2">
@@ -232,7 +234,7 @@ const AdminProjectionDetailsInner: React.FC<{ projectionName: string }> = ({ pro
             initialPage={calculateInitialPage(runTable.offset, environment.tableCount)}
             data={runs?.data?.ITEMS ?? []}
             loading={runsLoading}
-            response={runs?.response}
+            response={runs?.postResponse}
             pageChange={runTable.onPageClick}
             filter={runTable.filter}
             sort={runTable.sort}
@@ -299,10 +301,25 @@ const failureColumns = (
   working: boolean,
   retry: (instanceId: string) => void
 ): AnalyticalTableColumnDefinition[] => [
-  PcInputColumn('workflow_instance_id', t('projections.instance'), table, undefined, INSTANCE_LINK),
-  { Header: t('projections.attempts'), accessor: 'attempts', hAlign: TextAlign.End, width: 110 },
-  PcDateColumn('last_attempt_at', t('projections.lastAttempt'), table),
-  PcInputColumn('error', t('projections.error'), table),
+  {
+    ...PcInputColumn(
+      'workflow_instance_id',
+      t('projections.instance'),
+      table,
+      undefined,
+      INSTANCE_LINK
+    ),
+    disableSortBy: true,
+  },
+  {
+    Header: t('projections.attempts'),
+    accessor: 'attempts',
+    hAlign: TextAlign.End,
+    width: 110,
+    disableFilters: true,
+  },
+  { ...PcDateColumn('last_attempt_at', t('projections.lastAttempt'), table), disableFilters: true },
+  { ...PcInputColumn('error', t('projections.error'), table), disableSortBy: true },
   {
     accessor: '.',
     disableFilters: true,
@@ -326,12 +343,22 @@ const runColumns = (
   t: Translate,
   open: (run: ProjectionRun) => void
 ): AnalyticalTableColumnDefinition[] => [
-  PcDateColumn('finished_at', t('projections.finishedAt'), table),
+  { ...PcDateColumn('finished_at', t('projections.finishedAt'), table), disableFilters: true },
   {
     ...PcInputColumn('outcome', t('projections.outcome'), table),
+    disableSortBy: true,
     Cell: ({ value }: { value: string }) => t(`projections.outcomes.${value}`, value),
   },
-  PcInputColumn('workflow_instance_id', t('projections.instance'), table, undefined, INSTANCE_LINK),
+  {
+    ...PcInputColumn(
+      'workflow_instance_id',
+      t('projections.instance'),
+      table,
+      undefined,
+      INSTANCE_LINK
+    ),
+    disableSortBy: true,
+  },
   {
     Header: t('projections.workflowRevision'),
     accessor: 'workflow_revision',

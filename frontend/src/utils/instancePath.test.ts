@@ -20,6 +20,8 @@ describe('tasksHome', () => {
   it('is the place without a task, in the area or in the task view', () => {
     expect(tasksHome('/areas/sales/instances/i1/t1')).toBe('/areas/sales/instances');
     expect(tasksHome('/tasks/open/i1/t1')).toBe('/tasks/open');
+    // A page may be named `areas`; opened on its own it is in no area.
+    expect(tasksHome('/pages/areas/records/stock/r1')).toBe('/tasks/open');
   });
 });
 

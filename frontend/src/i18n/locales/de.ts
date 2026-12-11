@@ -12,7 +12,6 @@ export const de = {
   navigation: {
     tasks: 'Aufgaben',
     myWorkflows: 'Meine Workflows',
-    data: 'Daten',
     areas: 'Bereiche',
     admin: 'Admin',
     adminWorkflows: 'Workflows',
@@ -611,11 +610,7 @@ export const de = {
       'Drittanbieter-Hinweise sind in diesem Build nicht verfügbar. Erzeuge einen Production-Build, um sie zu generieren.',
   },
   data: {
-    modelsTitle: 'Daten',
-    noModels: 'Keine Datenmodelle verfügbar.',
     actions: 'Aktionen',
-    modelName: 'Name',
-    rowCount: 'Anzahl',
     exportCsv: 'CSV exportieren',
     startSuccess: 'Workflow gestartet.',
     startError: 'Workflow konnte nicht gestartet werden.',

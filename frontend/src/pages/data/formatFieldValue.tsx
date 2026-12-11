@@ -31,7 +31,11 @@ const renderFileRefs = (refs: DataFileRef[], ctx: FormatFieldCtx): React.ReactNo
             href={fileUrl(ref)}
             target="_blank"
             rel="noopener noreferrer"
-            className="text-brand-primary underline inline-flex items-center gap-1">
+            className="text-brand-primary underline inline-flex items-center gap-1"
+            // The click is for the file alone: a table row around the link is not marked by it.
+            onClick={event => {
+              event.stopPropagation();
+            }}>
             <Icon name="download" className="w-4 h-4" />
             {ref.filename ?? ref.hash}
           </a>

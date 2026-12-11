@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: Apache-2.0
 // Copyright (c) 2025 ActiDoo GmbH
 
-// Types mirroring the backend workflow-data API (DataModelSchema / ListRowsResponse).
+// Types mirroring what the Pages BFF answers for the records of a data source.
 
 export type DataDisplayType =
   | 'string'
@@ -44,8 +44,6 @@ export interface DataModelSchema {
   // Human-readable model label (falls back to ``name`` when not declared).
   label?: string | null;
   fields: DataFieldSchema[];
-  // Number of rows the current user may see. Only set in the catalog (list_models).
-  row_count?: number | null;
   // Whether the model declares follow-up actions — stable per model.
   has_actions?: boolean | null;
 }
