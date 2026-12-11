@@ -655,13 +655,13 @@ ProjectionRunsQuerySchema = bff_table.get_bff_table_query_schema(
 )
 
 
-@projections_router.get("/projections", name="data_bff_admin_get_projections")
+@projections_router.get("/projections", name="bff_admin_get_projections")
 def get_projections(db: Annotated[Session, Depends(get_db)], user_id: Annotated[uuid.UUID, Depends(get_user_id)]) -> GetProjectionsResponse:
     """Every projection with its revision, the progress of its rebuild, and what is waiting or failed."""
     return GetProjectionsResponse(projections=[ProjectionStatusResponse.model_validate(status) for status in service_application.admin_list_projections(db, user_id)])
 
 
-@projections_router.post("/projection_failures", name="data_bff_admin_get_projection_failures")
+@projections_router.post("/projection_failures", name="bff_admin_get_projection_failures")
 def get_projection_failures(
     db: Annotated[Session, Depends(get_db)],
     user_id: Annotated[uuid.UUID, Depends(get_user_id)],
@@ -675,7 +675,7 @@ def get_projection_failures(
     return GetProjectionFailuresResponse(ITEMS=page.items, COUNT=page.count)
 
 
-@projections_router.post("/projection_runs", name="data_bff_admin_get_projection_runs")
+@projections_router.post("/projection_runs", name="bff_admin_get_projection_runs")
 def get_projection_runs(
     db: Annotated[Session, Depends(get_db)],
     user_id: Annotated[uuid.UUID, Depends(get_user_id)],
@@ -689,13 +689,13 @@ def get_projection_runs(
     return GetProjectionRunsResponse(ITEMS=page.items, COUNT=page.count)
 
 
-@projections_router.post("/retry_projection", name="data_bff_admin_retry_projection")
+@projections_router.post("/retry_projection", name="bff_admin_retry_projection")
 def retry_projection(db: Annotated[Session, Depends(get_db)], user_id: Annotated[uuid.UUID, Depends(get_user_id)], data: RetryProjectionRequest) -> RetryProjectionResponse:
     """Give the updates that failed their attempts back: of one workflow instance, or of all."""
     return RetryProjectionResponse(retried=service_application.admin_retry_projection(db, user_id, data.projection, data.workflow_instance_id))
 
 
-@projections_router.post("/rebuild_projection", name="data_bff_admin_rebuild_projection")
+@projections_router.post("/rebuild_projection", name="bff_admin_rebuild_projection")
 def rebuild_projection(db: Annotated[Session, Depends(get_db)], user_id: Annotated[uuid.UUID, Depends(get_user_id)], data: RebuildProjectionRequest) -> RebuildProjectionResponse:
     """Have the rows of the projection built anew for every workflow instance."""
     return RebuildProjectionResponse(started=service_application.admin_rebuild_projection(db, user_id, data.projection))

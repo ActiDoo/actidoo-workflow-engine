@@ -26,7 +26,7 @@ from actidoo_wfe.wf.tests.helpers.client import Client
 BFF_ROUTES = [
     ("bff_user", "get_my_wfe_user", "POST"),
     ("bff_admin", "bff_admin_system_information", "GET"),
-    ("data_bff_admin", "data_bff_admin_get_projections", "GET"),
+    ("bff_admin_projections", "bff_admin_get_projections", "GET"),
     ("pages_bff_user", "pages_render_page", "GET"),
 ]
 

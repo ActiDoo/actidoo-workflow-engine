@@ -66,7 +66,7 @@ def _start(db, users: WorkflowDummy) -> uuid.UUID:
 def _call(users: WorkflowDummy, user: str, route: str, client_version=1, **sent):
     client = Client() if client_version else Client(client_version=None)
     with override_get_user(client=client, user=users.user(user).user), disable_role_check(client):
-        if route == "data_bff_admin_get_projections":
+        if route == "bff_admin_get_projections":
             return client.root_client.get(app.url_path_for(route))
         return client.root_client.post(app.url_path_for(route), **sent)
 
@@ -82,17 +82,17 @@ def _give_up(db) -> None:
 
 
 def _facts(users: WorkflowDummy) -> dict:
-    overview = _call(users, "admin", "data_bff_admin_get_projections")
+    overview = _call(users, "admin", "bff_admin_get_projections")
     assert overview.status_code == 200
     return next(projection for projection in overview.json()["projections"] if projection["name"] == "facts")
 
 
 ROUTES = [
-    ("data_bff_admin_get_projections", {}),
-    ("data_bff_admin_get_projection_failures", {"params": {"projection": "owned"}}),
-    ("data_bff_admin_get_projection_runs", {"params": {"projection": "owned"}}),
-    ("data_bff_admin_retry_projection", {"json": {"projection": "owned"}}),
-    ("data_bff_admin_rebuild_projection", {"json": {"projection": "owned"}}),
+    ("bff_admin_get_projections", {}),
+    ("bff_admin_get_projection_failures", {"params": {"projection": "owned"}}),
+    ("bff_admin_get_projection_runs", {"params": {"projection": "owned"}}),
+    ("bff_admin_retry_projection", {"json": {"projection": "owned"}}),
+    ("bff_admin_rebuild_projection", {"json": {"projection": "owned"}}),
 ]
 
 
@@ -146,7 +146,7 @@ def test_the_overview_tells_how_far_each_projection_is(db_engine_ctx):
         given_up = _facts(users)
         assert (given_up["status"], given_up["pending"], given_up["failed"]) == ("updating", 0, 1)
         # The other projection has nothing to do with it.
-        assert [projection["name"] for projection in _call(users, "admin", "data_bff_admin_get_projections").json()["projections"]] == ["facts", "owned"]
+        assert [projection["name"] for projection in _call(users, "admin", "bff_admin_get_projections").json()["projections"]] == ["facts", "owned"]
 
 
 def test_failures_and_runs_are_listed_for_a_projection(db_engine_ctx):
@@ -161,23 +161,23 @@ def test_failures_and_runs_are_listed_for_a_projection(db_engine_ctx):
         db.commit()
         _give_up(db)
 
-        failures = _call(users, "admin", "data_bff_admin_get_projection_failures", params={"projection": "facts"}).json()
+        failures = _call(users, "admin", "bff_admin_get_projection_failures", params={"projection": "facts"}).json()
         assert failures["COUNT"] == 1
         (failure,) = failures["ITEMS"]
         assert (failure["workflow_instance_id"], failure["attempts"], failure["error"]) == (str(changed), 3, "RuntimeError: no fact today")
         # What is published describes the instance as it was before the change.
         assert failure["processed_revision"] < failure["requested_revision"]
 
-        runs = _call(users, "admin", "data_bff_admin_get_projection_runs", params={"projection": "facts"}).json()
+        runs = _call(users, "admin", "bff_admin_get_projection_runs", params={"projection": "facts"}).json()
         # The newest first: the three failures, before them the two that were published.
         assert [(run["outcome"], run["workflow_instance_id"]) for run in runs["ITEMS"][:3]] == [("failed", str(changed))] * 3
         assert {(run["outcome"], run["workflow_instance_id"]) for run in runs["ITEMS"][3:]} == {("published", str(kept)), ("published", str(changed))}
         assert "RuntimeError: no fact today" in runs["ITEMS"][0]["detail"]
-        only_published = _call(users, "admin", "data_bff_admin_get_projection_runs", params={"projection": "facts", "f_outcome": "published"}).json()
+        only_published = _call(users, "admin", "bff_admin_get_projection_runs", params={"projection": "facts", "f_outcome": "published"}).json()
         assert only_published["COUNT"] == 2
 
-        assert _call(users, "admin", "data_bff_admin_get_projection_failures", params={"projection": "owned"}).json()["COUNT"] == 0
-        assert _call(users, "admin", "data_bff_admin_get_projection_runs", params={"projection": "missing"}).status_code == 404
+        assert _call(users, "admin", "bff_admin_get_projection_failures", params={"projection": "owned"}).json()["COUNT"] == 0
+        assert _call(users, "admin", "bff_admin_get_projection_runs", params={"projection": "missing"}).status_code == 404
 
 
 def test_a_retry_gives_failed_updates_their_attempts_back(db_engine_ctx):
@@ -189,19 +189,19 @@ def test_a_retry_gives_failed_updates_their_attempts_back(db_engine_ctx):
         _give_up(db)
         assert _facts(users)["failed"] == 2
 
-        one = _call(users, "admin", "data_bff_admin_retry_projection", json={"projection": "facts", "workflow_instance_id": str(first)})
+        one = _call(users, "admin", "bff_admin_retry_projection", json={"projection": "facts", "workflow_instance_id": str(first)})
         assert (one.status_code, one.json()) == (200, {"retried": 1})
         with SessionMaker() as session:
             again, still = session.get(DataProjectionState, (first, "facts")), session.get(DataProjectionState, (second, "facts"))
             assert ((again.status, again.attempts), still.status) == (("pending", 0), "failed")
 
-        assert _call(users, "admin", "data_bff_admin_retry_projection", json={"projection": "facts"}).json() == {"retried": 1}
+        assert _call(users, "admin", "bff_admin_retry_projection", json={"projection": "facts"}).json() == {"retried": 1}
         # Nothing is left to retry.
-        assert _call(users, "admin", "data_bff_admin_retry_projection", json={"projection": "facts"}).json() == {"retried": 0}
+        assert _call(users, "admin", "bff_admin_retry_projection", json={"projection": "facts"}).json() == {"retried": 0}
 
         assert service_projections.sweep(db) == {"published": 2}
         assert (_facts(users)["status"], _facts(users)["failed"]) == ("up_to_date", 0)
-        assert _call(users, "admin", "data_bff_admin_retry_projection", json={"projection": "missing"}).status_code == 404
+        assert _call(users, "admin", "bff_admin_retry_projection", json={"projection": "missing"}).status_code == 404
 
 
 def test_a_rebuild_is_requested_once_while_it_runs(db_engine_ctx):
@@ -213,15 +213,15 @@ def test_a_rebuild_is_requested_once_while_it_runs(db_engine_ctx):
         service_projections.sweep(db)
         assert _facts(users)["status"] == "up_to_date"
 
-        started = _call(users, "admin", "data_bff_admin_rebuild_projection", json={"projection": "facts"})
+        started = _call(users, "admin", "bff_admin_rebuild_projection", json={"projection": "facts"})
         assert (started.status_code, started.json()) == (200, {"started": True})
         with SessionMaker() as session:
             known = session.get(DataProjection, "facts")
             assert (known.rebuild_finished_at, known.rebuild_position) == (None, None)
         # Asking again while it runs merges with the rebuild that is under way.
-        assert _call(users, "admin", "data_bff_admin_rebuild_projection", json={"projection": "facts"}).json() == {"started": False}
+        assert _call(users, "admin", "bff_admin_rebuild_projection", json={"projection": "facts"}).json() == {"started": False}
         assert _facts(users)["status"] == "rebuilding"
 
         assert service_projections.sweep(db) == {"published": 1}
         assert _facts(users)["status"] == "up_to_date"
-        assert _call(users, "admin", "data_bff_admin_rebuild_projection", json={"projection": "missing"}).status_code == 404
+        assert _call(users, "admin", "bff_admin_rebuild_projection", json={"projection": "missing"}).status_code == 404
