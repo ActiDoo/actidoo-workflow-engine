@@ -7,6 +7,18 @@ releases correspond to the git tags of this repository.
 
 ## [Unreleased]
 
+## [0.1.49] - 2026-12-11
+
+### Security
+
+- **When** the engine reads or writes JSON, for example request bodies, API
+  responses and service task results:
+  - Before: it used orjson, which has unpatched critical vulnerabilities
+    and no fixed release.
+  - Now: it uses meteorjson, the API-compatible fork by Trail of Bits that
+    contains the fixes. Workflow projects that import `orjson` themselves
+    must switch to `meteorjson`, because orjson is no longer installed.
+
 ## [0.1.48] - 2026-11-27
 
 ### Fixed
@@ -523,7 +535,8 @@ releases correspond to the git tags of this repository.
 Last release before this changelog was introduced. See the git history for
 earlier changes.
 
-[Unreleased]: https://github.com/ActiDoo/actidoo-workflow-engine/compare/v0.1.48...HEAD
+[Unreleased]: https://github.com/ActiDoo/actidoo-workflow-engine/compare/v0.1.49...HEAD
+[0.1.49]: https://github.com/ActiDoo/actidoo-workflow-engine/compare/v0.1.48...v0.1.49
 [0.1.48]: https://github.com/ActiDoo/actidoo-workflow-engine/compare/v0.1.47...v0.1.48
 [0.1.47]: https://github.com/ActiDoo/actidoo-workflow-engine/compare/v0.1.46...v0.1.47
 [0.1.46]: https://github.com/ActiDoo/actidoo-workflow-engine/compare/v0.1.45...v0.1.46
