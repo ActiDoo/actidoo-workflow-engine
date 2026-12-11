@@ -263,6 +263,36 @@ def test_an_update_gives_up_after_three_attempts_until_the_instance_changes(db_e
         assert (asked.status, asked.error, _published(instance_id)[0]["short_code"]) == ("current", None, "abc")
 
 
+@pytest.mark.parametrize("failing", ["function", "stored state"])
+def test_a_failure_counts_for_an_instance_that_was_stored_without_asking_anew(db_engine_ctx, monkeypatch, failing):
+    def fail(*args):
+        raise RuntimeError("no fact today")
+
+    with db_engine_ctx():
+        db = SessionLocal()
+        users = _users(db)
+        instance_id = _start(db, users)
+        # The rebuild of the new projection is over, so it asks for nothing any more.
+        assert service_projections.sweep(db) == {"published": 1}
+        users.user("anna").submit(task_data=FORM1_DATA, workflow_instance_id=instance_id)
+        # A process that does not know the projection stores the instance: the revision rises, nothing is asked.
+        with SessionMaker() as session:
+            session.execute(update(WorkflowInstance).where(WorkflowInstance.id == instance_id).values(revision=WorkflowInstance.revision + 1))
+            session.commit()
+        stored = _revision(instance_id)
+        assert _asked(instance_id).requested_revision < stored
+
+        if failing == "function":
+            _during["rows"] = fail
+        else:
+            monkeypatch.setattr(service_projections, "load_instance_state", fail)
+        assert service_projections.sweep(db) == {"failed": 1}
+
+        asked = _asked(instance_id)
+        assert (asked.status, asked.attempts, asked.error) == ("pending", 1, "RuntimeError: no fact today")
+        assert _runs(instance_id)[1:] == [("failed", stored, None)]
+
+
 @pytest.mark.parametrize(
     ("rows", "error"),
     [

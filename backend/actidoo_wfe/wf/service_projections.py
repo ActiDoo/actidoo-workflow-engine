@@ -197,7 +197,7 @@ def update_projection(db: Session, projection: ProjectionDescriptor, instance_id
     is no such instance any more.
     """
     started = time.monotonic()
-    revision = repository_projection.requested_revision(db, projection.name, instance_id)
+    revision = repository_projection.asked_instance_revision(db, projection.name, instance_id)
     if revision is None:
         db.rollback()
         return repository_projection.GONE

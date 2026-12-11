@@ -185,9 +185,10 @@ def definition_revision(db: Session, name: str, *, for_update: bool = False) -> 
     return db.scalar(query.with_for_update() if for_update else query)
 
 
-def requested_revision(db: Session, projection: str, instance_id: uuid.UUID) -> int | None:
+def asked_instance_revision(db: Session, projection: str, instance_id: uuid.UUID) -> int | None:
+    """The revision of the instance, if the projection is asked to show it."""
     state = DataProjectionState
-    return db.scalar(select(state.requested_revision).where(state.workflow_instance_id == instance_id, state.projection == projection))
+    return db.scalar(select(WorkflowInstance.revision).join(state, state.workflow_instance_id == WorkflowInstance.id).where(state.workflow_instance_id == instance_id, state.projection == projection))
 
 
 def publish(db: Session, projection: ProjectionDescriptor, state: WorkflowInstanceState, derived: dict[type, dict[str, dict]], started: float) -> str:
@@ -271,8 +272,10 @@ def record_failure(
             detail="".join(traceback.format_exception(error))[-DETAIL_LENGTH :],
         )
     )
+    # The transaction began with the claim, so this reads what is committed now.
+    stored_revision = db.scalar(select(WorkflowInstance.revision).where(WorkflowInstance.id == instance_id))
     # A superseded attempt remains in history under its own revisions.
-    if asked.status != PENDING or asked.requested_revision != revision or definition_revision(db, projection.name, for_update=True) != projection.revision:
+    if asked.status != PENDING or stored_revision != revision or definition_revision(db, projection.name, for_update=True) != projection.revision:
         db.commit()
         return OUTDATED
     asked.attempts += 1

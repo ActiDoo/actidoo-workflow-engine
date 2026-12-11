@@ -57,7 +57,7 @@ def cron_handle_timeevents(db: Session):
 
 
 # The scheduler runs a task in one process at a time, so one sweep works on the projections of the whole cluster.
-@cron_task(task_name="projection_sweep", cron="* * * * * */10")
+@cron_task(task_name="projection_sweep", cron="* * * * * */30")
 def cron_projection_sweep(db: Session):
     return service_projections.sweep(db)
 

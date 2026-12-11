@@ -45,10 +45,12 @@ def _registrations(isolated_projection_registry, isolated_data_source_registry, 
 
     register_projection(name="steps", workflow="TestFlowBff", revision=1, tables=[SourceStep, TestBaseNote])(lambda state: [])
 
-    @register_data_source(name="fact_list", projections=["facts"], key="workflow_instance_id", fields=[FieldDef("status"), FieldDef("projected")])
+    @register_data_source(name="fact_list", projections=["facts"], key="workflow_instance_id", fields=[FieldDef("status"), FieldDef("projected"), FieldDef("definition")])
     def fact_list(src, user):
         fact, state = src.projection("facts"), src.projection_state("facts")
-        return select(fact.c.workflow_instance_id, fact.c.status, state.c.status.label("projected")).join(state, state.c.workflow_instance_id == fact.c.workflow_instance_id)
+        return select(fact.c.workflow_instance_id, fact.c.status, state.c.status.label("projected"), state.c.processed_projection_revision.label("definition")).join(
+            state, state.c.workflow_instance_id == fact.c.workflow_instance_id
+        )
 
     yield
     _broken.clear()
@@ -93,15 +95,15 @@ def test_the_records_of_a_projection_tell_how_current_it_is(db_engine_ctx):
 
         service_projections.sweep(db)
         response = _records(db, users)
-        assert (response.ITEMS[0].key, _shown(response)) == (str(instance_id), ([{"status": "running", "projected": "current"}], [("facts", "up_to_date")]))
+        assert (response.ITEMS[0].key, _shown(response)) == (str(instance_id), ([{"status": "running", "projected": "current", "definition": 1}], [("facts", "up_to_date")]))
 
         # A change is stored at once and shown by the projection a little later.
         service_application.admin_cancel_workflow(db=db, user_id=users.user("admin").user.id, workflow_instance_id=instance_id, reason="test")
         db.commit()
-        assert _shown(_records(db, users)) == ([{"status": "running", "projected": "pending"}], [("facts", "updating")])
+        assert _shown(_records(db, users)) == ([{"status": "running", "projected": "pending", "definition": 1}], [("facts", "updating")])
 
         service_projections.sweep(db)
-        assert _shown(_records(db, users)) == ([{"status": "cancelled", "projected": "current"}], [("facts", "up_to_date")])
+        assert _shown(_records(db, users)) == ([{"status": "cancelled", "projected": "current", "definition": 1}], [("facts", "up_to_date")])
 
 
 def test_a_projection_that_failed_for_an_instance_is_not_up_to_date(db_engine_ctx):

@@ -197,7 +197,7 @@ class Resources:
     def projection_state(self, name: str) -> Subquery:
         self._projection(name)
         state = DataProjectionState
-        of_projection = select(state.workflow_instance_id, state.status, state.processed_revision, state.processed_at).where(state.projection == name)
+        of_projection = select(state.workflow_instance_id, state.status, state.processed_revision, state.processed_projection_revision, state.processed_at).where(state.projection == name)
         self._limited_views.append(of_projection)
         return of_projection.subquery(f"{name}_state")
 
