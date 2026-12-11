@@ -5,7 +5,7 @@ import pytest
 from sqlalchemy import select
 
 from actidoo_wfe.database import SessionLocal
-from actidoo_wfe.testing.utils import drain_task_queue
+from actidoo_wfe.testing.utils import wait_for_results
 from actidoo_wfe.wf import repository, service_application, service_workflow
 from actidoo_wfe.wf.bff import bff_admin, tables
 from actidoo_wfe.wf.exceptions import UserMayNotAdministrateThisWorkflowException
@@ -244,7 +244,7 @@ def test_erroneousTask_MustSendMail(db_engine_ctx, mock_send_text_mail):
         engineworkflow = repository.load_workflow_instance(db=db_session, workflow_id=workflow.workflow_instance_id)
         faulty_tasks = service_workflow.get_faulty_tasks(engineworkflow)
 
-        drain_task_queue()
+        wait_for_results(mock_send_text_mail, 1, 3)
 
         assert len(faulty_tasks) == 1
         assert len(mock_send_text_mail) > 0

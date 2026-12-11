@@ -437,7 +437,7 @@ def handle_timeevents(db: Session, *, batch_size: int = 200):
                     seen_orphan_keys.add((wte.workflow_instance_id, wte.timer_task_id))
                     continue
 
-                # Keep the failure on the timer while rolling back this firing and all its event records.
+                # A firing that fails leaves nothing of it behind; the failure is recorded on the timer.
                 with db.begin_nested():
                     wf = repository.load_workflow_instance(db=db, workflow_id=wte.workflow_instance_id, for_update=True)
 

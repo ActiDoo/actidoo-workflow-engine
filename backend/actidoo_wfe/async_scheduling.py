@@ -3,7 +3,6 @@
 
 import asyncio
 import datetime
-import hashlib
 import inspect
 import logging
 import time
@@ -209,26 +208,19 @@ def is_master_instance(conn: Connection, instance_name):
 
 
 @dataclass(frozen=True)
-class TaskRetryPolicy:
-    """Additional attempts after a matching exception; no policy means no retry."""
-
+class CronRetryPolicy:
     retry_delay_seconds: int
     max_retries: int
-    retry_on: tuple[type[Exception], ...] = (Exception,)
 
     def __post_init__(self):
         if self.retry_delay_seconds <= 0:
             raise ValueError("retry_delay_seconds must be positive")
-        if self.max_retries < 0:
-            raise ValueError("max_retries must be non-negative")
-
-
-# Existing extensions import this name for their cron schedules.
-CronRetryPolicy = TaskRetryPolicy
+        if self.max_retries <= 0:
+            raise ValueError("max_retries must be positive")
 
 
 class CronTask:
-    def __init__(self, name: str, cron: str | None, func: Callable, retry_policy: "TaskRetryPolicy | None" = None):
+    def __init__(self, name: str, cron: str | None, func: Callable, retry_policy: "CronRetryPolicy | None" = None):
         self.cron_expression = cron
         base = dt_now_naive().astimezone(pytz.timezone(CRON_TIMEZONE))
         self.croniter = croniter.croniter(cron, start_time=base, day_or=False) if cron else None
@@ -295,9 +287,9 @@ def _strip_retry_metadata(params: dict | None) -> dict:
 
 
 def _task_lock_name(task_name: str, key_concurrent: str | None) -> str:
-    name = f"cron:{task_name}:{key_concurrent}" if key_concurrent else f"cron:{task_name}"
-    # MySQL advisory lock names are limited to 64 characters.
-    return name if len(name) <= 64 else hashlib.sha256(name.encode()).hexdigest()
+    if key_concurrent:
+        return f"cron:{task_name}:{key_concurrent}"
+    return f"cron:{task_name}"
 
 
 def _acquire_task_lock(db: Session, *, task_name: str, key_concurrent: str | None) -> bool:
@@ -329,9 +321,8 @@ def _schedule_retry_attempt(
     queue_row,
     retry_count: int,
     user_params: dict,
-    error: Exception,
 ):
-    if task.retry_policy is None or not isinstance(error, task.retry_policy.retry_on):
+    if task.retry_policy is None:
         return
 
     if retry_count >= task.retry_policy.max_retries:
@@ -351,8 +342,6 @@ def _schedule_retry_attempt(
                 "execute_after": execute_after,
                 "name": queue_row.name,
                 "params": params,
-                "key_concurrent": queue_row.key_concurrent,
-                "key_dedup": queue_row.key_dedup,
             },
         ),
     )
@@ -363,46 +352,6 @@ task_registry: dict[str, CronTask] = dict()
 
 def clear_task_registry():
     task_registry.clear()
-
-
-def enqueue_task(
-    db: Session | Connection,
-    *,
-    task_name: str,
-    params: dict | None = None,
-    execute_after: datetime.datetime | None = None,
-    key_concurrent: str | None = None,
-    key_dedup: str | None = None,
-):
-    """Enqueue in the caller's transaction. A rollback also discards the task."""
-    if key_dedup:
-        existing = db.execute(
-            t_task_queue.select()
-            .where(
-                t_task_queue.c.name == task_name,
-                t_task_queue.c.key_dedup == key_dedup,
-            )
-            .with_for_update(skip_locked=True),
-        ).fetchall()
-        if existing:
-            db.execute(
-                t_task_queue.delete().where(
-                    t_task_queue.c.id.in_([row.id for row in existing]),
-                ),
-            )
-
-    db.execute(
-        t_task_queue.insert().values(
-            {
-                "id": uuid.uuid4(),
-                "execute_after": execute_after if execute_after is not None else func.current_timestamp(),
-                "name": task_name,
-                "params": params or {},
-                "key_concurrent": key_concurrent,
-                "key_dedup": key_dedup,
-            },
-        ),
-    )
 
 
 def schedule_task(
@@ -422,15 +371,36 @@ def schedule_task(
     engine = None
     try:
         engine = create_null_pool_engine(settings=settings, isolation_level="READ COMMITTED")
-        with engine.begin() as conn:
-            enqueue_task(
-                conn,
-                task_name=task_name,
-                execute_after=execute_after,
-                params=params,
-                key_concurrent=key_concurrent,
-                key_dedup=key_dedup,
+        with engine.connect() as conn:
+            if key_dedup:
+                existing = conn.execute(
+                    t_task_queue.select()
+                    .where(
+                        t_task_queue.c.name == task_name,
+                        t_task_queue.c.key_dedup == key_dedup,
+                    )
+                    .with_for_update(skip_locked=True),
+                ).fetchall()
+                if existing:
+                    conn.execute(
+                        t_task_queue.delete().where(
+                            t_task_queue.c.id.in_([row.id for row in existing]),
+                        ),
+                    )
+
+            conn.execute(
+                t_task_queue.insert().values(
+                    {
+                        "id": uuid.uuid4(),
+                        "execute_after": execute_after,
+                        "name": task_name,
+                        "params": params or {},
+                        "key_concurrent": key_concurrent,
+                        "key_dedup": key_dedup,
+                    },
+                ),
             )
+            conn.commit()
     except Exception:
         _log.exception("error during schedule_task")
     finally:
@@ -438,46 +408,69 @@ def schedule_task(
             engine.dispose()
 
 
-def attach_task(
-    handler: Callable,
-    task_name: str,
-    *,
-    run: Callable | None = None,
-    cron: str | None = None,
-    retry_policy: TaskRetryPolicy | None = None,
-    register_now: bool = False,
-) -> None:
-    """Attach a scheduler declaration to the function discovered by the extension scan."""
-    task = CronTask(name=task_name, cron=cron, func=handler if run is None else run, retry_policy=retry_policy)
+def cron_task(task_name: str, cron: str, *, retry_policy: CronRetryPolicy | None = None):
+    """
+    Use with
+        @cron_task("* * * * *")
+        def mytask(db: Session):
+            pass
+    """
 
-    def register():
-        existing = task_registry.get(task.name)
-        if existing is not None and existing is not task:
-            raise RuntimeError(f"Duplicate task definition {task.name}")
-        task_registry[task.name] = task
+    def decorator(
+        wrapped: Callable[
+            [
+                Session,
+            ],
+            None,
+        ],
+    ):
+        def callback(scanner, name, ob):
+            if task_name in task_registry:
+                raise Exception(f"Duplicate cron task definition {task_name}")
+            task_registry[task_name] = CronTask(
+                cron=cron,
+                name=task_name,
+                func=wrapped,
+                retry_policy=retry_policy,
+            )
 
-    # The declaration belongs to the module using the decorator.
-    venusian.attach(handler, lambda scanner, name, ob: register(), depth=2)
-    if register_now:
-        register()
+        venusian.attach(wrapped, callback)
+        return wrapped
+
+    return decorator
 
 
-def cron_task(task_name: str, cron: str, *, retry_policy: TaskRetryPolicy | None = None):
-    def decorate(func):
-        attach_task(func, task_name, cron=cron, retry_policy=retry_policy)
-        return func
+def register_task(task_name: str):
+    """
+    Use with
+        @register_task("mytask")
+        def mytask(db: Session, params: dict):
+            pass
+    Registers a non-cron task that can be enqueued via schedule_task().
+    """
 
-    return decorate
+    def decorator(
+        wrapped: Callable[
+            [
+                Session,
+                dict,
+            ],
+            None,
+        ],
+    ):
+        def callback(scanner, name, ob):
+            if task_name in task_registry:
+                raise Exception(f"Duplicate cron task definition {task_name}")
+            task_registry[task_name] = CronTask(
+                cron=None,
+                name=task_name,
+                func=wrapped,
+            )
 
+        venusian.attach(wrapped, callback)
+        return wrapped
 
-def register_task(task_name: str, *, retry_policy: TaskRetryPolicy | None = None):
-    """Declare an on-demand task that accepts a database session, queued parameters, or both."""
-
-    def decorate(func):
-        attach_task(func, task_name, retry_policy=retry_policy)
-        return func
-
-    return decorate
+    return decorator
 
 
 def loop_schedule_next_executions(settings: Settings, instance_name: str, cancelled_status: CancelledStatus):
@@ -593,17 +586,6 @@ def loop_worker(settings: Settings, cancelled_status: CancelledStatus):
                 time.sleep(1.0)
 
 
-def _task_error_log(error: Exception) -> str:
-    # MySQL TEXT holds at most 65,535 bytes. Keep both the stack and the final exception.
-    detail = "".join(traceback.format_exception(error)).encode("utf-8", errors="backslashreplace")
-    limit = 65_535
-    if len(detail) <= limit:
-        return detail.decode("utf-8")
-    marker = "\n... traceback truncated ...\n"
-    half = (limit - len(marker)) // 2
-    return detail[:half].decode("utf-8", errors="ignore") + marker + detail[-half:].decode("utf-8", errors="ignore")
-
-
 def run_worker(settings, db: Session):
     has_found_task = False
 
@@ -612,8 +594,6 @@ def run_worker(settings, db: Session):
         .with_for_update(skip_locked=True)
         .where(
             t_task_queue.c.execute_after <= text("CURRENT_TIMESTAMP"),
-            # Another application version may own a queued handler.
-            t_task_queue.c.name.in_(list(task_registry)),
         )
         .order_by(text("rand()"))
         .limit(1),
@@ -622,110 +602,117 @@ def run_worker(settings, db: Session):
     if db_next_run is not None:
         has_found_task = True
 
-        task: CronTask = task_registry[db_next_run.name]
-        raw_params = db_next_run.params or {}
-        retry_count = _get_retry_count_from_params(raw_params)
-        user_params = _strip_retry_metadata(raw_params)
-        is_retry_attempt = retry_count > 0
-
-        lock_acquired = _acquire_task_lock(
-            db=db,
-            task_name=task.name,
-            key_concurrent=db_next_run.key_concurrent,
-        )
-
-        try:
-            if not lock_acquired:
-                delay_until = datetime.datetime.now(datetime.timezone.utc) + (task.minimum_interval or datetime.timedelta(seconds=_worker_idle_sleep_seconds))
-                db.execute(
-                    t_task_queue.update().where(t_task_queue.c.id == db_next_run.id).values(execute_after=delay_until),
-                )
-                db.commit()
-                return True
-
+        if db_next_run.name not in task_registry:
+            _log.error(f"Scheduled task {db_next_run.name} not found in task_registry; Removing schedule.")
             db.execute(
                 t_task_queue.delete().where(t_task_queue.c.id == db_next_run.id),
             )
+            db.commit()
+            return True
+        else:
+            task: CronTask = task_registry[db_next_run.name]
+            raw_params = db_next_run.params or {}
+            retry_count = _get_retry_count_from_params(raw_params)
+            user_params = _strip_retry_metadata(raw_params)
+            is_retry_attempt = retry_count > 0
 
-            # Ensure cron tasks cannot run more frequently than their cron expression allows
-            delay_until = None
-            if not is_retry_attempt:
-                delay_until = _next_allowed_execution(db=db, task=task)
+            lock_acquired = _acquire_task_lock(
+                db=db,
+                task_name=task.name,
+                key_concurrent=db_next_run.key_concurrent,
+            )
 
-            if delay_until is not None:
-                _log.warning(
-                    "Skipping execution of %s; last run was too recent. Next allowed run at %s",
-                    task.name,
-                    delay_until.isoformat(),
-                )
-                db.execute(
-                    t_task_queue.insert().values(
-                        {
-                            "id": db_next_run.id,
-                            "execute_after": delay_until,
-                            "name": db_next_run.name,
-                            "params": db_next_run.params,
-                            "key_concurrent": db_next_run.key_concurrent,
-                            "key_dedup": db_next_run.key_dedup,
-                        }
-                    ),
-                )
-                db.commit()
-                return True
-
-            kw = dict()
-            task_db_session = None
-
-            if "db" in inspect.signature(task.func).parameters:
-                task_db_session = SessionLocal()
-                kw["db"] = task_db_session
-
-            if "params" in inspect.signature(task.func).parameters:
-                kw["params"] = user_params
-
-            error_log = None
-            execution_timestamp = db_next_run.execute_after or datetime.datetime.now(datetime.timezone.utc)
-
-            result = {}
             try:
-                result = task.func(**kw)
-            except Exception as error:
-                _log.exception(f"Executing task failed (name: {task.name})")
-                error_log = _task_error_log(error)
-                _schedule_retry_attempt(
-                    db,
-                    task=task,
-                    queue_row=db_next_run,
-                    retry_count=retry_count,
-                    user_params=user_params,
-                    error=error,
-                )
-            finally:
-                if task_db_session is not None:
-                    task_db_session.close()
+                if not lock_acquired:
+                    delay_until = datetime.datetime.now(datetime.timezone.utc) + (task.minimum_interval or datetime.timedelta(seconds=_worker_idle_sleep_seconds))
+                    db.execute(
+                        t_task_queue.update().where(t_task_queue.c.id == db_next_run.id).values(execute_after=delay_until),
+                    )
+                    db.commit()
+                    return True
 
                 db.execute(
-                    t_task_results.insert().values(
-                        {
-                            "id": db_next_run.id,
-                            "name": db_next_run.name,
-                            "executed_at": execution_timestamp,
-                            "params": db_next_run.params,
-                            "result": result,
-                            "error_log": error_log or "",
-                            "is_error": error_log is not None,
-                            "key_concurrent": db_next_run.key_concurrent,
-                            "key_dedup": db_next_run.key_dedup,
-                        }
-                    ),
+                    t_task_queue.delete().where(t_task_queue.c.id == db_next_run.id),
                 )
-        finally:
-            if lock_acquired:
-                _release_task_lock(
-                    db=db,
-                    task_name=task.name,
-                    key_concurrent=db_next_run.key_concurrent,
-                )
+
+                # Ensure cron tasks cannot run more frequently than their cron expression allows
+                delay_until = None
+                if not is_retry_attempt:
+                    delay_until = _next_allowed_execution(db=db, task=task)
+
+                if delay_until is not None:
+                    _log.warning(
+                        "Skipping execution of %s; last run was too recent. Next allowed run at %s",
+                        task.name,
+                        delay_until.isoformat(),
+                    )
+                    db.execute(
+                        t_task_queue.insert().values(
+                            {
+                                "id": db_next_run.id,
+                                "execute_after": delay_until,
+                                "name": db_next_run.name,
+                                "params": db_next_run.params,
+                                "key_concurrent": db_next_run.key_concurrent,
+                                "key_dedup": db_next_run.key_dedup,
+                            }
+                        ),
+                    )
+                    db.commit()
+                    return True
+
+                kw = dict()
+                task_db_session = None
+
+                if "db" in inspect.signature(task.func).parameters:
+                    task_db_session = SessionLocal()
+                    kw["db"] = task_db_session
+
+                if "params" in inspect.signature(task.func).parameters:
+                    kw["params"] = user_params
+
+                error_log = None
+                execution_timestamp = db_next_run.execute_after or datetime.datetime.now(datetime.timezone.utc)
+
+                result = {}
+                try:
+                    result = task.func(**kw)
+                except Exception:
+                    _log.exception(f"Executing task failed (name: {task.name})")
+                    error_log = traceback.format_exc()
+                    _schedule_retry_attempt(
+                        db,
+                        task=task,
+                        queue_row=db_next_run,
+                        retry_count=retry_count,
+                        user_params=user_params,
+                    )
+                finally:
+                    if task_db_session is not None:
+                        task_db_session.close()
+
+                    db.execute(
+                        t_task_results.insert().values(
+                            {
+                                "id": db_next_run.id,
+                                "name": db_next_run.name,
+                                "executed_at": execution_timestamp,
+                                "params": db_next_run.params,
+                                "result": result,
+                                "error_log": error_log or "",
+                                "is_error": error_log is not None,
+                                "key_concurrent": db_next_run.key_concurrent,
+                                "key_dedup": db_next_run.key_dedup,
+                            }
+                        ),
+                    )
+            finally:
+                if lock_acquired:
+                    _release_task_lock(
+                        db=db,
+                        task_name=task.name,
+                        key_concurrent=db_next_run.key_concurrent,
+                    )
 
     db.commit()
 

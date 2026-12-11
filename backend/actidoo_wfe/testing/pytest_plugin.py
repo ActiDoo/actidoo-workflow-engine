@@ -110,7 +110,9 @@ def db_engine_ctx():
             log.exception(f"{type(error).__name__}: {error.args}.")
             raise
         finally:
-            # Extensions may still use the process-local executor while the test database is open.
+            # Drain async event handlers (run_background_task / commit_db_and_run_background_task)
+            # before dropping the DB - otherwise their queries race the teardown and surface as
+            # "Unknown database 'app_test'" errors in the log.
             if not wait_for_background_tasks(timeout=10.0):
                 log.warning("Background tasks did not finish within timeout before db teardown")
             SessionLocal.remove()
@@ -254,7 +256,6 @@ def mock_send_text_mail():
         *,
         bcc_recipient_or_recipients_list=None,
         recipients_see_each_other=False,
-        classify_delivery_errors=False,
     ):
         email = {
             "subject": subject,

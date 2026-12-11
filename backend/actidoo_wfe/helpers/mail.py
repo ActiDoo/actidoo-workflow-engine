@@ -6,7 +6,6 @@ import io
 import logging
 import mimetypes
 import smtplib
-import socket
 import ssl
 import sys
 from collections.abc import Callable, Iterator
@@ -14,10 +13,7 @@ from contextlib import contextmanager
 from email.message import EmailMessage
 from typing import Dict, Literal
 
-from authlib.integrations.base_client.errors import OAuthError
 from authlib.integrations.requests_client import OAuth2Session
-from requests import exceptions as http_errors
-from urllib3.exceptions import NewConnectionError
 
 from actidoo_wfe.helpers.http import build_url
 from actidoo_wfe.helpers.markdown import markdown_to_html_document
@@ -131,30 +127,12 @@ def _graph_payload(subject: str, body: MailBody, to_list: list[str], cc_list: li
 
 
 @contextmanager
-def _graph_request() -> Iterator[None]:
-    """Keep credential-bearing URLs and provider error descriptions out of tracebacks."""
-    try:
-        yield
-    except http_errors.HTTPError as error:
-        status = error.response.status_code if error.response is not None else "unknown"
-        raise http_errors.HTTPError(f"Graph mail request returned HTTP {status}", response=error.response) from None
-    except OAuthError as error:
-        code = error.error if error.error in ("temporarily_unavailable", "server_error") else "authentication_failed"
-        raise OAuthError(error=code) from None
-    except Exception as error:  # noqa: BLE001 - provider exceptions can include the full token or send URL
-        message = f"Graph mail request failed ({type(error).__name__})"
-        if _connection_not_established(error) and not isinstance(error, (ssl.SSLError, http_errors.SSLError)):
-            raise ConnectionRefusedError(message) from None
-        if isinstance(
-            error, (http_errors.Timeout, http_errors.ConnectionError, http_errors.ChunkedEncodingError, http_errors.ContentDecodingError, TimeoutError, ConnectionError, socket.gaierror, ssl.SSLError)
-        ):
-            raise type(error)(message) from None
-        raise RuntimeError(message) from None
-
-
-@contextmanager
 def _graph_transport(subject: str, body: MailBody, attachments: Dict[str, io.BytesIO]) -> Iterator[SendOne]:
-    query = {"Subscription-Key": settings.email_subscription_key}
+    token_endpoint_with_key = build_url(
+        settings.email_token_endpoint,
+        {"Subscription-Key": settings.email_subscription_key},
+    )
+
     scope = "https://graph.microsoft.com/.default"
     client_id = settings.email_client_id
     client_secret = settings.email_client_secret
@@ -166,15 +144,17 @@ def _graph_transport(subject: str, body: MailBody, attachments: Dict[str, io.Byt
     ) as client:
         # Fetch token
         timeout = settings.email_request_timeout_seconds
-        with _graph_request():
-            client.fetch_token(build_url(settings.email_token_endpoint, query), grant_type="client_credentials", timeout=timeout)
-            send_endpoint_with_key = build_url(settings.email_send_endpoint, query)
+        client.fetch_token(token_endpoint_with_key, grant_type="client_credentials", timeout=timeout)
+
+        send_endpoint_with_key = build_url(
+            settings.email_send_endpoint,
+            {"Subscription-Key": settings.email_subscription_key},
+        )
 
         def send(to_list: list[str], cc_list: list[str], bcc_list: list[str]) -> None:
             payload = _graph_payload(subject, body, to_list, cc_list, bcc_list, attachments)
-            with _graph_request():
-                response = client.post(url=send_endpoint_with_key, json=payload, timeout=timeout)
-                response.raise_for_status()
+            response = client.post(url=send_endpoint_with_key, json=payload, timeout=timeout)
+            response.raise_for_status()  # raises an exception for status_code >=400
 
         yield send
 
@@ -240,56 +220,6 @@ def _smtp_transport(subject: str, body: MailBody, attachments: Dict[str, io.Byte
         yield send
 
 
-class TemporaryMailFailure(Exception):
-    """The provider could not accept this message and a later attempt may succeed."""
-
-
-class MailDeliveryUnknown(Exception):
-    """Sending started and the provider may already have accepted the message."""
-
-
-def _connection_not_established(error: BaseException | None) -> bool:
-    # Requests wraps urllib3's connection refusal/DNS failure in a ConnectionError.
-    while error is not None:
-        if isinstance(error, (http_errors.ConnectTimeout, NewConnectionError, ConnectionRefusedError)):
-            return True
-        error = error.__cause__ or error.__context__
-    return False
-
-
-def _raise_mail_failure(error: Exception, sending: bool, partially_sent: bool) -> None:
-    if partially_sent:
-        raise MailDeliveryUnknown("Some envelopes were already accepted") from error
-    if isinstance(error, smtplib.SMTPRecipientsRefused):
-        if error.recipients and all(400 <= code < 500 for code, _ in error.recipients.values()):
-            raise TemporaryMailFailure("SMTP temporarily refused all recipients") from error
-        raise error
-    if isinstance(error, smtplib.SMTPResponseException):
-        if 400 <= error.smtp_code < 500:
-            raise TemporaryMailFailure(f"SMTP temporarily refused the request ({error.smtp_code})") from error
-        raise error
-    if isinstance(error, http_errors.HTTPError) and error.response is not None:
-        status = error.response.status_code
-        if status == 429 or (not sending and status >= 500):
-            raise TemporaryMailFailure(f"Mail service temporarily refused the request ({status})") from error
-        if sending and (status == 408 or status >= 500):
-            raise MailDeliveryUnknown(f"Mail service returned {status} after submission") from error
-        raise error
-    if not sending and isinstance(error, OAuthError) and error.error in ("temporarily_unavailable", "server_error"):
-        raise TemporaryMailFailure("Mail authentication service temporarily unavailable") from error
-    if isinstance(error, (ssl.SSLError, http_errors.SSLError)):
-        raise error
-    if _connection_not_established(error):
-        raise TemporaryMailFailure("Could not connect to the mail service") from error
-    if isinstance(error, (TimeoutError, ConnectionError, socket.gaierror, smtplib.SMTPServerDisconnected, http_errors.Timeout, http_errors.ConnectionError)):
-        if sending:
-            raise MailDeliveryUnknown("Connection lost before acceptance was confirmed") from error
-        raise TemporaryMailFailure("Mail service unavailable before submission") from error
-    if sending and isinstance(error, (http_errors.ChunkedEncodingError, http_errors.ContentDecodingError)):
-        raise MailDeliveryUnknown("Mail service response was interrupted") from error
-    raise error
-
-
 def send_mail(
     subject: str,
     content: str,
@@ -301,7 +231,6 @@ def send_mail(
     *,
     bcc_recipient_or_recipients_list: list[str] | str | None = None,
     recipients_see_each_other: bool = False,
-    classify_delivery_errors: bool = False,
 ) -> bool:
     """Sends an email via Microsoft Graph API or SMTP.
 
@@ -320,7 +249,6 @@ def send_mail(
             of every mail that goes out. Dropped when the recipient override is active.
         recipients_see_each_other (bool): Send one mail to all recipients and cc recipients, so everyone
             sees every address. Otherwise each recipient gets a mail of their own.
-        classify_delivery_errors (bool): Distinguish a temporary refusal from an unknown delivery outcome for queued notifications.
 
     Returns:
         bool: True if the mail was handed to a transport, False if nothing was sent
@@ -383,27 +311,16 @@ def send_mail(
         envelopes = [([recipient], [], bcc_list) for recipient in recipients_list]
 
     successful_recipients: list[str] = []
-    submission_error = None
     try:
         with open_transport(subject, body, attachments) as send:
-            try:
-                for to_list, envelope_cc_list, envelope_bcc_list in envelopes:
-                    send(to_list, envelope_cc_list, envelope_bcc_list)
-                    successful_recipients.extend(to_list)
-            except Exception as error:
-                # An SMTP QUIT error can mask the reply to the message itself.
-                submission_error = error
-                raise
+            for to_list, envelope_cc_list, envelope_bcc_list in envelopes:
+                send(to_list, envelope_cc_list, envelope_bcc_list)
+                successful_recipients.extend(to_list)
     except Exception as error:
         log.error(
             f"error while sending email via {transport} to '{recipients_list}' (cc: '{cc_list}', bcc: '{bcc_list}'). Successful before was '{successful_recipients}'. Attachments = {list(attachments.keys())}"
         )
-        if classify_delivery_errors:
-            if successful_recipients == recipients_list and successful_recipients:
-                # All envelopes were accepted before the transport failed to close.
-                return True
-            _raise_mail_failure(submission_error or error, sending=submission_error is not None, partially_sent=bool(successful_recipients))
-        raise
+        raise error
 
     return True
 

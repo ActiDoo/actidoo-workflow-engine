@@ -3,7 +3,7 @@
 
 
 from actidoo_wfe.database import SessionLocal
-from actidoo_wfe.testing.utils import drain_task_queue
+from actidoo_wfe.testing.utils import wait_for_results
 from actidoo_wfe.wf import service_application
 from actidoo_wfe.wf.mail import send_personal_status_mail
 from actidoo_wfe.wf.tests.helpers.workflow_dummy import WorkflowDummy
@@ -39,7 +39,7 @@ def test_assignTaskToUserWithoutChecks_InvokesEmail(db_engine_ctx, mock_send_tex
 
         db_session.commit()
 
-        drain_task_queue()
+        wait_for_results(mock_send_text_mail, 1, 3)
 
         assert len(mock_send_text_mail) == 1
         assert "A task is assigned to you" in mock_send_text_mail[0]["subject"]

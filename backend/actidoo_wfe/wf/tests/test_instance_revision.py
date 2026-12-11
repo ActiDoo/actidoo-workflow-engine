@@ -3,10 +3,9 @@
 
 from sqlalchemy import select
 
-from actidoo_wfe.async_scheduling import TaskQueue, enqueue_task
 from actidoo_wfe.database import SessionLocal, SessionMaker
-from actidoo_wfe.wf import events, service_application
-from actidoo_wfe.wf.models import WorkflowInstance, WorkflowTimeEvent
+from actidoo_wfe.wf import events, repository_projection, service_application
+from actidoo_wfe.wf.models import DataProjectionState, WorkflowInstance, WorkflowTimeEvent
 from actidoo_wfe.wf.tests.helpers.workflow_dummy import WorkflowDummy
 
 FORM1_DATA = {"required_text": "valid text", "short_code": "abc", "trigger_error": False}
@@ -70,18 +69,18 @@ def test_a_fired_timer_gives_the_instance_a_higher_revision(db_engine_ctx, mock_
         assert _stored(workflow.workflow_instance_id).revision > before
 
 
-def test_timer_recording_failure_rolls_back_the_firing_and_its_tasks(db_engine_ctx, monkeypatch):
+def test_timer_recording_failure_rolls_back_the_firing_and_its_projection_request(db_engine_ctx, monkeypatch):
     with db_engine_ctx():
         workflow = _start(SessionLocal(), workflow_name="TestFlow_TimerEvent")
         before = _stored(workflow.workflow_instance_id).revision
 
         def fail_on_completion(db, event):
             if db.get(WorkflowInstance, event.instance_id).is_completed:
-                enqueue_task(db, task_name="uncommitted_delivery")
-                raise RuntimeError("could not record notification")
+                repository_projection.request(db, [(event.instance_id, event.revision)], ["uncommitted_request"])
+                raise RuntimeError("could not record the request")
 
-        recorders = events._recorders[events.WorkflowInstanceStoredEvent]
-        monkeypatch.setitem(events._recorders, events.WorkflowInstanceStoredEvent, [*recorders, fail_on_completion])
+        handlers = events.transactional_handlers[events.WorkflowInstanceStoredEvent]
+        monkeypatch.setitem(events.transactional_handlers, events.WorkflowInstanceStoredEvent, [*handlers, fail_on_completion])
         workflow.trigger_timer_events(timer_bpmn_id="Event_0ud0839")
 
         stored = _stored(workflow.workflow_instance_id)
@@ -89,5 +88,5 @@ def test_timer_recording_failure_rolls_back_the_firing_and_its_tasks(db_engine_c
         assert stored.revision == before + 1 and not stored.is_completed
         with SessionMaker() as observer:
             timer = observer.scalars(select(WorkflowTimeEvent).where(WorkflowTimeEvent.workflow_instance_id == stored.id)).one()
-            assert timer.status == "error" and timer.last_error == "could not record notification"
-            assert observer.scalar(select(TaskQueue.id).where(TaskQueue.name == "uncommitted_delivery")) is None
+            assert timer.status == "error" and timer.last_error == "could not record the request"
+            assert observer.get(DataProjectionState, (stored.id, "uncommitted_request")) is None

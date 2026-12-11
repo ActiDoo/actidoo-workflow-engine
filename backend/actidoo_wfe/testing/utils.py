@@ -126,25 +126,6 @@ def _adopt_row_ids(stored, payload, where="task data"):
             _adopt_row_ids(stored_row, payload_row, where=where)
 
 
-def drain_task_queue():
-    """Run committed, due tasks as a worker in its own session scope."""
-    from contextvars import Context
-
-    from actidoo_wfe.async_scheduling import run_worker
-    from actidoo_wfe.database import SessionMaker
-    from actidoo_wfe.settings import settings
-
-    def drain():
-        try:
-            with SessionMaker() as db:
-                while run_worker(settings, db):
-                    pass
-        finally:
-            SessionLocal.remove()
-
-    Context().run(drain)
-
-
 def wait_for_results(results, awaited_result_count, timeout_sec):
     start_time = time.time()
     while time.time() - start_time < timeout_sec:
@@ -161,5 +142,4 @@ __all__ = [
     "CollectedBackgroundTasks",
     "MockResponse",
     "wait_for_results",
-    "drain_task_queue",
 ]

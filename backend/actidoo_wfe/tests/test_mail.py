@@ -12,16 +12,12 @@ the configured timeout.
 """
 
 import io
-import smtplib
 import socketserver
 import threading
 import time
-import traceback
 from unittest.mock import MagicMock, patch
 
 import pytest
-from requests import Response
-from requests import exceptions as http_errors
 
 from actidoo_wfe.helpers import mail
 from actidoo_wfe.settings import settings
@@ -384,67 +380,3 @@ def test_skipped_sending_logs_body_format(monkeypatch, caplog):
 
     assert "Printing markdown email" in caplog.text
     assert "[document](https://tenant.sharepoint.com/very/long/link?x=1)" in caplog.text
-
-
-@pytest.mark.parametrize(
-    ("error", "outcome"),
-    [
-        (smtplib.SMTPDataError(451, b"try later"), mail.TemporaryMailFailure),
-        (smtplib.SMTPRecipientsRefused({"to@example.com": (450, b"busy")}), mail.TemporaryMailFailure),
-        (smtplib.SMTPRecipientsRefused({"to@example.com": (550, b"unknown")}), smtplib.SMTPRecipientsRefused),
-        (smtplib.SMTPServerDisconnected("no final reply"), mail.MailDeliveryUnknown),
-    ],
-)
-def test_notification_classifies_smtp_replies(smtp_server, error, outcome):
-    smtp_server.send_message.side_effect = error
-    with pytest.raises(outcome):
-        mail.send_mail("hi", "body", "to@example.com", {}, classify_delivery_errors=True)
-
-
-def test_smtp_quit_failure_preserves_the_submission_outcome(smtp_server):
-    mail.smtplib.SMTP.return_value.__exit__.side_effect = smtplib.SMTPResponseException(421, b"closing")
-    assert mail.send_mail("hi", "body", "to@example.com", {}, classify_delivery_errors=True)
-
-    smtp_server.send_message.side_effect = smtplib.SMTPServerDisconnected("no final reply")
-    with pytest.raises(mail.MailDeliveryUnknown):
-        mail.send_mail("hi", "body", "to@example.com", {}, classify_delivery_errors=True)
-
-
-def test_notification_retries_a_connection_refused_before_submission(smtp_server, monkeypatch):
-    monkeypatch.setattr(mail.smtplib, "SMTP", MagicMock(side_effect=ConnectionRefusedError()))
-    with pytest.raises(mail.TemporaryMailFailure):
-        mail.send_mail("hi", "body", "to@example.com", {}, classify_delivery_errors=True)
-
-
-@pytest.mark.parametrize(
-    ("status", "outcome"),
-    [(429, mail.TemporaryMailFailure), (403, http_errors.HTTPError), (504, mail.MailDeliveryUnknown)],
-)
-def test_notification_classifies_graph_responses(graph_client, status, outcome):
-    response = Response()
-    response.status_code = status
-    response.url = "https://graph.example.com/send?Subscription-Key=private-test-value"
-    graph_client.post.return_value = response
-    with pytest.raises(outcome) as caught:
-        mail.send_mail("hi", "body", "to@example.com", {}, classify_delivery_errors=True)
-    detail = "".join(traceback.format_exception(caught.value))
-    assert "private-test-value" not in detail and str(status) in detail
-
-
-def test_notification_distinguishes_graph_timeouts_before_and_after_submission(graph_client):
-    graph_client.fetch_token.side_effect = http_errors.ReadTimeout("Token endpoint?Subscription-Key=private-test-value")
-    with pytest.raises(mail.TemporaryMailFailure) as caught:
-        mail.send_mail("hi", "body", "to@example.com", {}, classify_delivery_errors=True)
-    assert "private-test-value" not in "".join(traceback.format_exception(caught.value))
-    graph_client.post.assert_not_called()
-    graph_client.fetch_token.side_effect = None
-    graph_client.post.side_effect = http_errors.ReadTimeout()
-    with pytest.raises(mail.MailDeliveryUnknown):
-        mail.send_mail("hi", "body", "to@example.com", {}, classify_delivery_errors=True)
-
-
-def test_partially_accepted_override_recipients_are_not_replayed(smtp_server, monkeypatch):
-    monkeypatch.setattr(settings, "email_override_recipients_list", ["one@example.com", "two@example.com"])
-    smtp_server.send_message.side_effect = [{}, smtplib.SMTPDataError(451, b"try later")]
-    with pytest.raises(mail.MailDeliveryUnknown):
-        mail.send_mail("hi", "body", "to@example.com", {}, classify_delivery_errors=True)

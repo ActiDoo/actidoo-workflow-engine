@@ -267,8 +267,7 @@ def store_workflow_instance(db: Session, workflow: BpmnWorkflow, triggered_by: u
                 events.TaskReadyForUserNotificationEvent(
                     user_id=db_task.assigned_user_id,  # type: ignore
                     task_id=db_task.id,
-                ),
-                db,
+                )
             )
         else:
             # Role-broadcast only fires when the task is newly ready, has no direct assignee,
@@ -280,13 +279,12 @@ def store_workflow_instance(db: Session, workflow: BpmnWorkflow, triggered_by: u
                 events.publish_event(
                     events.TaskReadyForRoleNotificationEvent(
                         task_id=db_task.id,
-                    ),
-                    db,
+                    )
                 )
 
         ### Conditionally fire TaskBecameErroneousEvent
         if became_erroneous:
-            events.publish_event(events.TaskBecameErroneousEvent(task_id=db_task.id), db)
+            events.publish_event(events.TaskBecameErroneousEvent(task_id=db_task.id))
 
     all_task_ids = {x.id for x in all_tasks}
 
