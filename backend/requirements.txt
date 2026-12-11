@@ -132,7 +132,7 @@ markupsafe==3.0.3
     #   mako
 mdurl==0.1.2
     # via markdown-it-py
-orjson==3.11.8
+meteorjson==3.13.0
     # via actidoo-wfe (pyproject.toml)
 packaging==26.2
     # via asgi-correlation-id

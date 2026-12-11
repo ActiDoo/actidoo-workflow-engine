@@ -12,7 +12,7 @@ from contextlib import asynccontextmanager
 from ipaddress import ip_network
 from typing import Any, Callable
 
-import orjson
+import meteorjson as orjson
 import sentry_sdk
 from asgi_correlation_id import CorrelationIdMiddleware
 from fastapi import FastAPI, Request, Response

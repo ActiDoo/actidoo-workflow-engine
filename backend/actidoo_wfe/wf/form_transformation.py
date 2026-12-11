@@ -7,7 +7,7 @@ import string
 from functools import cache
 from pathlib import Path
 
-import orjson
+import meteorjson as orjson
 
 from actidoo_wfe.helpers.string import create_random_string
 from actidoo_wfe.wf.constants import (
