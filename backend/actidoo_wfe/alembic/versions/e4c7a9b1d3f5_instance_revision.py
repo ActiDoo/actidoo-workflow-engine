@@ -4,7 +4,7 @@
 """instance revision
 
 Revision ID: e4c7a9b1d3f5
-Revises: d2b6f8a4c1e7
+Revises: f671bd5cf5e0
 Create Date: 2026-11-13 13:00:00.000000
 
 """
@@ -14,7 +14,7 @@ import sqlalchemy as sa
 
 # revision identifiers, used by Alembic.
 revision = "e4c7a9b1d3f5"
-down_revision = "d2b6f8a4c1e7"
+down_revision = "f671bd5cf5e0"
 branch_labels = None
 depends_on = None
 

@@ -342,6 +342,8 @@ def _run_main_migrations(engine):
         if not initialized:
             from alembic.command import stamp
 
+            # A migration that changes a view must also become the source of this import.
+            # Otherwise a fresh database gets the old view and is still stamped at head.
             from actidoo_wfe.alembic.versions.b73f4c9a602e_workflow_views import create_workflow_views
 
             # create_all builds tables only. Install the versioned views before stamping.
