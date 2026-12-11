@@ -11,7 +11,7 @@ import re
 import sys
 import uuid
 from collections.abc import Callable, Mapping, Sequence
-from dataclasses import dataclass
+from dataclasses import dataclass, field, replace
 from typing import Literal
 
 from sqlalchemy.orm import Session
@@ -137,8 +137,10 @@ class AreaEntry:
     kind: EntryKind
     # The name of the page or the workflow.
     target: str
-    # Shown instead of the target's own title. Translated with the catalog of the area.
+    # Shown instead of the target's own title.
     label: str | None = None
+    # The catalog of the declaration the entry comes from, which translates the label. Set when the declarations are merged.
+    catalog: str | None = field(default=None, compare=False)
 
 
 def page_entry(name: str, *, label: str | None = None) -> AreaEntry:
@@ -190,9 +192,10 @@ class AreaRegistry:
     def areas(self) -> list[Area]:
         """The areas, each merged from the declarations of its id.
 
-        Entries add up. Where declarations disagree about label, catalog or
-        order, the one from the module that sorts first wins, so the result does
-        not depend on the order of imports.
+        Entries add up, and each keeps the catalog of its declaration. Where
+        declarations disagree about label, catalog or order, the one from the
+        module that sorts first wins, so the result does not depend on the order
+        of imports.
         """
         by_id: dict[str, list[AreaDeclaration]] = {}
         for declaration in sorted(self._declarations, key=lambda declaration: declaration.module):
@@ -209,7 +212,7 @@ class AreaRegistry:
                     # The label is translated with the catalog of the declaration it comes from.
                     catalog=named.catalog if named else next((declaration.catalog for declaration in declarations if declaration.catalog), None),
                     order=ordered.order if ordered else None,
-                    entries=tuple(dict.fromkeys(entry for declaration in declarations for entry in declaration.entries)),
+                    entries=tuple(dict.fromkeys(replace(entry, catalog=declaration.catalog) for declaration in declarations for entry in declaration.entries)),
                 ),
             )
         return areas

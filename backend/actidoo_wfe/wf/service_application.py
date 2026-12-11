@@ -1804,7 +1804,7 @@ def list_areas(*, db: Session, user_id: uuid.UUID) -> list[AreaResponse]:
     pages = {page.name: page for page in page_registry.all() if user.roles & set(page.roles)}
     startable = set(service_workflow.get_allowed_workflow_names_to_start(user))
 
-    def entry_label(area: Area, entry: AreaEntry) -> str | None:
+    def entry_label(entry: AreaEntry) -> str | None:
         """The label of the entry, or ``None`` if the user may not use what it leads to."""
         if entry.kind == "page":
             page = pages.get(entry.target)
@@ -1813,7 +1813,7 @@ def list_areas(*, db: Session, user_id: uuid.UUID) -> list[AreaResponse]:
             own = service_workflow.get_workflow_title_cached(entry.target, user.locale) if entry.target in startable else None
         if own is None:
             return None
-        return translate_label(entry.label, area.catalog, user.locale) if entry.label else own
+        return translate_label(entry.label, entry.catalog, user.locale) if entry.label else own
 
     def workflows_of(area: Area) -> list[str]:
         names: list[str] = []
@@ -1827,7 +1827,7 @@ def list_areas(*, db: Session, user_id: uuid.UUID) -> list[AreaResponse]:
 
     result: list[tuple[tuple, AreaResponse]] = []
     for area in area_registry.areas():
-        entries = [AreaEntryResponse(kind=entry.kind, target=entry.target, label=label) for entry in area.entries if (label := entry_label(area, entry)) is not None]
+        entries = [AreaEntryResponse(kind=entry.kind, target=entry.target, label=label) for entry in area.entries if (label := entry_label(entry)) is not None]
         if entries:
             label = translate_label(area.label, area.catalog, user.locale) if area.label else None
             # Areas with an order come first, by it; the rest follow by name.

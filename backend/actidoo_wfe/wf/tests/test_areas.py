@@ -177,6 +177,31 @@ def test_declarations_of_one_area_add_up(db_engine_ctx):
         assert _areas(db, users, "anna") == {"sales": [("page", "orders", "Open orders"), ("workflow_start", "TestFlowBff", "Test Flow BFF")]}
 
 
+def test_an_entry_is_translated_with_the_catalog_of_its_own_declaration(db_engine_ctx, tmp_path):
+    with db_engine_ctx():
+        db = SessionLocal()
+        users = _users(db)
+        for name, messages in {"sales": {"Sales": "Vertrieb", "All orders": "Alle Aufträge"}, "stock": {"Reorder": "Nachbestellen"}}.items():
+            po = tmp_path / "locales" / "de" / "LC_MESSAGES" / f"{name}.po"
+            po.parent.mkdir(parents=True, exist_ok=True)
+            catalog = Catalog(locale="de")
+            for msgid, msgstr in messages.items():
+                catalog.add(id=msgid, string=msgstr)
+            with open(po, "wb") as f:
+                write_po(f, catalog)
+            i18n.register_catalog(name, tmp_path)
+        _declare("a.extension", "sales", label="Sales", catalog="sales", entries=[page_entry("orders", label="All orders")])
+        # Another extension adds an entry to the area and labels it from its own catalog.
+        _declare("b.extension", "sales", catalog="stock", entries=[workflow_start_entry("TestFlowBff", label="Reorder")])
+        db.get(WorkflowUser, users.user("anna").user.id).locale = "de-DE"
+        db.commit()
+
+        (area,) = service_application.list_areas(db=db, user_id=users.user("anna").user.id)
+
+        assert area.label == "Vertrieb"
+        assert [entry.label for entry in area.entries] == ["Alle Aufträge", "Nachbestellen"]
+
+
 def test_where_declarations_disagree_the_first_module_wins_and_a_warning_names_both():
     _declare("b.extension", "sales", label="Selling", order=1)
     _declare("a.extension", "sales", label="Sales", order=5)
