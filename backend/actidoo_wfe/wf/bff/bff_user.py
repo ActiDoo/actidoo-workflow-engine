@@ -10,6 +10,7 @@ from fastapi import APIRouter, Body, Depends, Path, Query, Request, Response, st
 from sqlalchemy.orm import Session
 
 import actidoo_wfe.helpers.bff_table as bff_table
+import actidoo_wfe.wf.service_form_templates as service_form_templates
 import actidoo_wfe.wf.service_user as service_user
 from actidoo_wfe import i18n as global_i18n
 from actidoo_wfe.database import get_db
@@ -262,7 +263,7 @@ def list_form_templates(
     user: Annotated[WorkflowUser, Depends(get_user)],
 ) -> ListFormTemplatesResponse:
     try:
-        rows, template_mode = service_application.list_form_templates(
+        rows, template_mode = service_form_templates.list_templates(
             db=db,
             user_id=user.id,
             task_id=reqdata.task_id,
@@ -289,7 +290,7 @@ def save_form_template(
     user: Annotated[WorkflowUser, Depends(get_user)],
 ) -> SaveFormTemplateResponse:
     try:
-        row = service_application.save_form_template(
+        row = service_form_templates.save_template(
             db=db,
             user_id=user.id,
             task_id=reqdata.task_id,
@@ -315,7 +316,7 @@ def preview_form_template(
     user: Annotated[WorkflowUser, Depends(get_user)],
 ) -> ResolveFormTemplateResponse:
     try:
-        result = service_application.preview_form_template(
+        result = service_form_templates.preview_template(
             db=db,
             user_id=user.id,
             task_id=reqdata.task_id,
@@ -341,7 +342,7 @@ def resolve_form_template(
     user: Annotated[WorkflowUser, Depends(get_user)],
 ) -> ResolveFormTemplateResponse:
     try:
-        result = service_application.resolve_form_template(
+        result = service_form_templates.resolve_template_for_apply(
             db=db,
             user_id=user.id,
             task_id=reqdata.task_id,
@@ -369,7 +370,7 @@ def delete_form_template(
     user: Annotated[WorkflowUser, Depends(get_user)],
 ) -> DeleteFormTemplateResponse:
     try:
-        service_application.delete_form_template(db=db, user_id=user.id, template_id=reqdata.template_id)
+        service_form_templates.delete_template(db=db, user_id=user.id, template_id=reqdata.template_id)
     except TemplateNotFoundException:
         raise HTTPException(status_code=404, detail="Template not found")
 

@@ -124,10 +124,11 @@ layers = [
     "service_pages",
     "service_data_sources",
     "service_projections",
+    "service_form_templates",
     "service_workflow : spiff_customized : service_task_helper : repository : service_user",
     "service_form",
     "views : form_transformation : option_task_helper : validation_task_helper : service_i18n : providers : user_attributes",
     "repository_data_model | repository_projection",
     "registry_data_model",
-    "models : types : constants : exceptions : events : cross_context",
+    "models : types : constants : exceptions : events : cross_context : error_schema",
 ]

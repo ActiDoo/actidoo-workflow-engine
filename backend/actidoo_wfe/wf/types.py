@@ -520,12 +520,6 @@ class InstanceCourse:
     form_tasks: frozenset[uuid.UUID]
 
 
-@dataclasses.dataclass
-class FormTemplateResult:
-    applicable_data: dict
-    skipped_fields: list[dict]
-
-
 @dataclasses.dataclass(frozen=True)
 class CompletedForm:
     """The form of a completed user task with what was submitted, for reading only."""

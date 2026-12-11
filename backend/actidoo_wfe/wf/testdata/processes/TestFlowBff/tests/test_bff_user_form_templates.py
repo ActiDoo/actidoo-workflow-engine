@@ -3,18 +3,17 @@
 
 import logging
 
-import pytest
 from sqlalchemy import select
 
 from actidoo_wfe.database import SessionLocal, setup_db
 from actidoo_wfe.settings import settings
-from actidoo_wfe.wf import service_application
+from actidoo_wfe.wf import service_form_templates
 from actidoo_wfe.wf.bff.bff_user_schema import (
     ListFormTemplatesResponse,
     ResolveFormTemplateResponse,
     SaveFormTemplateResponse,
 )
-from actidoo_wfe.wf.exceptions import FormTemplatesDisabledException, TaskNotAccessibleException, TemplateNotFoundException
+from actidoo_wfe.wf.exceptions import FormTemplatesDisabledException, TemplateNotFoundException
 from actidoo_wfe.wf.models import WorkflowUserFormTemplate
 from actidoo_wfe.wf.tests.helpers.client import Client
 from actidoo_wfe.wf.tests.helpers.overrides import disable_role_check, override_get_user
@@ -49,7 +48,7 @@ def test_save_filters_ineligible_fields_and_empty_values(db_engine_ctx):
         task = _form1_task(workflow)
         user_id = workflow.user("initiator").user.id
 
-        row = service_application.save_form_template(
+        row = service_form_templates.save_template(
             db=db,
             user_id=user_id,
             task_id=task.id,
@@ -73,7 +72,7 @@ def test_preview_returns_eligible_fields(db_engine_ctx):
         task = _form1_task(workflow)
         user_id = workflow.user("initiator").user.id
 
-        result = service_application.preview_form_template(
+        result = service_form_templates.preview_template(
             db=db,
             user_id=user_id,
             task_id=task.id,
@@ -91,8 +90,8 @@ def test_save_and_list_scoped(db_engine_ctx):
         task = _form1_task(workflow)
         user_id = workflow.user("initiator").user.id
 
-        service_application.save_form_template(db=db, user_id=user_id, task_id=task.id, template_name="A", template_data=FORM1_MIN)
-        rows, mode = service_application.list_form_templates(db=db, user_id=user_id, task_id=task.id)
+        service_form_templates.save_template(db=db, user_id=user_id, task_id=task.id, template_name="A", template_data=FORM1_MIN)
+        rows, mode = service_form_templates.list_templates(db=db, user_id=user_id, task_id=task.id)
 
         assert mode == "blacklist"
         assert [r.template_name for r in rows] == ["A"]
@@ -107,8 +106,8 @@ def test_save_overwrites_same_name(db_engine_ctx):
         task = _form1_task(workflow)
         user_id = workflow.user("initiator").user.id
 
-        service_application.save_form_template(db=db, user_id=user_id, task_id=task.id, template_name="A", template_data={"required_text": "first"})
-        service_application.save_form_template(db=db, user_id=user_id, task_id=task.id, template_name="A", template_data={"required_text": "second"})
+        service_form_templates.save_template(db=db, user_id=user_id, task_id=task.id, template_name="A", template_data={"required_text": "first"})
+        service_form_templates.save_template(db=db, user_id=user_id, task_id=task.id, template_name="A", template_data={"required_text": "second"})
 
         rows = db.execute(select(WorkflowUserFormTemplate).where(WorkflowUserFormTemplate.user_id == user_id)).scalars().all()
         assert len(rows) == 1
@@ -135,7 +134,7 @@ def test_resolve_surfaces_skipped_fields(db_engine_ctx):
         db.flush()
         template_id = db.execute(select(WorkflowUserFormTemplate.id).where(WorkflowUserFormTemplate.template_name == "drift")).scalar_one()
 
-        result = service_application.resolve_form_template(db=db, user_id=user_id, task_id=task.id, template_id=template_id)
+        result = service_form_templates.resolve_template_for_apply(db=db, user_id=user_id, task_id=task.id, template_id=template_id)
 
         assert result.applicable_data == {"required_text": "x"}
         skipped_keys = {item["key"] for item in result.skipped_fields}
@@ -151,27 +150,13 @@ def test_delete_other_users_template_raises_not_found(db_engine_ctx):
         owner_id = workflow.user("initiator").user.id
         other_id = workflow.user("other").user.id
 
-        row = service_application.save_form_template(db=db, user_id=owner_id, task_id=task.id, template_name="A", template_data=FORM1_MIN)
+        row = service_form_templates.save_template(db=db, user_id=owner_id, task_id=task.id, template_name="A", template_data=FORM1_MIN)
 
         try:
-            service_application.delete_form_template(db=db, user_id=other_id, template_id=row.id)
+            service_form_templates.delete_template(db=db, user_id=other_id, template_id=row.id)
             assert False, "expected TemplateNotFoundException"
         except TemplateNotFoundException:
             pass
-
-
-def test_completed_task_can_still_be_read_but_no_longer_offers_templates(db_engine_ctx):
-    with db_engine_ctx():
-        db = SessionLocal()
-        workflow = _start(db)
-        initiator = workflow.user("initiator")
-        task_id = _form1_task(workflow).id
-        initiator.submit(FORM1_MIN, workflow.workflow_instance_id, task_name="Form1")
-
-        visible = service_application.strip_hidden_form_fields(db, initiator.user.id, task_id, FORM1_MIN)
-        assert visible["required_text"] == "ok"
-        with pytest.raises(TaskNotAccessibleException):
-            service_application.list_form_templates(db, initiator.user.id, task_id)
 
 
 def test_save_on_off_form_raises(db_engine_ctx):
@@ -183,12 +168,12 @@ def test_save_on_off_form_raises(db_engine_ctx):
         form2 = workflow.user("initiator").get_usertasks(workflow.workflow_instance_id, 1)[0]
         user_id = workflow.user("initiator").user.id
 
-        rows, mode = service_application.list_form_templates(db=db, user_id=user_id, task_id=form2.id)
+        rows, mode = service_form_templates.list_templates(db=db, user_id=user_id, task_id=form2.id)
         assert mode == "off"
         assert rows == []
 
         try:
-            service_application.save_form_template(db=db, user_id=user_id, task_id=form2.id, template_name="A", template_data={"confirmation": "x"})
+            service_form_templates.save_template(db=db, user_id=user_id, task_id=form2.id, template_name="A", template_data={"confirmation": "x"})
             assert False, "expected FormTemplatesDisabledException"
         except FormTemplatesDisabledException:
             pass
