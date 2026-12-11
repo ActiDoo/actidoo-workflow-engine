@@ -1,6 +1,6 @@
 # ADR 006: Workflow Data REST API
 
-**Status:** Implemented; who reads a data model was moved to data sources on 2026-11-27, see Amendments
+**Status:** Implemented; read access replaced by [ADR 015](adr_015_overview_pages.md)
 **Date:** 2026-02-11
 
 ## Context
@@ -61,8 +61,6 @@ Besides the surrogate `id`, every data model carries a reserved, nullable `title
 - `GET /bff/user/workflow-data/{model_name}/{id}` — the version history for one record (a single row for non-versioned models).
 
 Executing an action is conceptually a workflow start that happens to be seeded with an existing row's data, so it lives with the workflow-start endpoints rather than in the data API, and it reuses the existing start service — the target workflow's own initiator roles still apply on top of the action's `row_filter`.
-
-[ADR 015](adr_015_overview_pages.md) proposes moving data-model HTTP access, including its action endpoints, to a dedicated Data BFF while preserving the existing routes for compatibility. Workflow starts would still be executed and authorized by the workflow module.
 
 System columns — `version`, `is_current`, the provenance workflow instance, `action`, `created_at` — are excluded from the field schema by default. The stable `id` stays, since it is the record's identity.
 
@@ -138,6 +136,4 @@ The tradeoff of the dynamic router is that responses are generic dictionaries, n
 
 ## Amendments
 
-**2026-11-13:** A data model names its translation catalog; the extension registers the catalog under an id. Before, the engine looked for a catalog next to the model module. Pages and data sources ([ADR 015](adr_015_overview_pages.md)) name catalogs the same way, so one catalog can serve a model and the pages that show it.
-
-**2026-11-27:** A data model no longer declares who reads it. The `api` declaration with its read roles, row filter, fields and actions is gone, and so are the routes of this ADR. A data source ([ADR 015](adr_015_overview_pages.md)) is now the only place that decides what a user reads. It names the data model whose records it delivers, and a page shows them with their versions and files. Before, a model and a data source could each declare access to the same records, and which rule applied depended on the path a page took. Access stays denied by default: a data model is readable only through a data source on a page, and a page names the roles that may open it. Identity, versioning and the record title of this ADR are unchanged. The model names no catalog of its own any more either: its labels are those of the data source, which names the catalog.
+**2026-11-27:** A data source ([ADR 015](adr_015_overview_pages.md)) decides what a user reads of a data model; the `api` declaration, its routes and the model's own translation catalog are gone. Before, a data model declared its readers, fields and actions itself. Identity, versioning and the record title are unchanged.
