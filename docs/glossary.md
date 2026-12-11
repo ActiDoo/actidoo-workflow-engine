@@ -184,7 +184,7 @@ The standard way a page shows the records of a data model: a table with search a
 
 ## role
 
-A named group of users, for example `wf-user` or `purchasing`. Roles come from the IdP claims at login and are copied into the engine; the engine has no role management of its own. Roles control access to the application (`wf-user`, `wf-admin`, `wf-api`), to lanes, to data models, to pages and to workflow ownership. Also called realm role, workflow role, group (avoid).
+A named group of users, for example `wf-user` or `purchasing`. Roles come from the IdP claims at login and are copied into the engine; the engine has no role management of its own. Roles decide who may use the application (`wf-user`, `wf-admin`, `wf-api`), who sees and takes the user tasks of a lane, who may start a workflow, who may open a page and who is a workflow owner. Also called realm role, workflow role, group (avoid).
 
 ## row id
 
@@ -243,6 +243,10 @@ A span of time that groups records in an aggregate: a day, a week, a month or a 
 ## timer
 
 A BPMN timer event in a workflow: a date, a duration or a cycle. The engine stores the due time when the timer starts waiting, and a background job fires due timers every 30 seconds. Also called time event, timer task (avoid).
+
+## update request
+
+The engine's record that the rows of a projection are to be brought up to date for one workflow instance. The engine writes it in the transaction that stores the instance, and for every instance of the workflow during a rebuild. A projection has at most one per workflow instance; a further change of the instance renews it instead of adding another. An update that waits or failed is an update request that has not been carried out. Also called note, pending update (avoid). See [Projections](concepts/projections.md).
 
 ## user task
 

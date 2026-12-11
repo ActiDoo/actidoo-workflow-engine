@@ -19,6 +19,7 @@ A [data source](data-sources.md) reads the views through what it declares. It ge
 | The instance is running. | The status is `running`. The end time is empty. |
 | The instance completed. | The status is `completed`. The end time is the time of completion. |
 | The instance was cancelled. | The status is `cancelled`. The end time, the user who cancelled and the reason are set. |
+| The instance was cancelled before release 0.1.47. | The status is `completed`. The user who cancelled and the reason are empty. The view shows `cancelled` only if the engine recorded who cancelled the instance, which it does since 0.1.47. |
 | A task of the instance is in error state. | The error flag is set. The status does not change. |
 | The instance is stored again, for whatever reason. | The revision counts up. |
 
@@ -28,7 +29,8 @@ A [data source](data-sources.md) reads the views through what it declares. It ge
 |---|---|
 | The instance has not reached a user task yet; the engine only predicts it. | The task has no row. |
 | The user task is ready. | The status is `ready`. The ready time is set. |
-| The user task became ready before the engine recorded that time. | The task has a row. The ready time is empty. |
+| The user task became ready before the engine recorded that time, and is ready, completed or in error. | The task has a row. The ready time is empty. |
+| The user task was cancelled before the engine recorded ready times. | The task has no row. The view takes a cancelled task as reached only if it has a ready time. |
 | The user task was completed. | The status is `completed`. The completion time and the user who completed it are set. |
 | The user task ended in error. | The status is `error`. |
 | The user task was open when the instance was cancelled. | The status is `cancelled`. |

@@ -95,7 +95,7 @@ A projection failure leaves the committed workflow change and the previous proje
 
 A projection is a pure function of the stored state. Its registration includes an explicit revision, which the extension developer increases when its derivation changes. A new projection or an increased revision triggers a background rebuild of existing workflow instances. This revision is separate from the extension's database migration revisions.
 
-Rebuilds submit work to the same processing mechanism as ongoing updates. They use bounded batches and a resumable position instead of enqueueing every historical instance at once. Worker concurrency is limited, and rebuilds leave capacity for ongoing updates. They resume after interruption and use the same checks against concurrent changes and outdated workers. Repeated rebuild or retry requests merge with existing work for the same projection and instance.
+Rebuilds submit work to the same processing mechanism as ongoing updates. They use bounded batches and a resumable position instead of enqueueing every historical instance at once. One background run processes the projections of the whole deployment. A rebuild asks for no further instances while enough updates of its projection are waiting; no capacity is reserved for ongoing updates. They resume after interruption and use the same checks against concurrent changes and outdated workers. Repeated rebuild or retry requests merge with existing work for the same projection and instance.
 
 Readers see the last successfully published projection, or no projection rows until the first successful run. Workflow views continue to show current workflow data, so queries that combine the two may contain data from different points in time. During a rebuild, readers may also see rows from different projection revisions. Data sources expose the processed state, revision and pending or failed status so consumers can distinguish complete, current results from missing or outdated projections.
 
@@ -117,7 +117,7 @@ Current processing state is separate from execution history. Each projection and
 
 Completed execution records, including failed attempts, are retained for a configurable period, with ten days as the default to match the existing scheduler's result retention. Retained history also has a configurable maximum record count, and diagnostic details have a size limit. Cleanup runs regularly in bounded batches. It removes expired or excess history without deleting current projection rows, pending work or unresolved failure state. A failure remains visible and retryable after its individual execution records expire. Deleting the workflow instance removes its associated processing state as well as its projection rows.
 
-Backlog size and age are available for monitoring as well as in the Admin view. Retention limits execution history; it cannot compensate for workers processing less work than arrives. Outstanding work must remain visible rather than being silently discarded to meet a storage limit.
+Backlog size and age are shown in the Admin view, and `python -m actidoo_wfe.cli projections status --json` prints them for a monitoring system. There is no metrics endpoint. Retention limits execution history; it cannot compensate for workers processing less work than arrives. Outstanding work must remain visible rather than being silently discarded to meet a storage limit.
 
 ### Page building blocks
 

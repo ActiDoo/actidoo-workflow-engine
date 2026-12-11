@@ -80,7 +80,9 @@ A source can declare [record actions](../glossary.md#record-action). Every recor
 | The user may not start the target workflow. | The start is refused. |
 | An action names a workflow that does not exist. | The engine does not start and names the source. |
 
-The browser only names the record and the action. The data the workflow starts with is built on the server, from the record.
+A filter names a field of the record with `sqlalchemy.column("<field>")`.
+
+The browser only names the record and the action. The data the workflow starts with is built on the server, from the record. An action can say how (`payload`); without that the workflow starts with `source_id`, the key of the record.
 
 ## Aggregates
 
@@ -108,6 +110,8 @@ Parameters are no such condition. They come from the browser, and a user can sen
 ## Texts and languages
 
 The label of a source and the labels of its fields are message ids. The source names a [catalog](../glossary.md#catalog), and the engine shows each label in the language of the user. Without a catalog the labels appear as written.
+
+A field can give labels to the values it holds, for example to the codes of a status. Tables and charts show the label; a value without one appears as stored. Sorting, filtering and search use the stored value.
 
 ## Related
 

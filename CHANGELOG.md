@@ -59,11 +59,16 @@ releases correspond to the git tags of this repository.
 
 ### Changed
 
-- Task assignment, role and error notifications are queued with the workflow change.
-  Each recipient has a separate delivery. A temporary failure before acceptance
-  gets one more attempt after ten minutes. An uncertain delivery is recorded for
-  inspection. During a cluster upgrade, stop workers from the previous release
-  before the first workflow queues a notification. Older workers discard unfamiliar task names.
+- **When** an operator updates a deployment to this release:
+  - Before: an update could roll out with containers of both releases
+    running side by side for a while.
+  - Now: stop all containers of the previous release before the first
+    container of this release starts. This release stores three things with
+    every workflow instance that the previous release does not maintain:
+    whether one of its tasks is in error state, a revision counter, and
+    when a user task became ready. A container of the previous release that
+    stores an instance after the migration leaves them stale until the
+    instance is stored again. See `docs/operations.md`.
 
 - **When** a developer extracts or updates translation catalogs:
   - Before: the commands had an entry point of their own,
@@ -116,9 +121,10 @@ releases correspond to the git tags of this repository.
 
 - **When** the engine starts and brings its database up to date:
   - Before: it ran the migrations, which create and change tables.
-  - Now: after the migrations it also creates two database views,
-    `workflow_view_instances` and `workflow_view_user_tasks`, on every
-    start. The database user needs the `CREATE VIEW` privilege in addition.
+  - Now: a migration also creates two database views,
+    `workflow_view_instances` and `workflow_view_user_tasks`. The setup of
+    a fresh database creates them as well. The database user needs the
+    `CREATE VIEW` privilege in addition.
 
 ### Fixed
 
@@ -128,7 +134,10 @@ releases correspond to the git tags of this repository.
     time for local time: in Germany it showed one or two hours too early.
   - Now: the time comes as UTC, and the browser shows it in the local time
     of the user. The tables of extensions stay as they are. In a service
-    function, `created_at` of such a row now carries its time zone.
+    function, `created_at` of such a row now carries its time zone (UTC).
+    Extension code that compares it with a time without a zone, or
+    subtracts one from the other, no longer works and has to use a time
+    with a zone.
 
 ## [0.1.49] - 2026-12-11
 

@@ -54,12 +54,14 @@ An input takes its value from the address of the page.
 | Case | Behaviour |
 |---|---|
 | The user has not filled in the input. | The input returns its default. |
+| A selection or a row of tabs has no default. | The first option is the default. |
+| A text input or a date input has no default. | The default is the empty text, or no day. |
 | The user emptied a text or date input. | The input returns the empty text, or no day. The default does not apply. |
 | The address holds a value the input cannot take: an option the selection does not have, a text that is too long, or something that is no day. | The input returns its default. |
 
 Days are counted in one time zone for all users, so that everyone sees the same figures. A page with a date input or a chart over time names that zone below its blocks.
 
-The [course](../glossary.md#course) of a workflow instance is a component: a function that the engine ships and that calls the timeline block. A page calls it with a data source and the id of a workflow instance. Where the data source grants access to task data, each completed user task in the course opens its form.
+The [course](../glossary.md#course) of a workflow instance is a component: a function that the engine ships and that calls the timeline block. A page calls it with a data source and the id of a workflow instance. Where the data source grants access to task data, each completed user task in the course opens its form. Without an instance that the source delivers to the user, the course shows nothing. The page can name a text that stands under the title of the course instead (`empty`), for example while no record is selected.
 
 The stored form determines which submitted fields are visible. If a choice label is unavailable, the form shows the stored value.
 
@@ -82,6 +84,8 @@ The page function decides the order of its blocks and which of them stand in whi
 | The page calls blocks inside an expander. | They are drawn inside the section while it is open. The page says whether it starts open; after that the user decides. |
 | An input stands inside a closed expander. | It keeps its value, and the page function gets that value as from any other input. |
 | The page calls tabs. | The row of tabs is drawn where it was called. What a tab shows are the blocks that the function calls after it. |
+
+The columns block returns its columns, and the expander its section. A block that the page function calls inside `with <column>:` or inside `with page.expander(...):` goes there. Each argument of `columns` is a column and gives its share of the width, so `columns(2, 1)` makes the first column twice as wide as the second. Without arguments there are two columns of the same width.
 
 A page cannot set positions, distances or sizes other than the shares of its columns.
 

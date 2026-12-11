@@ -22,6 +22,8 @@ One row per workflow instance.
 | `cancel_reason` | text | The reason given for the cancellation. |
 | `revision` | number | Counts up every time the instance is stored. |
 
+An instance that was cancelled before release 0.1.47 has the status `completed`, see [Workflow instances](../concepts/workflow-views.md#workflow-instances).
+
 ## User tasks
 
 One row per user task that a workflow instance reached.
@@ -44,3 +46,5 @@ One row per user task that a workflow instance reached.
 | `completed_by_user_id` | UUID | The user in whose name the task was completed. |
 | `completed_by_user_name` | text | The full name of that user. |
 | `completed_by_delegate_user_id` | UUID | The delegate who completed the task for that user. |
+
+A user task that was cancelled before the engine recorded ready times has no row, see [User tasks](../concepts/workflow-views.md#user-tasks).

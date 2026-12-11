@@ -93,6 +93,8 @@ When the function derives something else than before, raise `revision`. At the n
 
 Before you deploy a changed function, try it against the instances of a database: `python -m actidoo_wfe.cli projections check acme_expense_facts` runs it for every instance and writes nothing. It lists the instances for which the function fails.
 
+To remove a projection, delete its registration and drop its tables in a migration. The engine keeps what it knows about a projection in its own tables `data_projections` and `data_projection_states`, and does not remove it when the registration disappears. In the same migration, delete the rows of the projection from both: by `name` in `data_projections`, by `projection` in `data_projection_states`.
+
 ## 5. Test the projection
 
 In a test, `update_projections` does at once what the engine does in the background.

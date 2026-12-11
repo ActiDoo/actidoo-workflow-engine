@@ -20,7 +20,7 @@ Projections do not hold up workflows. A failed or late update leaves the workflo
 
 ## When updates fail
 
-1. Open the projection. The list shows each workflow instance with the error of the last attempt. The history shows the full error of each attempt.
+1. Open the projection. The list shows each workflow instance with the error of the last attempt. The history shows the end of the error trace of each attempt, up to 4,000 characters.
 2. Have the cause fixed. Usually it is the function of the projection or data it did not expect; the developers of the extension fix it and deploy.
 3. Have the updates tried again: Retry for one instance, Retry all failed for all, or `python -m actidoo_wfe.cli projections retry <projection>`.
 
@@ -46,5 +46,5 @@ The cleanup does not touch what is waiting or what failed. A failed update stays
 ## Related
 
 - [Projections](../../concepts/projections.md) — what happens when, and what happens on failure
-- [Projections reference](../../reference/projections.md) — the commands and the paths of the Data Admin BFF
+- [Projections reference](../../reference/projections.md) — the commands and the admin paths of the workflow BFF
 - [Operations](../../operations.md) — deployment and settings

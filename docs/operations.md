@@ -89,6 +89,14 @@ Bumping the version logs nobody out, but it does stop every open tab: users see 
 
 Do not roll the backend back across a version bump. Old containers refuse the newer bundle browsers already hold, which is intended — but a rollback to a version from before this mechanism existed restores the old, unprotected behaviour.
 
+### Update to the release with pages and projections
+
+For the update to the release that brings pages and projections ([ADR 015](adr/adr_015_overview_pages.md)), stop all containers of the previous release before you start the first container of the new one. If your orchestrator replaces containers one by one, choose a strategy that stops the old ones first for this update.
+
+The new release stores three things with every workflow instance that the previous release does not maintain: whether one of its tasks is in error state, a revision counter, and when a user task became ready. A container of the previous release that stores a workflow instance after the migration leaves them stale until the instance is stored again.
+
+From this release on the database user needs the `CREATE VIEW` privilege. A migration creates the two [workflow views](concepts/workflow-views.md) with `CREATE OR REPLACE VIEW`; without the privilege it fails and the backend does not start.
+
 ## Settings
 
 Every backend setting is an environment variable of the same name. The backend reads them once at process start, from these sources, first hit wins:

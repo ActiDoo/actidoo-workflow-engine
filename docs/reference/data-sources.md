@@ -9,7 +9,7 @@ The arguments of `register_data_source` from `actidoo_wfe.wf.service_data_source
 | Argument | Type and default | Meaning |
 |---|---|---|
 | `name` | text, required | The name of the source. It starts with a letter and holds letters, digits and underscores. |
-| `key` | text, required unless `model` is given | The result column that identifies a record. With `model` it is the id of the record, `id` unless given. |
+| `key` | text, required; `id` when `model` is given | The result column that identifies a record. |
 | `fields` | list of `FieldDef`, required | The result columns that are delivered, with their labels and display. |
 | `model` | text, none | The workflow-managed data model whose [records the source delivers](../concepts/data-sources.md#the-records-of-a-data-model). It counts as declared in `data_models`. |
 | `workflows` | list of text, empty | The workflows whose instances and user tasks the source reads. |
@@ -31,9 +31,9 @@ The arguments of `FieldDef` from `actidoo_wfe.wf.service_data_sources`.
 |---|---|---|
 | `name` | text, required | The result column. For the type `file`, the file field of the data model. |
 | `label` | text, none | The column heading. Without it the `name` is shown. |
-| `type` | text, inferred | How the value is displayed: `string`, `number`, `decimal`, `boolean`, `datetime` or `date`. Inferred from the column when not given. `file` shows the files of a record and needs `model`. |
+| `type` | text, inferred from the column | How the value is displayed: `string`, `number`, `decimal`, `boolean`, `datetime`, `date` or, in a source with `model`, `file` for the files of a record. |
 | `format` | text, none | A display hint, for example `currency:EUR`. |
-| `values` | dictionary, none | The labels of the values the field can hold, by value as text, for example `{"running": "Running"}`. Tables and charts show the label; a value without one appears as stored. Sorting, filtering and search use the stored value. |
+| `values` | dictionary, none | The [labels of the values](../concepts/data-sources.md#texts-and-languages) the field can hold, by value as text, for example `{"running": "Running"}`. |
 
 ## Actions
 
@@ -44,8 +44,8 @@ The arguments of `ActionDef` from `actidoo_wfe.wf.service_data_sources`. `requir
 | `key` | text, required | The name of the action within the source. |
 | `label` | text, required | The text of the button. |
 | `target` | text, required | The workflow to start. |
-| `row_filter` | function, none | Receives a query over the keys of records, the session and the user, and returns the query narrowed to the records that offer the action. A field of the record is named with `sqlalchemy.column("<field>")`. Without it every record offers the action. |
-| `payload` | function, none | Receives the record and returns the data the workflow starts with. Without it the workflow starts with `source_id`, the key of the record. |
+| `row_filter` | function, none | Receives a query over the keys of records, the session and the user, and returns the query narrowed to the [records that offer the action](../concepts/data-sources.md#follow-up-workflows). |
+| `payload` | function, none | Receives the record and returns the data the workflow starts with. |
 
 ## The function
 

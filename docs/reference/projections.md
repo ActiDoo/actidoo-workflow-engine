@@ -50,7 +50,17 @@ What a [data source](data-sources.md) that declares the projection gets from its
 | Resource | Meaning |
 |---|---|
 | `projection(name)` | The table of the projection. With several tables, `projection(name, table)` names the class. |
-| `projection_state(name)` | One row per workflow instance: `workflow_instance_id`, `status`, `processed_revision` and `processed_at`. |
+| `projection_state(name)` | One row per workflow instance with the columns below. |
+
+The columns of `projection_state`.
+
+| Column | Type | Meaning |
+|---|---|---|
+| `workflow_instance_id` | UUID | The workflow instance the row is about. |
+| `status` | text | `pending`, `failed` or `current`. |
+| `processed_revision` | number | The revision of the workflow instance that the published rows describe. |
+| `processed_projection_revision` | number | The revision of the projection that the published rows were built with. |
+| `processed_at` | date and time | When the rows were published last. |
 
 The status of an instance in `projection_state`.
 
@@ -66,15 +76,18 @@ The commands of `python -m actidoo_wfe.cli projections`.
 
 | Command | Meaning |
 |---|---|
-| `status` | Lists every projection with its revision and state, the updates that wait or failed, and the last success. `--json` prints one object per projection. |
-| `failures <projection>` | Lists the workflow instances for which the projection gave up, with the error of the last attempt. `--limit` sets how many, 50 unless given. |
-| `retry <projection>` | Has every failed update tried again. `--instance <id>` limits it to one workflow instance. |
+| `status` | Lists every projection with its revision and state, the updates that wait or failed, and the last success. |
+| `status --json` | Prints the same as one JSON object per projection. |
+| `failures <projection>` | Lists the workflow instances for which the projection gave up, the latest first, with the error of the last attempt. |
+| `failures <projection> --limit <n>` | Lists at most `n` of them, 50 unless given. |
+| `retry <projection>` | Has every failed update of the projection tried again. |
+| `retry <projection> --instance <id>` | Has the failed update of one workflow instance tried again. |
 | `rebuild <projection>` | Has the rows of every instance built anew. |
-| `check <projection>` | Runs the function for every instance of the workflow and writes nothing. Lists the instances that fail and ends with exit code 1 if there are any. |
+| `check <projection>` | Runs the function for every instance of the workflow without writing, lists the instances that fail and ends with exit code 1 if there are any. |
 
 ## REST
 
-The Data Admin [BFF](../glossary.md#bff). Every path needs the role `wf-admin` and the client version of [ADR 011](../adr/adr_011_bff_contract_version.md).
+Admin paths of the workflow [BFF](../glossary.md#bff). Every path needs the role `wf-admin` and the client version of [ADR 011](../adr/adr_011_bff_contract_version.md).
 
 | Method and path | Meaning |
 |---|---|

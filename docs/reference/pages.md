@@ -22,22 +22,22 @@ The page function receives one argument, the page. Its type is `Page` from `acti
 |---|---|
 | `user` | The user who asks for the page. |
 | `locale` | The locale of that user. |
-| `select(key, label, options, default)` | A selection. `options` are values or pairs of value and label. Returns the value of the chosen option; while the user has not chosen, `default`, else the first option. |
-| `text(key, label, default, max_length)` | An input for a line of text. Returns the text that was entered; while the user has entered nothing, `default`, which is empty unless given. The input takes at most `max_length` characters, 200 unless given. |
-| `date(key, label, default)` | An input for a day. Returns the chosen day as a date, or nothing; while the user has not chosen, `default`. |
-| `tabs(key, options, default)` | A row of tabs. `options` are given as for `select`. Returns the value of the selected tab; while the user has not chosen, `default`, else the first tab. |
+| `select(key, label, options, default)` | A selection among `options`, given as values or pairs of value and label, that returns the value of the chosen option. |
+| `text(key, label, default, max_length)` | An input for a line of text of at most `max_length` characters, 200 unless given, that returns the text that was entered. |
+| `date(key, label, default)` | An input for a day that returns the chosen day as a date, or nothing. |
+| `tabs(key, options, default)` | A row of tabs, with `options` given as for `select`, that returns the value of the selected tab. |
 | `heading(text)` | A heading above the blocks that follow. |
-| `paragraph(text)` | A text for the reader, such as a hint or an explanation. It is shown as plain text; line breaks are kept. |
-| `expander(label, expanded)` | A section the user opens and closes. A block called inside `with page.expander(...):` goes into it. It is closed at first unless `expanded` is set. |
-| `columns(*widths)` | Blocks side by side. Each argument is a column and gives its share of the width, so `columns(2, 1)` makes the first column twice as wide as the second. Without arguments there are two columns of the same width. Returns the columns from left to right. A block called inside `with <column>:` goes into that column. |
-| `table(key, source, params, columns, selectable, search, page_size, sort, title, export)` | A table widget. Returns the key of the selected record, or nothing. |
+| `paragraph(text)` | A text for the reader, such as a hint or an explanation, shown as plain text with its line breaks. |
+| `expander(label, expanded)` | A section the user opens and closes, closed at first unless `expanded` is set. |
+| `columns(*widths)` | Blocks side by side: one column per argument, which gives its share of the width, returned from left to right. |
+| `table(key, source, params, columns, selectable, search, page_size, sort, title, export)` | A table widget that returns the key of the selected record, or nothing. |
 | `key_figure(label, source, params, measure, field)` | A [key figure](../glossary.md#key-figure): one number over the records of the source. |
 | `chart(source, group_by, bucket, kind, params, measure, field, title)` | A [chart](../glossary.md#chart) with one value per group of records of the source. |
-| `timeline(items, title, empty)` | A timeline of `TimelineItem` entries. While there are none, the text `empty` stands in their place. |
-| `task_form(source, instance, task, params, title)` | The read-only form of the completed user task `task` of the workflow instance `instance`. Shown only if the source grants access to task data and delivers the instance to the user. |
+| `timeline(items, title, empty)` | A timeline of `TimelineItem` entries, or the text `empty` while there are none. |
+| `task_form(source, instance, task, params, title)` | The read-only form of the completed user task `task` of the workflow instance `instance`, shown only if the source grants access to task data and delivers the instance to the user. |
 | `submitted_forms(source, instance, params, title)` | Shows the submitted forms of an instance in task order when the source delivers that instance and grants access to its task data. |
 | `current_record(source, record, params, fields)` | Shows the current fields, files and available actions of a record delivered by a model-backed source. |
-| `start_workflow(workflow, label)` | A button that starts the workflow. Shown only if the user may start it. Without `label` it carries the title of the workflow. |
+| `start_workflow(workflow, label)` | A button that starts the workflow, shown only if the user may start it and labelled with the title of the workflow unless `label` is given. |
 
 A key starts with a lowercase letter and holds lowercase letters, digits and underscores. A page uses each key once.
 
@@ -45,7 +45,7 @@ A key starts with a lowercase letter and holds lowercase letters, digits and und
 
 | Template from `actidoo_wfe.wf.service_pages` | Meaning |
 |---|---|
-| `record_overview(page, source, key, columns)` | The [record overview](../glossary.md#record-overview) of a data source that delivers the records of a data model: a table widget with search and export under the key `key`, `records` unless given. `columns` name the fields the table shows. |
+| `record_overview(page, source, key, columns)` | The [record overview](../glossary.md#record-overview) of a data source that delivers the records of a data model: a table widget with search and export under the key `key`, `records` unless given, with the fields named in `columns`. |
 
 ## Table widget
 
@@ -95,7 +95,7 @@ Both show an [aggregate](../concepts/data-sources.md#aggregates) of a data sourc
 
 | Component | Meaning |
 |---|---|
-| `course(page, source, instance, params, title, empty)` | The [course](../glossary.md#course) of the workflow instance with the id `instance`, as a timeline. The source needs an instance key. If the source grants access to task data, completed user tasks open their form. Without an instance that the source delivers, nothing is shown, or the text `empty` under the title. |
+| `course(page, source, instance, params, title, empty)` | The [course](../glossary.md#course) of the workflow instance with the id `instance`, as a timeline, read through a source that has an instance key. |
 
 ## Areas
 
@@ -105,7 +105,7 @@ The arguments of `register_area` from `actidoo_wfe.wf.service_pages`.
 |---|---|---|
 | `id` | text, required | The id of the area and a part of its address. It starts with a lowercase letter and holds lowercase letters, digits and underscores. |
 | `label` | text, none | The name of the area. An extension that only adds entries leaves it out. |
-| `catalog` | text, none | The id of the catalog that translates the label and the labels of the entries. |
+| `catalog` | text, none | The id of the catalog that translates the label and the entry labels of this declaration. |
 | `order` | number, none | Areas with a lower order come first. Areas without an order follow by name. |
 | `entries` | list of entries, empty | What the area offers. |
 
@@ -143,7 +143,7 @@ The state of a page is in the query string.
 
 ## REST paths
 
-The Pages [BFF](../glossary.md#bff). Every path needs the role `wf-user`. All but the downloads need the client version of [ADR 011](../adr/adr_011_bff_contract_version.md). The paths below `{page}/sources/{source}` take the parameters of the source as `params`, a JSON object.
+User paths of the workflow [BFF](../glossary.md#bff). Every path needs the role `wf-user`. All but the downloads need the client version of [ADR 011](../adr/adr_011_bff_contract_version.md). The paths below `{page}/sources/{source}` take the parameters of the source as `params`, a JSON object.
 
 | Method and path | Meaning |
 |---|---|

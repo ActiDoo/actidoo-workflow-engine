@@ -5,7 +5,7 @@
 
 ## Context
 
-When a task enters the error state, the engine queues a notification to the configured error receivers and the workflow's owner role. After that one signal, an unresolved error produces no further notification. Erroneous tasks that are not fixed immediately are easily forgotten and can block workflow instances indefinitely.
+When a task enters the error state, the engine sends a single real-time mail (`TaskBecameErroneousEvent` → `send_task_became_erroneous_mail`) to the configured error receivers and the workflow's owner role. After that one signal, an unresolved error produces no further notification. Erroneous tasks that are not fixed immediately are easily forgotten and can block workflow instances indefinitely.
 
 We want a daily digest mail listing all tasks currently in error state, visually distinguishing failures that are new since the last digest from failures that were already reported. Admins should receive a global overview; workflow owners should receive the errors of their own workflows.
 

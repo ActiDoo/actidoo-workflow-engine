@@ -43,7 +43,8 @@ An area is about workflows: those it has a start entry for, and those that the d
 | Case | Behaviour |
 |---|---|
 | The user chooses an entry of the area that starts a workflow. | The area asks whether to start, because a start creates a workflow instance at once. Nothing happens if the user cancels. |
-| The user confirms the start, or starts a workflow from a record of one of the area's pages. | The workflow instance is created. Its first task opens beside the navigation, and the workflow instance appears in the list. |
+| The user confirms the start, or starts a workflow on a page of the area, with its start button or from a record. | The workflow instance is created. Its first task opens beside the navigation. The workflow instance appears in the list if the area is about its workflow. |
+| The user starts a workflow with "Start workflow" in the header. | The first task opens in the list of open tasks, outside the area, as from anywhere else in the application. |
 | The user picks a workflow instance from the list. | Its task opens beside the navigation. |
 | The user submits a task. | The user stays in the area. No task is chosen, and the list no longer holds the workflow instance unless another of its tasks waits for the user. |
 | The area is about no workflow. | It has no list. |
@@ -54,7 +55,7 @@ Areas with an order come first, sorted by it. The others follow by name.
 
 An entry takes the title of its page or workflow. An entry can carry a label of its own.
 
-Labels are message ids. An area names a [catalog](../glossary.md#catalog), and the engine shows the label of the area and the labels of its entries in the language of the user.
+Labels are message ids. A declaration names a [catalog](../glossary.md#catalog). The engine translates the label of the area, and each entry label, with the catalog of the declaration that gave it, and shows it in the language of the user. An entry that another extension adds with a label of its own is therefore translated with the catalog of that extension.
 
 ## Related
 

@@ -12,11 +12,11 @@ The rows are derived data. They can be built anew from the stored workflow insta
 
 ## How the rows follow a change
 
-1. A request stores a workflow instance. In the same transaction the engine notes, for each projection of that workflow, that the instance is to be projected. If the transaction is rolled back, the note is gone with it.
-2. In the background the engine works through the notes. It goes round the projections and takes a portion of each.
+1. The engine stores a workflow instance. In the same transaction it records an [update request](../glossary.md#update-request) for each projection of that workflow: the instance is to be projected. If the transaction is rolled back, the update request is gone with it.
+2. In the background the engine works through the update requests. It goes round the projections and takes a portion of each.
 3. For each instance it reads the stored state and calls the function of the projection. No transaction is open while the function runs.
 4. It publishes the result in a transaction of its own: it replaces the rows of that instance and records which state they describe.
-5. It publishes only if the instance and the definition of the projection are still what the rows were derived from. Otherwise it discards the rows, and the note stays for the next round.
+5. It publishes only if the instance and the definition of the projection are still what the rows were derived from. Otherwise it discards the rows, and the update request stays for the next round.
 
 A change shows in the workflow views at once and in a projection a little later, usually within a minute.
 
@@ -29,11 +29,11 @@ A change shows in the workflow views at once and in a projection a little later,
 | An instance is being stored at the moment its rows are to be published. | The engine does not wait. It comes back to the instance in a later round. |
 | Reading the stored instance or deriving its rows fails. | Previously published rows stay available. The engine tries again after one minute and after ten minutes. |
 | Three attempts for an instance fail. | The engine stops trying. The instance is listed as failed until an operator has it tried again or the instance changes. |
-| An attempt fails after the instance or the projection definition has changed. | The old attempt appears in the history. The pending update keeps its retry count and due time. |
+| An attempt fails after the instance or the projection definition has changed. | The old attempt appears in the history. The update request keeps its retry count and due time. |
 | A returned row omits a field with a default. | The field takes its default, including when it previously held another value. An explicit null is stored if the column permits it. |
 | The function returns a row of a table the projection does not name, a row without a key, or two rows with the same key. | The attempt counts as failed. |
-| A workflow instance is deleted. | Its rows and the notes about it are deleted with it. |
-| The workflow has no projection. | Storing an instance notes nothing. |
+| A workflow instance is deleted. | Its rows and its update requests are deleted with it. |
+| The workflow has no projection. | Storing an instance records no update request. |
 
 ## Rebuilds
 
@@ -73,7 +73,7 @@ The function is given the stored state and nothing else. It gets no database ses
 
 One process of a deployment works on projections at a time.
 
-During a rolling update, processes of the old version store instances without noting a projection they do not know. Instances that change in that time may stay behind until they change again. A rebuild after the update brings them up to date.
+During a rolling update, processes of the old version store instances without an update request for a projection they do not know. Instances that change in that time may stay behind until they change again. A rebuild after the update brings them up to date.
 
 ## Related
 
