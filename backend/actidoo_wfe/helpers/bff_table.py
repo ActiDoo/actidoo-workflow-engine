@@ -147,13 +147,13 @@ class IntegerSearchFilterField(FilterField):
         to_filter = getattr(request_params, "f_" + self.name + "_leq", None)
         eq_filter = getattr(request_params, "f_" + self.name + "_eq", None)
 
-        if from_filter:
+        if from_filter is not None:
             query = query.where(dbfield >= from_filter)
 
-        if to_filter:
+        if to_filter is not None:
             query = query.where(dbfield <= to_filter)
 
-        if eq_filter:
+        if eq_filter is not None:
             query = query.where(dbfield == eq_filter)
 
         return query

@@ -9,7 +9,7 @@ import pytest
 from babel.messages.catalog import Catalog
 from babel.messages.pofile import write_po
 from fastapi.exceptions import RequestValidationError
-from sqlalchemy import column, func, literal, select, text
+from sqlalchemy import case, column, func, literal, select, text
 from starlette.datastructures import QueryParams
 
 from actidoo_wfe import i18n
@@ -227,6 +227,26 @@ def test_records_are_sorted_paged_filtered_and_searched_in_the_database(db_engin
         found = _records(db, users, "anna", query="search=cancel")
         assert [record.key for record in found.ITEMS] == [str(second)]
         assert _records(db, users, "anna", query="search=nothing-like-this").COUNT == 0
+
+
+def test_a_number_filter_takes_zero_as_a_value(db_engine_ctx):
+    with db_engine_ctx():
+        db = SessionLocal()
+        users = _users(db)
+        first, second, _ = (_start(db, users, "anna") for _ in range(3))
+
+        @register_data_source(name="balances", workflows=["TestFlowBff"], key="id", fields=[FieldDef("balance")])
+        def balances(src, user):
+            view = src.workflow_instances
+            return select(view.c.id, case((view.c.id == first, -1), (view.c.id == second, 0), else_=1).label("balance"))
+
+        def found(query):
+            return sorted(record.data["balance"] for record in _records(db, users, "anna", source="balances", query=query).ITEMS)
+
+        assert found("") == [-1, 0, 1]
+        assert found("f_balance_eq=0") == [0]
+        assert found("f_balance_geq=0") == [0, 1]
+        assert found("f_balance_leq=0") == [-1, 0]
 
 
 def test_sorting_by_an_undeclared_column_is_rejected(db_engine_ctx):
