@@ -587,6 +587,38 @@ def test_an_action_is_not_found_unless_the_record_is_delivered_and_offers_it(db_
         assert start("anna", str(annas), "stop") == ("TestFlow_SelectOne", {"source_id": str(annas)})
 
 
+def test_an_action_does_not_start_for_a_key_that_names_several_records(db_engine_ctx):
+    with db_engine_ctx():
+        db = SessionLocal()
+        users = _users(db)
+        instance_id = _start(db, users, "anna")
+        seeded = []
+
+        # A defective source: it delivers every instance twice, and only one of the two offers the action.
+        @register_data_source(
+            name="doubled",
+            workflows=["TestFlowBff"],
+            key="id",
+            fields=FIELDS,
+            actions=[
+                ActionDef(
+                    key="stop",
+                    label="Stop",
+                    target="TestFlow_SelectOne",
+                    row_filter=lambda query, db, user: query.where(column("status") == "running"),
+                    payload=lambda record: seeded.append(record) or {},
+                )
+            ],
+        )
+        def doubled(src, user):
+            view = src.workflow_instances
+            return select(view.c.id, literal("archived").label("status")).union_all(select(view.c.id, view.c.status))
+
+        with pytest.raises(DataSourceResourceError, match="Data source 'doubled': several records share one value of the key 'id'."):
+            service_data_sources.record_action(db=db, user=_user(db, users, "anna"), source_name="doubled", params={}, key=str(instance_id), action_key="stop")
+        assert seeded == []
+
+
 def test_the_filter_of_an_action_reads_only_what_the_source_declares(db_engine_ctx):
     with db_engine_ctx():
         db = SessionLocal()

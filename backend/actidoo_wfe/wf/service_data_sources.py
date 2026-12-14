@@ -989,9 +989,13 @@ def record_action(*, db: Session, user: UserRepresentation, source_name: str, pa
     records = _records(user, source, params)
     action = next((action for action in source.actions if action.key == action_key), None)
     value = _key_value(records.c[source.key], key)
-    record = db.execute(select(records).where(records.c[source.key] == value)).first() if action is not None and value is not None else None
-    if record is None or db.execute(_offering(db, user, source, records, action, [value])).first() is None:
+    found = db.execute(select(records).where(records.c[source.key] == value).limit(2)).all() if action is not None and value is not None else []
+    if len(found) > 1:
+        # Which of them the action would start from is open, so it starts from none.
+        raise DataSourceResourceError(f"Data source '{source_name}': several records share one value of the key '{source.key}'.")
+    if not found or db.execute(_offering(db, user, source, records, action, [value])).first() is None:
         raise DataSourceRecordNotFoundError(f"Data source '{source_name}': no record '{key}' that offers '{action_key}'")
+    record = found[0]
 
     payload = action.payload(record) if action.payload else {"source_id": str(value)}
     return action.target, payload

@@ -77,6 +77,7 @@ A source can declare [record actions](../glossary.md#record-action). Every recor
 | An action has a filter. | The records that pass the filter offer it. The filter may depend on the user and on fields of the record. |
 | A start names a record that the source does not deliver to the user. | The answer is "not found". Nothing is started. |
 | A start names an action that the record does not offer. | The answer is "not found". Nothing is started. |
+| A start names a key that several records of the source share. | The request fails. Nothing is started. |
 | The user may not start the target workflow, or the workflow is not activated. | No record offers the action. A start is refused. |
 | An action names a workflow that does not exist. | The engine does not start and names the source. |
 
