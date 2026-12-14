@@ -32,7 +32,7 @@ import {
   type TableState,
   writeTableState,
 } from '@/pages/extension-pages/urlState';
-import { usePagesQuery } from '@/pages/extension-pages/usePagesQuery';
+import { isBehind, usePagesQuery } from '@/pages/extension-pages/usePagesQuery';
 import { type UrlState } from '@/pages/extension-pages/useUrlState';
 import { PcAnalyticalTable, PcSearch, type PcTableData } from '@/ui5-components';
 
@@ -44,7 +44,13 @@ interface Props {
 
 // Rows are known by the key of their record, and the table keeps its selection when
 // records arrive: the selection comes from the address, often before the records do.
-const ROW_IDS = { getRowId: (row: { __key: string }) => row.__key, autoResetSelectedRows: false };
+// The source sorts, so the table leaves the records in the order they arrive in. Left to
+// sort by a field it does not show, it would turn them around.
+const TABLE_OPTIONS = {
+  getRowId: (row: { __key: string }) => row.__key,
+  autoResetSelectedRows: false,
+  manualSortBy: true,
+};
 
 const selectionUrl = (
   path: string,
@@ -164,14 +170,9 @@ const RecordsTable: React.FC<Props> = ({ pageName, block, urlState }) => {
   const selectedKey = block.selectable ? urlState.params.get(block.key) : null;
   const selectedRowIds = useMemo(() => (selectedKey ? { [selectedKey]: true } : {}), [selectedKey]);
 
-  // What the source reads is derived in the background and may be a moment behind.
-  const behind = (records.data?.projections ?? []).some(
-    projection => projection.status !== 'up_to_date'
-  );
-
   return (
     <div>
-      {behind ? (
+      {isBehind(records.data) ? (
         <MessageStrip
           design={MessageStripDesign.Information}
           hideCloseButton={true}
@@ -234,7 +235,7 @@ const RecordsTable: React.FC<Props> = ({ pageName, block, urlState }) => {
         }
         selectionBehavior={AnalyticalTableSelectionBehavior.RowOnly}
         selectedRowIds={selectedRowIds}
-        reactTableOptions={ROW_IDS}
+        reactTableOptions={TABLE_OPTIONS}
         onRowClick={event => {
           // The click itself, not the table's own selection state: that state follows
           // the address and must not report back into it.

@@ -420,6 +420,65 @@ describe('A page that an extension defines', () => {
     expect(renders()).toHaveLength(1);
   });
 
+  it('shows the records in the order they arrive in, also by a field it does not show', async () => {
+    const original = ordersPage.render;
+    bff = createFakeBff({
+      currentUser: user,
+      users: [user],
+      instances: [],
+      tasks: [],
+      pages: {
+        orders: {
+          ...ordersPage,
+          // The page asks for the newest order first; the table does not show the id.
+          render: values => {
+            const rendered = original(values);
+            return {
+              ...rendered,
+              blocks: rendered.blocks.map(block =>
+                block.type === 'table' ? { ...block, sort: 'id.desc' } : block
+              ),
+            };
+          },
+          // The source sorts: downwards, it delivers its page the other way round.
+          records: (source, params, query) => {
+            const answer = ordersPage.records(source, params, query);
+            return query.sort?.endsWith('.desc')
+              ? { ...answer, ITEMS: [...answer.ITEMS].reverse() }
+              : answer;
+          },
+        },
+      },
+    });
+    useFakeBackend(bff.handle);
+    const app = renderApp(routes, '/pages/orders');
+    const shown = () =>
+      page
+        .getByText(/^Order \d\d$/)
+        .elements()
+        .map(order => order.textContent);
+    const descending = ['Order 05', 'Order 04', 'Order 03', 'Order 02', 'Order 01'];
+
+    await expect.poll(shown).toEqual(descending);
+
+    // A column that shows asks the source for its order and marks it in its header.
+    await page.getByRole('columnheader', { name: 'Title' }).click();
+    await text('Sort Ascending').click();
+    await expect.poll(shown).toEqual([...descending].reverse());
+    await page.getByRole('columnheader', { name: 'Title' }).click();
+    await text('Sort Descending').click();
+
+    await expect.poll(() => recordRequests().at(-1)?.queryParams?.sort).toBe('title.desc');
+    await expect.poll(shown).toEqual(descending);
+    expect(app.router.state.location.search).toBe('?orders.sort=title.desc');
+    expect(
+      page
+        .getByRole('columnheader', { name: 'Title' })
+        .element()
+        .querySelector('span > [name="sort-descending"]')
+    ).not.toBeNull();
+  });
+
   it('renders the page again when an input changes, and starts its tables over', async () => {
     const app = renderApp(routes, '/pages/orders?orders.offset=5');
     await expect.element(text('Order 06')).toBeVisible();
@@ -1076,6 +1135,54 @@ describe('A page that an extension defines', () => {
       await expect.element(text('7')).toBeVisible();
     });
 
+    it('says so on a figure and a chart whose numbers are still being brought up to date', async () => {
+      const sum = { source: 'orders', params: {}, measure: 'sum', field: 'amount' };
+      const count = { source: 'orders', params: {}, measure: 'count', field: null };
+      const byStatus = { kind: 'bar' as const, group_by: 'status', bucket: null };
+      bff = createFakeBff({
+        currentUser: user,
+        users: [user],
+        instances: [],
+        tasks: [],
+        pages: {
+          orders: {
+            ...ordersPage,
+            render: () => ({
+              name: 'orders',
+              title: 'Orders',
+              time_zone: 'UTC',
+              blocks: [
+                { type: 'key_figure', label: 'Volume', ...sum },
+                { type: 'key_figure', label: 'All orders', ...count },
+                { type: 'key_figure', label: 'Typical order', ...sum, measure: 'avg' },
+                { type: 'chart', title: 'Volume by status', ...sum, ...byStatus },
+                { type: 'chart', title: 'Orders by status', ...count, ...byStatus },
+              ],
+            }),
+            // The sums are behind, the counts are not, and the average does not say.
+            aggregate: (_source, _params, { measure }) => ({
+              ...number(measure === 'sum' ? 900 : measure === 'avg' ? 75 : 12),
+              ...(measure !== 'avg' && {
+                projections: [
+                  { name: 'order_facts', status: measure === 'sum' ? 'updating' : 'up_to_date' },
+                ],
+              }),
+            }),
+          },
+        },
+      });
+      useFakeBackend(bff.handle);
+      renderApp(routes, '/pages/orders');
+      // All that a figure or a chart shows, from its label on.
+      const shown = (label: string) => () => text(label).query()?.parentElement?.textContent;
+
+      await expect.poll(shown('Volume')).toBe('Volume900Being updated');
+      await expect.poll(shown('All orders')).toBe('All orders12');
+      await expect.poll(shown('Typical order')).toBe('Typical order75');
+      await expect.poll(shown('Volume by status')).toBe('Volume by statusBeing updatedNo value900');
+      await expect.poll(shown('Orders by status')).toBe('Orders by statusNo value12');
+    });
+
     it('renders the page again with the tab that was chosen', async () => {
       const app = renderApp(routes, '/pages/orders');
       await expect.element(text('This year')).toBeVisible();
@@ -1259,6 +1366,44 @@ describe('A page that an extension defines', () => {
     await expect.element(text('Order 01')).toBeVisible();
     await expect.element(page.getByRole('heading', { name: 'Open orders' })).toBeVisible();
     await expect.element(text('Nothing happened yet.')).toBeVisible();
+  });
+
+  it('names in a timeline for whom a delegate acted', async () => {
+    const step = { subtitle: null, person: 'Ben Klein', state: 'completed', at: null, until: null };
+    bff = createFakeBff({
+      currentUser: user,
+      users: [user],
+      instances: [],
+      tasks: [],
+      pages: {
+        orders: {
+          ...ordersPage,
+          render: () => ({
+            name: 'orders',
+            title: 'Orders',
+            time_zone: 'UTC',
+            blocks: [
+              {
+                type: 'timeline',
+                title: 'History',
+                items: [
+                  { ...step, title: 'Check', on_behalf_of: 'Anna Weber' },
+                  { ...step, title: 'Release', on_behalf_of: null },
+                  { ...step, title: 'Ship' },
+                ],
+              },
+            ],
+          }),
+        },
+      },
+    });
+    useFakeBackend(bff.handle);
+
+    renderApp(routes, '/pages/orders');
+
+    await expect.element(text('Completed · Ben Klein · on behalf of Anna Weber')).toBeVisible();
+    // Who acted for themselves stands alone, as before.
+    expect(text('Completed · Ben Klein').elements()).toHaveLength(2);
   });
 
   it('shows a placeholder for a block it does not know', async () => {

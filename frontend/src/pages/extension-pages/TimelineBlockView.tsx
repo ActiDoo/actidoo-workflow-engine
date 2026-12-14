@@ -68,6 +68,9 @@ export const TimelineBlockView: React.FC<{ pageName: string; block: TimelineBloc
                 item.state ? t(`pages.timeline.state.${item.state}`, item.state) : null,
                 item.subtitle,
                 item.person,
+                item.on_behalf_of
+                  ? t('pages.timeline.onBehalfOf', { name: item.on_behalf_of })
+                  : null,
               ]
                 .filter(Boolean)
                 .join(' · ')}

@@ -3,7 +3,7 @@
 
 // Types mirroring what the Pages BFF answers: a page as a list of blocks.
 
-import { type DataDisplayType } from '@/models/dataViewer';
+import { type DataDisplayType, type DataRowsResponse } from '@/models/dataViewer';
 
 export interface SelectBlock {
   type: 'select';
@@ -126,6 +126,8 @@ export interface AggregateResponse {
   group_type: DataDisplayType | null;
   // The labels of the groups, where the group field declares labels for its values.
   group_values?: Record<string, string> | null;
+  // The projections the source reads, each with how current it is, as with its records.
+  projections?: DataRowsResponse['projections'];
 }
 
 // Blocks side by side: the blocks of each column, from left to right.
@@ -157,6 +159,8 @@ export interface TimelineEntry {
   title: string;
   subtitle: string | null;
   person: string | null;
+  // For whom the person acted, if as a delegate.
+  on_behalf_of?: string | null;
   // ready, completed, error or cancelled
   state: string | null;
   at: string | null;

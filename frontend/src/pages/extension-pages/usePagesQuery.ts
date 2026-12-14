@@ -25,6 +25,10 @@ const get = async <T>(path: string, query: Record<string, string>): Promise<T> =
   return result.data as T;
 };
 
+// What a source reads is derived in the background and may be a moment behind.
+export const isBehind = (answer?: { projections?: Array<{ status: string }> }): boolean =>
+  (answer?.projections ?? []).some(projection => projection.status !== 'up_to_date');
+
 /**
  * Cache each BFF resource by its URL path, query parameters and language.
  */

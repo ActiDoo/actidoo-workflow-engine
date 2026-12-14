@@ -648,6 +648,9 @@ export const de = {
       behind:
         'Die Daten werden gerade aktualisiert. Einige Datensätze zeigen möglicherweise noch nicht ihren letzten Stand.',
     },
+    aggregate: {
+      behind: 'Wird aktualisiert',
+    },
     figure: {
       error: 'Konnte nicht geladen werden',
     },
@@ -666,6 +669,7 @@ export const de = {
         cancelled: 'Abgebrochen',
       },
       showForm: 'Formular anzeigen',
+      onBehalfOf: 'Vertretung für {{name}}',
     },
   },
   areas: {

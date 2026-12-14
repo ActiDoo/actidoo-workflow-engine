@@ -8,6 +8,7 @@ import { useTranslation } from '@/i18n';
 import { type ChartBlock } from '@/models/pages';
 import { axisFormatter, formatBucket, formatGroup } from '@/pages/extension-pages/chartFormat';
 import { useAggregate } from '@/pages/extension-pages/useAggregate';
+import { isBehind } from '@/pages/extension-pages/usePagesQuery';
 import { formatDataNumber } from '@/utils/format/formatNumber';
 
 // One group of the chart, written out for the reader.
@@ -34,6 +35,7 @@ export const ChartBlockView: React.FC<{ pageName: string; block: ChartBlock }> =
   // The title names the chart for who has it read out.
   const titleId = useId();
   const labelledBy = block.title ? titleId : undefined;
+  const behind = isBehind(data);
 
   let chart: React.ReactNode = null;
   if (aggregate.isError) {
@@ -70,9 +72,12 @@ export const ChartBlockView: React.FC<{ pageName: string; block: ChartBlock }> =
     // On a surface of its own, like a key figure.
     <div className="rounded border border-border-subtle bg-neutral-0 p-4">
       {block.title ? (
-        <Title id={titleId} level={TitleLevel.H5} className="mb-3">
+        <Title id={titleId} level={TitleLevel.H5} className={behind ? 'mb-1' : 'mb-3'}>
           {block.title}
         </Title>
+      ) : null}
+      {behind ? (
+        <p className="mb-3 text-sm text-text-subtle">{t('pages.aggregate.behind')}</p>
       ) : null}
       {/* While a changed chart loads, the previous one stays, dimmed. */}
       <div className={aggregate.isFetching ? 'opacity-60' : ''}>{chart}</div>

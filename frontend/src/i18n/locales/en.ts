@@ -643,6 +643,9 @@ export const en = {
     table: {
       behind: 'The data is being updated. Some records may not show their latest state yet.',
     },
+    aggregate: {
+      behind: 'Being updated',
+    },
     figure: {
       error: 'Could not be loaded',
     },
@@ -661,6 +664,7 @@ export const en = {
         cancelled: 'Cancelled',
       },
       showForm: 'Show form',
+      onBehalfOf: 'on behalf of {{name}}',
     },
   },
   areas: {

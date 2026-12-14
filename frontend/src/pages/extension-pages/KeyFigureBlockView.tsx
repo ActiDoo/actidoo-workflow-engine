@@ -5,6 +5,7 @@ import React from 'react';
 import { useTranslation } from '@/i18n';
 import { type KeyFigureBlock } from '@/models/pages';
 import { useAggregate } from '@/pages/extension-pages/useAggregate';
+import { isBehind } from '@/pages/extension-pages/usePagesQuery';
 import { formatDataNumber } from '@/utils/format/formatNumber';
 
 /** One number over the records of a data source, with what it counts above it. */
@@ -37,6 +38,9 @@ export const KeyFigureBlockView: React.FC<{ pageName: string; block: KeyFigureBl
         }`}>
         {shown}
       </span>
+      {isBehind(aggregate.data) ? (
+        <span className="text-sm text-text-subtle">{t('pages.aggregate.behind')}</span>
+      ) : null}
     </div>
   );
 };
