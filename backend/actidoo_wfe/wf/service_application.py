@@ -132,7 +132,8 @@ def _resolve_workflow_start(db: Session, name: str | None, user_id: uuid.UUID, c
     repository.persist_workflow_spec(db=db, name=name)
     if not service_workflow.can_load_workflow(name=name):
         raise InvalidWorkflowSpecException()
-    if not service_workflow.user_may_start_workflow(name=name, user=user):
+    # Activated and one of the user's start roles: what the list of startable workflows offers.
+    if name not in service_workflow.get_allowed_workflow_names_to_start(user):
         raise UserMayNotStartWorkflowException()
     return name, user, source
 

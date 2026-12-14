@@ -12,7 +12,7 @@ from sqlalchemy import column, literal, select
 from actidoo_wfe.database import SessionLocal, SessionMaker
 from actidoo_wfe.fastapi import app
 from actidoo_wfe.testing.pages import render_page
-from actidoo_wfe.wf import service_application
+from actidoo_wfe.wf import service_application, service_workflow
 from actidoo_wfe.wf.models import workflow_view_instances
 from actidoo_wfe.wf.service_data_sources import ActionDef, FieldDef, register_data_source
 from actidoo_wfe.wf.service_pages import register_page
@@ -111,8 +111,9 @@ def test_a_record_starts_the_follow_up_workflow_it_offers(db_engine_ctx):
         users = _users(db)
         instance_id = _start(db, users, "anna")
 
+        # The expense workflow is for editors only, so anna's record does not offer it.
         records = render_page(db, "overview", users.user("anna").user.id).records("instances")
-        assert [(action.key, action.label) for action in records.ITEMS[0].actions] == [("follow_up", "Follow up"), ("expense", "Enter expense")]
+        assert [(action.key, action.label) for action in records.ITEMS[0].actions] == [("follow_up", "Follow up")]
 
         response = _act(users, "anna", instance_id)
 
@@ -155,13 +156,30 @@ def test_the_target_workflow_decides_who_may_start_it(db_engine_ctx):
         annas = _start(db, users, "anna")
         eves = _start(db, users, "eve")
 
-        # The record offers the action, but only editors may start the workflow behind it.
+        # Only editors may start the workflow behind the action.
         refused = _act(users, "anna", annas, action="expense")
         assert refused.status_code == 403
 
         started = _act(users, "eve", eves, action="expense")
         assert started.status_code == 200
         assert _workflow_of(started.json()["workflow_instance_id"])[0] == "TestFlowDemoExpenseCreate"
+
+
+def test_a_deactivated_workflow_is_neither_offered_nor_started(db_engine_ctx, monkeypatch):
+    with db_engine_ctx():
+        db = SessionLocal()
+        users = _users(db)
+        instance_id = _start(db, users, "anna")
+        # A test run counts every workflow as activated; here only the WORKFLOWS setting does.
+        monkeypatch.setattr(service_workflow, "in_test", lambda: False)
+        monkeypatch.setattr(service_workflow.settings, "workflows", ["TestFlowBff"])
+
+        records = render_page(db, "overview", users.user("anna").user.id).records("instances")
+        assert records.ITEMS[0].actions == []
+
+        assert _act(users, "anna", instance_id).status_code == 403
+        with SessionMaker() as session:
+            assert session.scalar(select(workflow_view_instances.c.id).where(workflow_view_instances.c.workflow_name == "TestFlow_SelectOne")) is None
 
 
 def test_an_action_needs_the_client_version_and_wellformed_parameters(db_engine_ctx):

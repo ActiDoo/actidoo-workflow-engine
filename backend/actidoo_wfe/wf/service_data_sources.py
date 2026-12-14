@@ -40,6 +40,7 @@ from actidoo_wfe.wf.models import DataProjectionState, WorkflowManagedMixin, wor
 from actidoo_wfe.wf.registry_data_model import data_model_registry
 from actidoo_wfe.wf.repository_projection import freshness
 from actidoo_wfe.wf.service_projections import projection_registry
+from actidoo_wfe.wf.service_workflow import get_allowed_workflow_names_to_start
 from actidoo_wfe.wf.types import (
     ActionSchema,
     AggregateGroup,
@@ -686,11 +687,17 @@ def _offering(db: Session, user: UserRepresentation, source: DataSourceDescripto
 
 
 def _actions_by_key(db: Session, user: UserRepresentation, source: DataSourceDescriptor, records: Subquery, keys: list) -> dict[Any, list[ActionSchema]]:
-    """The follow-up workflows each of these records offers the user. One query per action."""
+    """The follow-up workflows each of these records offers the user. One query per action.
+
+    Only those the user may start.
+    """
     offered: dict[Any, list[ActionSchema]] = {key: [] for key in keys}
     if not keys:
         return offered
+    startable = set(get_allowed_workflow_names_to_start(user))
     for action in source.actions:
+        if action.target not in startable:
+            continue
         schema = ActionSchema(key=action.key, label=translate_label(action.label, source.catalog, user.locale), target=action.target)
         for key in db.scalars(_offering(db, user, source, records, action, keys)):
             offered[key].append(schema)
