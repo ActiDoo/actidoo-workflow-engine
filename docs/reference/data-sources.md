@@ -105,3 +105,4 @@ The answer.
 | `value_format` | text | The format of the measured field, such as `currency:EUR`. |
 | `group_type` | text | How a group is displayed. Empty for time buckets. |
 | `group_values` | object | The labels of the groups, if the field in `group_by` declares labels for its values. Empty for time buckets. |
+| `projections` | list | The declared projections, each with its `name` and `status`, as in the answer with records. |

@@ -139,6 +139,16 @@ releases correspond to the git tags of this repository.
     subtracts one from the other, no longer works and has to use a time
     with a zone.
 
+- **When** a workflow is installed but not activated in `WORKFLOWS`:
+  - Before: the list of workflows to start left it out, but a start request
+    that named it was carried out for a user with a start role.
+  - Now: the start is refused, as for a workflow the user has no start role
+    for.
+
+- **When** a table of records filters a whole number by `0`:
+  - Before: the filter was ignored and the table showed all records.
+  - Now: `0` filters like any other number.
+
 ## [0.1.49] - 2026-12-11
 
 ### Security

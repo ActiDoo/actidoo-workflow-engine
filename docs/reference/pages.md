@@ -87,6 +87,7 @@ Both show an [aggregate](../concepts/data-sources.md#aggregates) of a data sourc
 | `title` | text, required | What happened. |
 | `subtitle` | text, none | A second line, for example the lane. |
 | `person` | text, none | Who did it. |
+| `on_behalf_of` | text, none | For whom `person` acted, if as a delegate. |
 | `state` | text, none | `ready`, `completed`, `error` or `cancelled`. |
 | `at` | date and time, none | When it began. |
 | `until` | date and time, none | When it ended. |

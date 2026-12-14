@@ -99,7 +99,8 @@ The roles of a page decide who may open it. The data sources decide which record
 | A request asks for records of a source that the page does not name. | The answer is "not found". |
 | The address names a selected record that the source does not deliver to this user. | The table widget returns nothing. The page looks as if nothing were selected. |
 | Two users open the same key figure or chart, and the source delivers fewer records to one of them. | Each sees the count, sum or average over their own records. |
-| A table widget shows a source that reads a [projection](projections.md) which is not up to date. | The table says that the data is being updated. |
+| A table widget, a key figure or a chart shows a source that reads a [projection](projections.md) which is not up to date. | It says that the data is being updated. |
+| A delegate took over or completed a task in the course. | The course names the delegate and the user they acted for. |
 | The course is asked for a workflow instance that the source does not deliver to this user. | Nothing is shown. |
 | The course is asked for an instance of a workflow that the source does not declare. | Nothing is shown. |
 | The page function changes the user it receives. | The change is not stored. |

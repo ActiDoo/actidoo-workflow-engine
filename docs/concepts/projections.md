@@ -49,7 +49,7 @@ A projection name belongs to one workflow. Registering that name for another wor
 | The application starts with a lower revision than the database knows. | Nothing changes. This process leaves the projection to the processes that know the current definition. |
 | An operator requests a rebuild. | The engine builds the rows of every instance anew. A request during a rebuild merges with it. |
 
-A rebuild goes through the instances in portions and remembers how far it got, so it continues after a restart. It asks for no further instances while many updates of the projection are waiting. Changes that happen during a rebuild are projected alongside it.
+A rebuild goes through the instances in portions and remembers how far it got, so it continues after a restart. It asks for no further instances while many updates of the projection are due. An update that waits for a later attempt after a failure does not count. Changes that happen during a rebuild are projected alongside it.
 
 While a rebuild runs, the tables hold rows of both revisions: an instance keeps its old rows until it is built anew.
 
