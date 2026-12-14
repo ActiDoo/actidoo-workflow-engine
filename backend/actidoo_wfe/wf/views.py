@@ -937,6 +937,14 @@ def get_course_of_instance(db: Session, workflow_instance_id: uuid.UUID, locale:
         return service_i18n.translate_string(msgid=msgid, workflow_name=workflow_name, locale=locale) if msgid else None
 
     user_tasks = workflow_view_user_tasks
+    # The view names the principal only; the delegates are read by their ids.
+    assigned_delegate, completed_by_delegate = aliased(WorkflowUser), aliased(WorkflowUser)
+    reached = (
+        select(user_tasks, assigned_delegate.full_name.label("assigned_delegate_user_name"), completed_by_delegate.full_name.label("completed_by_delegate_user_name"))
+        .outerjoin(assigned_delegate, assigned_delegate.id == user_tasks.c.assigned_delegate_user_id)
+        .outerjoin(completed_by_delegate, completed_by_delegate.id == user_tasks.c.completed_by_delegate_user_id)
+        .where(user_tasks.c.workflow_instance_id == workflow_instance_id)
+    )
     steps = [
         (
             _course_order(row["ready_at"], row["completed_at"], row["position"]),
@@ -950,9 +958,11 @@ def get_course_of_instance(db: Session, workflow_instance_id: uuid.UUID, locale:
                 completed_at=row["completed_at"],
                 assigned_user_name=row["assigned_user_name"],
                 completed_by_user_name=row["completed_by_user_name"],
+                assigned_delegate_user_name=row["assigned_delegate_user_name"],
+                completed_by_delegate_user_name=row["completed_by_delegate_user_name"],
             ),
         )
-        for row in db.execute(select(user_tasks).where(user_tasks.c.workflow_instance_id == workflow_instance_id)).mappings()
+        for row in db.execute(reached).mappings()
     ]
     task = WorkflowInstanceTask
     failed_steps = select(task.id, task.title, task.name, task.lane, task.error_at, task.sort).where(

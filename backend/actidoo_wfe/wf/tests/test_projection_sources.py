@@ -134,6 +134,31 @@ def test_a_source_without_projections_names_none(db_engine_ctx):
         assert _records(db, users, source="plain").projections == []
 
 
+def test_an_aggregate_tells_how_current_its_projections_are(db_engine_ctx):
+    with db_engine_ctx():
+        db = SessionLocal()
+        users = _users(db)
+        register_data_source(name="plain", workflows=["TestFlowBff"], key="id", fields=[])(lambda src, user: select(src.workflow_instances.c.id))
+        service_projections.sync_projections(db)
+        service_projections.sweep(db)
+
+        def counted(source="fact_list", **asked) -> tuple[list, list[tuple]]:
+            stored = repository.load_user(db, users.user("anna").user.id)
+            response = service_data_sources.aggregate(db=db, user=stored, source_name=source, params={}, measure="count", **asked)
+            db.rollback()
+            return [group.value for group in response.groups], [(projection.name, projection.status) for projection in response.projections]
+
+        # A stored instance is not counted yet, and the count says that it may be behind.
+        _start(db, users)
+        assert counted() == ([0], [("facts", "updating")])
+        assert counted(group_by="status") == ([], [("facts", "updating")])
+
+        service_projections.sweep(db)
+        assert counted() == ([1], [("facts", "up_to_date")])
+        assert counted(group_by="status") == ([1], [("facts", "up_to_date")])
+        assert counted("plain") == ([1], [])
+
+
 def test_a_source_reads_only_the_projections_it_declares(db_engine_ctx):
     with db_engine_ctx():
         db = SessionLocal()

@@ -657,21 +657,24 @@ def course(page: Page, *, source: str, instance: str | uuid.UUID | None, params:
         if empty:
             page.timeline([], title=title, empty=empty)
         return
-    page.timeline(
-        [
+    items = []
+    for step in instance_course.steps:
+        principal = step.completed_by_user_name or step.assigned_user_name
+        # A delegate who completed the task, or took the open one over, is the one who worked on it.
+        delegate = step.completed_by_delegate_user_name if step.status == "completed" else step.assigned_delegate_user_name
+        items.append(
             TimelineItem(
                 title=step.title,
                 subtitle=step.lane,
-                person=step.completed_by_user_name or step.assigned_user_name,
+                person=delegate or principal,
+                on_behalf_of=principal if delegate else None,
                 state=step.status,
                 at=step.ready_at,
                 until=step.completed_at,
                 form=TaskFormReference(source=source, params=params, instance=str(instance_id), task=str(step.task_id)) if step.task_id in instance_course.form_tasks else None,
             )
-            for step in instance_course.steps
-        ],
-        title=title,
-    )
+        )
+    page.timeline(items, title=title)
 
 
 def validate_pages() -> list[str]:

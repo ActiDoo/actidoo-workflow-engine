@@ -111,7 +111,10 @@ def test_the_bff_serves_the_aggregate_of_a_declared_source(db_engine_ctx):
 
         # Without anything asked for it counts the records.
         count = _get(users, "anna")
-        assert (count.status_code, count.json()) == (200, {"groups": [{"group": None, "value": 2}], "more": False, "value_type": "number", "value_format": None, "group_type": None, "group_values": None})
+        assert (count.status_code, count.json()) == (
+            200,
+            {"groups": [{"group": None, "value": 2}], "more": False, "value_type": "number", "value_format": None, "group_type": None, "group_values": None, "projections": []},
+        )
         assert _get(users, "anna", params=json.dumps({"status": "running"})).json()["groups"] == [{"group": None, "value": 1}]
         assert _get(users, "ben", measure="count", group_by="status").json()["groups"] == [{"group": "running", "value": 1}]
         assert len(_get(users, "anna", measure="sum", field="revision", group_by="created_at", bucket="day").json()["groups"]) == 1

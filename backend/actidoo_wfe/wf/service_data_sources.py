@@ -834,7 +834,12 @@ def aggregate(
         if bucket is not None:
             raise refused("bucket", "A bucket needs the field to group by.")
         total = db.scalar(select(value).select_from(records))
-        return AggregateResponse(groups=[AggregateGroup(value=serialize_value(total))], value_type=value_type, value_format=value_format)
+        return AggregateResponse(
+            groups=[AggregateGroup(value=serialize_value(total))],
+            value_type=value_type,
+            value_format=value_format,
+            projections=freshness(db, source.projections),
+        )
 
     grouped, column, group_type = column_of("group_by", group_by)
     value = value.label("measured")
@@ -866,6 +871,7 @@ def aggregate(
         value_format=value_format,
         group_type=None if bucket else group_type,
         group_values=None if bucket else _value_labels(source, grouped, user.locale),
+        projections=freshness(db, source.projections),
     )
 
 

@@ -13,8 +13,9 @@ from sqlalchemy import select
 from actidoo_wfe import i18n
 from actidoo_wfe.database import SessionLocal, SessionMaker
 from actidoo_wfe.fastapi import app
+from actidoo_wfe.helpers.time import dt_now_naive
 from actidoo_wfe.testing.pages import render_page
-from actidoo_wfe.wf import service_application, service_pages
+from actidoo_wfe.wf import service_application, service_pages, service_user
 from actidoo_wfe.wf.cli_i18n import catalog_messages
 from actidoo_wfe.wf.exceptions import PageDefinitionError
 from actidoo_wfe.wf.models import WorkflowUser
@@ -237,6 +238,35 @@ def test_the_course_of_the_selected_instance_is_shown(db_engine_ctx):
         # Nothing without a selection, and nothing for an instance the source does not deliver.
         assert len(_render(db, users, "anna").blocks) == 2
         assert len(_render(db, users, "anna", instances=str(bens)).blocks) == 2
+
+
+def test_the_course_names_the_delegate_and_the_person_acted_for(db_engine_ctx):
+    with db_engine_ctx():
+        db = SessionLocal()
+        users = _users(db)
+        _register_source()
+        _register_overview()
+        anna, ben = users.user("anna").user, users.user("ben").user
+        annas = _start(db, users, "anna")
+        service_user.set_user_delegations(db=db, principal_user_id=anna.id, delegations=[(ben.id, dt_now_naive() + datetime.timedelta(days=1))])
+        (task,) = service_application.get_usertasks_for_user_id(db=db, user_id=ben.id, workflow_instance_id=annas, state="ready")
+
+        def steps() -> list[tuple]:
+            return [(item.state, item.person, item.on_behalf_of) for item in _render(db, users, "anna", instances=str(annas)).blocks[2].items]
+
+        assert steps() == [("ready", anna.full_name, None)]
+
+        # Ben takes the task over for anna, then completes it in her name.
+        service_application.assign_task_to_me(db=db, user_id=ben.id, task_id=task.id)
+        db.commit()
+        assert steps() == [("ready", ben.full_name, anna.full_name)]
+
+        service_application.submit_task_data(db=db, user_id=ben.id, task_id=task.id, task_data=FORM1_DATA, delegate_comment="anna is away")
+        db.commit()
+        form1, form2 = steps()
+        assert form1 == ("completed", ben.full_name, anna.full_name)
+        # Nobody took over the task that follows.
+        assert form2[2] is None
 
 
 def test_the_course_needs_the_source_to_deliver_the_instance(db_engine_ctx):

@@ -510,6 +510,9 @@ class CourseStep:
     completed_at: datetime.datetime | None = None
     assigned_user_name: str | None = None
     completed_by_user_name: str | None = None
+    # The delegate who took the task over, or completed it, for that user.
+    assigned_delegate_user_name: str | None = None
+    completed_by_delegate_user_name: str | None = None
 
 
 @dataclasses.dataclass(frozen=True)
@@ -634,6 +637,8 @@ class AggregateResponse(BaseModel):
     group_type: DisplayType | None = None
     # The labels of the groups, where the group field declares labels for its values.
     group_values: dict[str, str] | None = None
+    # How current the projections are that the source reads.
+    projections: list[ProjectionFreshness] = Field(default_factory=list)
 
 
 class VersionEntry(BaseModel):
@@ -791,6 +796,8 @@ class TimelineItem(BaseModel):
     title: str
     subtitle: str | None = None
     person: str | None = None
+    # The person for whom ``person`` acted, if a delegate did the work.
+    on_behalf_of: str | None = None
     # ready, completed, error or cancelled
     state: str | None = None
     at: datetime.datetime | None = None
