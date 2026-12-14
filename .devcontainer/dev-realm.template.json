@@ -78,11 +78,11 @@
             },
             {
                 "name": "demo-editor",
-                "description": "DemoExpense reference example: may create, read and edit rows"
+                "description": "Demo expenses: the department, reads and corrects the reports of everyone"
             },
             {
                 "name": "demo-viewer",
-                "description": "DemoExpense reference example: may read rows only"
+                "description": "Demo expenses: an employee, files reports, reads and corrects their own"
             }
         ],
         "client": {

@@ -96,6 +96,9 @@ msgstr "Reisekostenabrechnungen"
 msgid "Start travel expense report"
 msgstr "Reisekosten abrechnen"
 
+msgid "Only my reports"
+msgstr "Nur meine Abrechnungen"
+
 msgid "Submission history"
 msgstr "Einreichungen"
 

@@ -34,7 +34,7 @@ def _isolate_registries(isolated_data_model_registry, isolated_data_source_regis
     registered at import time must survive for the rest of the session."""
 
 
-def _setup(db):
+def _setup(db, start_user="editor"):
     """Create the ext table, register the model, its source and the page, start the create workflow."""
     register_demo_expense()
     register_demo_expenses()
@@ -49,13 +49,13 @@ def _setup(db):
             "outsider": ["wf-user"],
         },
         workflow_name="TestFlowDemoExpenseCreate",
-        start_user="editor",
+        start_user=start_user,
     )
 
 
-def _create_record(wf, *, title="Lunch", amount=42.5, category="Food", with_receipt=True):
+def _create_record(wf, *, user="editor", title="Lunch", amount=42.5, category="Food", with_receipt=True):
     data = trip(title, amount, category, receipt=_RECEIPT if with_receipt else None)
-    wf.user("editor").submit(task_data=data, workflow_instance_id=wf.workflow_instance_id)
+    wf.user(user).submit(task_data=data, workflow_instance_id=wf.workflow_instance_id)
 
 
 # --- The routes of the demo page -------------------------------------------
@@ -147,7 +147,7 @@ def test_labels_resolve_via_committed_catalog(db_engine_ctx):
 
         assert rows["model"]["label"] == "Reisekostenabrechnungen"
         by_name = {f["name"]: f for f in rows["model"]["fields"]}
-        assert (by_name["title"]["label"], by_name["amount"]["label"], by_name["receipt"]["label"]) == ("Reisezweck", "Gesamtbetrag", "Beleg")
+        assert (by_name["title"]["label"], by_name["filed_by"]["label"], by_name["amount"]["label"], by_name["receipt"]["label"]) == ("Reisezweck", "Mitarbeiter", "Gesamtbetrag", "Beleg")
 
 
 def test_the_opened_expense_and_the_export_show_every_field(db_engine_ctx):
@@ -173,7 +173,7 @@ def test_the_opened_expense_and_the_export_show_every_field(db_engine_ctx):
         assert (table["export"], "description" in table["columns"]) == (True, False)
         assert "description" in {f["name"] for f in chain["model"]["fields"]}
         assert chain["versions"][0]["data"]["description"] == notes
-        assert csv_lines[0] == "Trip purpose;Trip total;Departure date;Return date;Status;Version;Changes;Description;Last submitted;Receipt"
+        assert csv_lines[0] == "Trip purpose;Employee;Trip total;Departure date;Return date;Status;Version;Changes;Description;Last submitted;Receipt"
         assert notes in csv_lines[1]
 
 
@@ -184,13 +184,22 @@ def test_read_permission(db_engine_ctx):
         _create_record(wf)
 
         client = Client()
+        with override_get_user(client=client, user=wf.user("editor").user), disable_role_check(client):
+            record_id = _head_item(client)["key"]
         with override_get_user(client=client, user=wf.user("viewer").user), disable_role_check(client):
             viewer_rows = _list_rows(client)
+            # The report of someone else, asked for as the department would and by its id.
+            as_department = client.root_client.get(_url(client, "pages_list_records"), params={"params": json.dumps({"own_only": False})})
+            items_url = client.root_client.app.url_path_for("pages_list_records", page_name="demo_expense_records", source_name="demo_trip_items")
+            items = client.root_client.get(items_url, params={"params": json.dumps({"expense_id": record_id})})
+            chain = _version_chain(client, record_id)
         with override_get_user(client=client, user=wf.user("outsider").user), disable_role_check(client):
             outsider_rows = _list_rows(client)
             outsider_export = _export_csv(client)
 
-        assert viewer_rows.status_code == 200 and viewer_rows.json()["COUNT"] == 1
+        # An employee reads their own reports only.
+        assert viewer_rows.status_code == 200 and viewer_rows.json()["COUNT"] == 0
+        assert (as_department.json()["COUNT"], items.json()["COUNT"], chain.status_code) == (0, 0, 404)
         # Without a role of the page, the expenses are not there.
         assert (outsider_rows.status_code, outsider_export.status_code) == (404, 404)
 
@@ -258,7 +267,7 @@ def test_change_creates_new_version(db_engine_ctx):
         assert [v["data"]["amount"] for v in chain["versions"]] == [42.5, 99.0]
         # Dates and retained receipts remain available on the corrected report.
         assert [v["data"]["trip_start"] for v in chain["versions"]] == ["2026-05-12", "2026-05-12"]
-        with override_get_user(client=client, user=wf.user("viewer").user), disable_role_check(client):
+        with override_get_user(client=client, user=wf.user("editor").user), disable_role_check(client):
             url = client.root_client.app.url_path_for("pages_list_records", page_name="demo_expense_records", source_name="demo_trip_items")
             items = client.root_client.get(url, params={"params": json.dumps({"expense_id": record_id})}).json()["ITEMS"]
         assert [(item["data"]["amount"], item["data"]["receipt"][0]["hash"]) for item in items] == [(99, original["receipt"]["hash"])]
@@ -327,18 +336,16 @@ def test_change_ignores_injected_source_id(db_engine_ctx):
         assert injected_rows == []
 
 
-def test_modify_permission_viewer_forbidden(db_engine_ctx):
+def test_an_employee_corrects_their_own_report(db_engine_ctx):
     with db_engine_ctx():
         db = SessionLocal()
-        wf = _setup(db)
-        _create_record(wf)
+        wf = _setup(db, start_user="viewer")
+        _create_record(wf, user="viewer")
 
         client = Client()
         with override_get_user(client=client, user=wf.user("viewer").user), disable_role_check(client):
             row = _head_item(client)
             resp = _start_edit(client, row["key"])
 
-        # The "edit" action needs demo-editor: the viewer's record offers no such
-        # action, and asking for it anyway finds none.
-        assert row["actions"] == []
-        assert resp.status_code == 404
+        assert [action["key"] for action in row["actions"]] == ["edit"]
+        assert resp.status_code == 200

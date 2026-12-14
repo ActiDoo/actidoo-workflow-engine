@@ -157,6 +157,9 @@ msgstr "Taxi"
 msgid "Trip purpose"
 msgstr "Reisezweck"
 
+msgid "Employee"
+msgstr "Mitarbeiter"
+
 msgid "Trip total"
 msgstr "Gesamtbetrag"
 

@@ -13,7 +13,7 @@ from actidoo_wfe.database import SessionLocal, SessionMaker
 from actidoo_wfe.testing.pages import render_page
 from actidoo_wfe.testing.projections import update_projections
 from actidoo_wfe.wf import service_application
-from actidoo_wfe.wf.exceptions import PageNotFoundError, ValidationResultContainsErrors
+from actidoo_wfe.wf.exceptions import DataSourceRecordNotFoundError, PageNotFoundError, ValidationResultContainsErrors
 from actidoo_wfe.wf.models import WorkflowUser
 from actidoo_wfe.wf.testdata.datamodels.demo_expense_model import DemoExpense, register_demo_expense
 from actidoo_wfe.wf.testdata.demo_expenses import FAILING_TITLE, DemoExpenseCorrection, DemoExpenseFact, register_demo_claims_source, register_demo_expense_facts, register_demo_expenses, register_demo_pages
@@ -61,6 +61,25 @@ def _report(db, claims, user, **values):
     return render_page(db, "demo_expense_figures", claims.user(user).user.id, **values)
 
 
+def _filed(db, claims: WorkflowDummy, user: str, data: dict) -> uuid.UUID:
+    """A report that this user files; returns its workflow instance."""
+    instance = service_application.start_workflow(db=db, name="TestFlowDemoExpenseCreate", user_id=claims.user(user).user.id)
+    db.commit()
+    claims.user(user).submit(task_data=data, workflow_instance_id=instance)
+    return instance
+
+
+def _count(db, claims: WorkflowDummy, user: str, page: str, source: str, **params) -> int:
+    """How many records the source delivers to the user who asks through the page with these parameters."""
+    return service_application.get_page_aggregate(
+        db=db, user_id=claims.user(user).user.id, page_name=page, source_name=source, params=params, measure="count",
+    ).groups[0].value
+
+
+def _name(claims: WorkflowDummy, user: str) -> str:
+    return claims.user(user).user.full_name
+
+
 def test_a_claim_appears_when_the_editor_submits_it(db_engine_ctx):
     with db_engine_ctx():
         db = SessionLocal()
@@ -78,13 +97,80 @@ def test_a_claim_appears_when_the_editor_submits_it(db_engine_ctx):
         assert _page(db, claims, "editor", records=_expense_id(db, claims.taxi)).block("records").selected == _expense_id(db, claims.taxi)
 
 
-def test_a_viewer_sees_what_has_been_recorded(db_engine_ctx):
+def test_an_employee_sees_only_their_own_reports(db_engine_ctx):
     with db_engine_ctx():
         db = SessionLocal()
         claims = _claims(db)
+        train = _expense_id(db, _filed(db, claims, "viewer", trip("Train", 80, "Rail")))
+        lunch = _expense_id(db, claims.lunch)
 
-        assert [record.key for record in _page(db, claims, "viewer").records("records").ITEMS] == [_expense_id(db, claims.lunch)]
-        assert _page(db, claims, "viewer", records=_expense_id(db, claims.taxi)).block("records").selected is None
+        page = _page(db, claims, "viewer")
+        assert [record.key for record in page.records("records").ITEMS] == [train]
+        # The checkbox and the column with the person are the department's.
+        assert ([block.type for block in page.blocks], "filed_by" in page.block("records").columns) == (["start_workflow", "table"], False)
+
+        # The report of someone else stays closed, whatever the address and the requests carry.
+        entered = _page(db, claims, "editor", records=lunch, history=str(claims.lunch)).of_type("task_form")[0].form
+        foreign = _page(db, claims, "viewer", mine="false", records=lunch, history=str(claims.lunch))
+        assert (foreign.block("records").selected, foreign.of_type("task_form")) == (None, [])
+        asked = (("demo_expenses", {"own_only": False}), ("demo_trip_items", {"expense_id": lunch}), ("demo_expense_claims", {"expense_id": lunch, "own_only": False}))
+        assert [_count(db, claims, "editor", "demo_expense_records", source, **params) for source, params in asked] == [2, 1, 1]
+        assert [_count(db, claims, "viewer", "demo_expense_records", source, **params) for source, params in asked] == [1, 0, 0]
+        with pytest.raises(DataSourceRecordNotFoundError):
+            service_application.get_page_task_form(
+                db=db, user_id=claims.user("viewer").user.id, page_name="demo_expense_records", source_name=entered.source,
+                params=entered.params, instance_id=claims.lunch, task_id=uuid.UUID(entered.task),
+            )
+
+
+def test_an_employee_sees_how_the_department_corrected_their_report(db_engine_ctx):
+    with db_engine_ctx():
+        db = SessionLocal()
+        claims = _claims(db)
+        editor, viewer = claims.user("editor").user.id, claims.user("viewer").user.id
+        train = _expense_id(db, _filed(db, claims, "viewer", trip("Train", 80, "Rail")))
+        change = service_application.start_page_record_action(db=db, user_id=editor, page_name="demo_expense_records", source_name="demo_expenses", params={}, key=train, action="edit")
+        db.commit()
+        claims.user("editor").submit(task_data=trip("Train", 95, "Rail", change_reason="Seat reservation"), workflow_instance_id=change)
+        update_projections(db)
+
+        detail = _page(db, claims, "viewer", records=train, history=str(change))
+        correction, original = detail.records("history").ITEMS
+        assert (original.data["kind"], original.data["amount"]) == ("CREATE", 80)
+        assert (correction.data["kind"], correction.data["amount"], correction.data["reason"]) == ("UPDATE", 95, "Seat reservation")
+        form = detail.of_type("task_form")[0].form
+        response = service_application.get_page_task_form(
+            db=db, user_id=viewer, page_name="demo_expense_records", source_name=form.source,
+            params=form.params, instance_id=change, task_id=uuid.UUID(form.task),
+        )
+        assert response.data["change_reason"] == "Seat reservation"
+
+        # The correction leaves the report with who filed it.
+        chain = service_application.get_page_record_versions(db=db, user_id=viewer, page_name="demo_expense_records", source_name="demo_expenses", params={}, key=train).versions
+        assert [(version.data["version"], version.data["amount"], version.data["filed_by"]) for version in chain] == [(1, 80, _name(claims, "viewer")), (2, 95, _name(claims, "viewer"))]
+        assert [record.data["title"] for record in _page(db, claims, "editor", mine="true").records("records").ITEMS] == ["Lunch"]
+
+
+def test_the_department_sees_every_report_and_with_the_checkbox_its_own(db_engine_ctx):
+    with db_engine_ctx():
+        db = SessionLocal()
+        claims = _claims(db)
+        train = _expense_id(db, _filed(db, claims, "viewer", trip("Train", 80, "Rail")))
+        # A report without its first version is nobody's. The department still reads it.
+        db.add(DemoExpense(title="Ferry", amount=20, category="Travel", status="open", workflow_instance_id=claims.taxi, action="UPDATE", version=2))
+        db.commit()
+
+        def reports(user, **values):
+            return {record.data["title"]: record.data["filed_by"] for record in _page(db, claims, user, **values).records("records").ITEMS}
+
+        page = _page(db, claims, "editor")
+        assert [block.type for block in page.blocks] == ["start_workflow", "checkbox", "table"]
+        assert (page.block("mine").model_dump(), page.block("records").columns[:2]) == ({"type": "checkbox", "key": "mine", "label": "Only my reports", "value": False}, ["title", "filed_by"])
+        assert reports("editor") == {"Lunch": _name(claims, "editor"), "Train": _name(claims, "viewer"), "Ferry": None}
+        assert reports("editor", mine="true") == {"Lunch": _name(claims, "editor")}
+        assert reports("viewer") == {"Train": _name(claims, "viewer")}
+        # With the checkbox on, the opened report of someone else closes.
+        assert [_page(db, claims, "editor", records=train, mine=mine).block("records").selected for mine in ("false", "true")] == [train, None]
 
 
 def test_itemized_receipt_is_checked_and_carried_into_corrections(db_engine_ctx):
@@ -102,7 +188,7 @@ def test_itemized_receipt_is_checked_and_carried_into_corrections(db_engine_ctx)
                 editor.submit(task_data={**data, **invalid}, workflow_instance_id=claims.taxi)
         editor.submit(task_data={**data, "amount": 999}, workflow_instance_id=claims.taxi)
         record_id = _expense_id(db, claims.taxi)
-        current = _page(db, claims, "viewer", records=record_id)
+        current = _page(db, claims, "editor", records=record_id)
         assert current.records("items").COUNT == 2
         assert db.query(DemoExpense).filter_by(workflow_instance_id=claims.taxi).one().amount == Decimal("12.30")
 
@@ -113,9 +199,9 @@ def test_itemized_receipt_is_checked_and_carried_into_corrections(db_engine_ctx)
         prefilled = editor.get_usertasks(change, 1)[0].data
         assert [(row["category"], row["line_amount"]) for row in prefilled["line_items"]] == [("Travel", 10.1), ("Food", 2.2)]
         editor.submit(task_data={**data, "line_items": [prefilled["line_items"][0]]}, workflow_instance_id=change)
-        current = _page(db, claims, "viewer", records=record_id)
+        current = _page(db, claims, "editor", records=record_id)
         assert current.records("items").COUNT == 1
-        report = _report(db, claims, "viewer")
+        report = _report(db, claims, "editor")
         assert {g.group: g.value for g in report.aggregate(report.of_type("chart")[0]).groups} == {"Travel": 10.1, "Food": 42.5}
 
 
@@ -137,7 +223,7 @@ def test_legacy_claim_contributes_to_report_and_can_be_corrected_as_a_trip(db_en
         data = editor.get_usertasks(change, 1)[0].data
         assert [(row["item_description"], row["line_amount"], row["category"]) for row in data["line_items"]] == [("Train ticket", 37, "Travel")]
         editor.submit(task_data=trip("Train ticket", 37, "Rail"), workflow_instance_id=change)
-        report = _report(db, claims, "viewer")
+        report = _report(db, claims, "editor")
         assert {g.group: g.value for g in report.aggregate(report.of_type("chart")[0]).groups} == {"Rail": 37, "Food": 42.5}
 
 
@@ -161,15 +247,26 @@ def test_the_figures_cover_the_claims_the_user_sees(db_engine_ctx):
             page = _report(db, claims, user, **values)
             return {block.label: page.aggregate(block).groups[0].value for block in page.of_type("key_figure")}
 
+        def per_category(user, **values):
+            page = _report(db, claims, user, **values)
+            return {group.group: group.value for group in page.aggregate(page.of_type("chart")[0]).groups}
+
+        _filed(db, claims, "viewer", trip("Train", 80, "Rail"))
         update_projections(db)
-        assert figures("editor") == {"Original claims": 1, "Change requests": 0, "Current total amount": 42.5, "Average trip total": 42.5, "Average original claim duration (hours)": 0}
-        # A viewer sees what has been recorded, and the figures count no more than that.
-        assert figures("viewer") == {"Original claims": 1, "Change requests": 0, "Current total amount": 42.5, "Average trip total": 42.5, "Average original claim duration (hours)": 0}
+        lunch = {"Original claims": 1, "Change requests": 0, "Current total amount": 42.5, "Average trip total": 42.5, "Average original claim duration (hours)": 0}
+        train = {**lunch, "Current total amount": 80, "Average trip total": 80}
+        assert figures("editor") == {**lunch, "Original claims": 2, "Current total amount": 122.5, "Average trip total": 61.25}
+        assert per_category("editor") == {"Food": 42.5, "Rail": 80}
+        # With the checkbox the department counts its own reports only.
+        assert (figures("editor", mine="true"), per_category("editor", mine="true")) == (lunch, {"Food": 42.5})
+        # An employee has no checkbox, and the figures cover their own reports whatever the address and the requests carry.
+        assert (figures("viewer"), figures("viewer", mine="false"), per_category("viewer")) == (train, train, {"Rail": 80})
+        assert _report(db, claims, "viewer").of_type("checkbox") == []
+        assert [_count(db, claims, "viewer", "demo_expense_figures", source, own_only=False) for source in ("demo_expense_claims", "demo_trip_categories")] == [1, 1]
 
         page = _report(db, claims, "editor")
-        by_category, per_month = page.of_type("chart")
-        assert [(group.group, group.value) for group in page.aggregate(by_category).groups] == [("Food", 42.5)]
-        assert [group.value for group in page.aggregate(per_month).groups] == [1]
+        _, per_month = page.of_type("chart")
+        assert [group.value for group in page.aggregate(per_month).groups] == [2]
 
 
 def test_a_changed_expense_counts_once_in_the_amounts(db_engine_ctx):
@@ -186,7 +283,7 @@ def test_a_changed_expense_counts_once_in_the_amounts(db_engine_ctx):
         update_projections(db)
         (expense,) = _page(db, claims, "editor").records("records").ITEMS
         assert (expense.data["title"], expense.data["changes"], expense.data["amount"]) == ("Team lunch", 1, 50)
-        detail = _page(db, claims, "viewer", records=expense.key, history=str(change))
+        detail = _page(db, claims, "editor", records=expense.key, history=str(change))
         current, = detail.of_type("current_record")
         assert current.record == expense.key and "trip_start" in current.fields
         correction, original = detail.records("history").ITEMS
@@ -194,7 +291,7 @@ def test_a_changed_expense_counts_once_in_the_amounts(db_engine_ctx):
         assert (correction.data["kind"], correction.data["amount"], correction.data["reason"]) == ("UPDATE", 50, "Tip on the receipt")
         form = detail.of_type("task_form")[0].form
         response = service_application.get_page_task_form(
-            db=db, user_id=claims.user("viewer").user.id, page_name="demo_expense_records", source_name=form.source,
+            db=db, user_id=editor, page_name="demo_expense_records", source_name=form.source,
             params=form.params, instance_id=change, task_id=uuid.UUID(form.task),
         )
         assert response.data["change_reason"] == "Tip on the receipt"
@@ -205,7 +302,7 @@ def test_a_changed_expense_counts_once_in_the_amounts(db_engine_ctx):
         # The change is a claim of its own, but the expense amounts to what it is now.
         assert (figures["Original claims"], figures["Change requests"], figures["Current total amount"], figures["Average trip total"]) == (1, 1, 50, 50)
         claims.user("editor").submit(task_data=trip("Taxi", 12, "Travel"), workflow_instance_id=claims.taxi)
-        detail = _page(db, claims, "viewer", records=expense.key, history=str(claims.taxi))
+        detail = _page(db, claims, "editor", records=expense.key, history=str(claims.taxi))
         assert detail.records("history").COUNT == 2
         assert not detail.of_type("task_form")
 
@@ -257,7 +354,7 @@ def test_the_page_is_translated_and_closed_to_other_roles(db_engine_ctx):
         db.commit()
 
         page = _page(db, claims, "editor", records=_expense_id(db, claims.lunch))
-        assert page.response.title == "Reisekostenabrechnungen"
+        assert (page.response.title, page.block("mine").label) == ("Reisekostenabrechnungen", "Nur meine Abrechnungen")
         assert not page.of_type("tabs")
         described = page.records("history").model
         assert next(field.values for field in described.fields if field.name == "kind") == {"CREATE": "Erstantrag", "UPDATE": "Änderungsantrag"}
@@ -266,31 +363,39 @@ def test_the_page_is_translated_and_closed_to_other_roles(db_engine_ctx):
             _page(db, claims, "outsider")
 
 
-def test_an_editor_can_change_a_recorded_expense_from_its_claim(db_engine_ctx):
+def test_who_reads_a_report_can_correct_it(db_engine_ctx):
     with db_engine_ctx():
         db = SessionLocal()
         claims = _claims(db)
-        editor = claims.user("editor").user.id
+        editor, viewer = claims.user("editor").user.id, claims.user("viewer").user.id
+        action = {"page_name": "demo_expense_records", "source_name": "demo_expenses", "params": {}, "action": "edit"}
 
         offered = {record.key: [action.key for action in record.actions] for record in _page(db, claims, "editor").records("records").ITEMS}
         assert offered == {_expense_id(db, claims.lunch): ["edit"]}
-        assert [record.actions for record in _page(db, claims, "viewer").records("records").ITEMS] == [[]]
+        # An employee corrects their own report, and not that of someone else.
+        train = _expense_id(db, _filed(db, claims, "viewer", trip("Train", 80, "Rail")))
+        assert {record.key: [action.key for action in record.actions] for record in _page(db, claims, "viewer").records("records").ITEMS} == {train: ["edit"]}
+        own = service_application.start_page_record_action(db=db, user_id=viewer, key=train, **action)
+        db.commit()
+        assert claims.user("viewer").get_usertasks(own, 1)[0].data["title"] == "Train"
+        with pytest.raises(DataSourceRecordNotFoundError):
+            service_application.start_page_record_action(db=db, user_id=viewer, key=_expense_id(db, claims.lunch), **action)
 
         started = service_application.start_page_record_action(db=db, user_id=editor, page_name="demo_expense_records", source_name="demo_expenses", params={}, key=_expense_id(db, claims.lunch), action="edit")
         db.commit()
 
         change = claims.user("editor").get_usertasks(started, 1)[0]
         assert (change.data["title"], change.data["line_items"][0]["line_amount"]) == ("Lunch", 42.5)
-        # The button of the page is there for who may enter an expense.
-        assert [block.label for block in _page(db, claims, "editor").blocks if block.type == "start_workflow"] == ["Start travel expense report"]
-        assert [block for block in _page(db, claims, "viewer").blocks if block.type == "start_workflow"] == []
+        # The button of the page is there for who may file a report: the department and every employee.
+        for user in ("editor", "viewer"):
+            assert [block.label for block in _page(db, claims, user).blocks if block.type == "start_workflow"] == ["Start travel expense report"]
 
 
 def test_the_expenses_are_records_that_open_with_their_versions(db_engine_ctx):
     with db_engine_ctx():
         db = SessionLocal()
         claims = _claims(db)
-        editor, viewer = claims.user("editor").user.id, claims.user("viewer").user.id
+        editor = claims.user("editor").user.id
 
         page = render_page(db, "demo_expense_records", editor)
         table = page.block("records")
@@ -300,14 +405,12 @@ def test_the_expenses_are_records_that_open_with_their_versions(db_engine_ctx):
         assert records.data_model == "DemoExpense"
         (lunch,) = records.ITEMS
         assert (lunch.data["title"], lunch.data["version"], [action.key for action in lunch.actions]) == ("Lunch", 1, ["edit"])
-        # A viewer reads the expenses but cannot change them.
-        assert [record.actions for record in render_page(db, "demo_expense_records", viewer).records("records").ITEMS] == [[]]
 
         started = service_application.start_page_record_action(db=db, user_id=editor, page_name="demo_expense_records", source_name="demo_expenses", params={}, key=lunch.key, action="edit")
         db.commit()
         claims.user("editor").submit(task_data=trip("Lunch for two", 80, "Food", description=""), workflow_instance_id=started)
 
-        versions = service_application.get_page_record_versions(db=db, user_id=viewer, page_name="demo_expense_records", source_name="demo_expenses", params={}, key=lunch.key).versions
+        versions = service_application.get_page_record_versions(db=db, user_id=editor, page_name="demo_expense_records", source_name="demo_expenses", params={}, key=lunch.key).versions
         assert [(version.data["version"], version.data["title"]) for version in versions] == [(1, "Lunch"), (2, "Lunch for two")]
 
 

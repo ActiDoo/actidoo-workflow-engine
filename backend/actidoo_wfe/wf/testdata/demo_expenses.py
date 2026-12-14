@@ -1,14 +1,18 @@
 # SPDX-License-Identifier: Apache-2.0
 # Copyright (c) 2026 ActiDoo GmbH
 
-"""Expense records, projection, data sources and pages for the demo workflows."""
+"""Expense records, projection, data sources and pages for the demo workflows.
+
+An employee (``demo-viewer``) files travel expense reports, and reads and corrects
+their own. The department (``demo-editor``) reads and corrects those of everyone.
+"""
 
 import datetime
 import uuid
 from decimal import Decimal
 from pathlib import Path
 
-from sqlalchemy import Numeric, Row, Select, Text, column, func, select
+from sqlalchemy import Numeric, Row, Select, Text, and_, column, func, select
 from sqlalchemy.orm import Mapped, Session, mapped_column
 
 from actidoo_wfe.i18n import register_catalog, translate_label
@@ -16,7 +20,7 @@ from actidoo_wfe.settings import settings
 from actidoo_wfe.wf import repository
 from actidoo_wfe.wf.service_task_helper import ServiceTaskHelper
 from actidoo_wfe.wf.models import ProjectionMixin, extension_model_base
-from actidoo_wfe.wf.service_data_sources import ActionDef, FieldDef, Resources, register_data_source, requires_role
+from actidoo_wfe.wf.service_data_sources import ActionDef, FieldDef, Resources, register_data_source
 from actidoo_wfe.wf.service_pages import Page, page_entry, register_area, register_page
 from actidoo_wfe.wf.service_projections import register_projection
 from actidoo_wfe.wf.types import UserRepresentation, WorkflowInstanceState
@@ -169,18 +173,39 @@ def register_demo_expense_facts() -> None:
     register_projection(name="demo_expense_corrections", workflow="TestFlowDemoExpenseChange", revision=1, tables=[DemoExpenseCorrection])(_correction_reason)
 
 
-def _expense_records_source(src: Resources, user: UserRepresentation) -> Select:
+def _readable(src: Resources, user: UserRepresentation, query: Select, own_only: bool = False) -> Select:
+    """Narrow a query over ``DemoExpense`` to the reports the user may read, and add whose each is as ``filed_by``.
+
+    A report is that of the user who started the instance that wrote its first
+    version. A correction is a later version and leaves that as it is. An
+    employee reads their own reports. The department reads all of them, also one
+    whose first version is missing, and with ``own_only`` only its own.
+    """
+    expense = src.model("DemoExpense")
+    first, filed = expense.alias("first"), src.workflow_instances.alias("filed")
+    query = (
+        query.add_columns(filed.c.created_by_name.label("filed_by"))
+        .outerjoin(first, and_(first.c.id == expense.c.id, first.c.version == 1))
+        .outerjoin(filed, filed.c.id == first.c.workflow_instance_id)
+    )
+    if own_only or "demo-editor" not in user.roles:
+        query = query.where(filed.c.created_by_id == user.id)
+    return query
+
+
+def _expense_records_source(src: Resources, user: UserRepresentation, *, own_only: bool = False) -> Select:
     expense = src.model("DemoExpense")
     period = src.model("DemoTripPeriod")
-    return select(
+    query = select(
         expense.c.id, expense.c.title, period.c.trip_start, period.c.trip_end, expense.c.amount, expense.c.category, expense.c.status, expense.c.version,
         (expense.c.version - 1).label("changes"), expense.c.description, expense.c.created_at,
     ).select_from(expense.outerjoin(period, period.c.id == expense.c.workflow_instance_id)).where(expense.c.is_current)
+    return _readable(src, user, query, own_only)
 
 
 def _editable(query: Select, db: Session, user: UserRepresentation) -> Select:
-    """Editors can correct a submitted report, including older single-expense claims."""
-    return requires_role("demo-editor")(query, db, user).where(column("status").in_(["open", "submitted"]))
+    """Who reads a filed report can correct it, including older single-expense claims."""
+    return query.where(column("status").in_(["open", "submitted"]))
 
 
 def _edit_payload(record: Row) -> dict:
@@ -198,9 +223,12 @@ def register_demo_expenses() -> None:
         label="Travel expense reports",
         catalog="demo_data",
         model="DemoExpense",
+        # The first version of a report comes from the instance that filed it.
+        workflows=["TestFlowDemoExpenseCreate"],
         data_models=["DemoTripPeriod"],
         fields=[
             FieldDef("title", label="Trip purpose"),
+            FieldDef("filed_by", label="Employee"),
             FieldDef("amount", label="Trip total", type="decimal", format="currency:EUR"),
             FieldDef("trip_start", label="Departure date"),
             FieldDef("trip_end", label="Return date"),
@@ -217,15 +245,16 @@ def register_demo_expenses() -> None:
 
 def _trip_items_source(src: Resources, user: UserRepresentation, *, expense_id: uuid.UUID | None = None) -> Select:
     expense, line = src.model("DemoExpense"), src.model("DemoTripItem")
-    return select(line).join(expense, expense.c.workflow_instance_id == line.c.workflow_instance_id).where(
+    query = select(line).join(expense, expense.c.workflow_instance_id == line.c.workflow_instance_id).where(
         expense.c.is_current, expense.c.id == expense_id,
     )
+    return _readable(src, user, query)
 
 
 def _category_totals_source(
-    src: Resources, user: UserRepresentation, *, since: datetime.datetime | None = None
+    src: Resources, user: UserRepresentation, *, since: datetime.datetime | None = None, own_only: bool = False
 ) -> Select:
-    expense, line, instances = src.model("DemoExpense"), src.model("DemoTripItem"), src.workflow_instances
+    expense, line = src.model("DemoExpense"), src.model("DemoTripItem")
     # Original single-expense submissions have a category and amount on the report itself.
     query = (
         select(
@@ -233,18 +262,12 @@ def _category_totals_source(
             func.coalesce(line.c.category, expense.c.category).label("category"),
             func.coalesce(line.c.amount, expense.c.amount).label("amount"),
         )
-        .select_from(
-            expense.join(instances, instances.c.id == expense.c.workflow_instance_id).outerjoin(
-                line, line.c.workflow_instance_id == expense.c.workflow_instance_id
-            )
-        )
+        .select_from(expense.outerjoin(line, line.c.workflow_instance_id == expense.c.workflow_instance_id))
         .where(expense.c.is_current)
     )
-    if "demo-editor" not in user.roles:
-        query = query.where(instances.c.status == "completed")
     if since is not None:
         query = query.where(expense.c.created_at >= since)
-    return query
+    return _readable(src, user, query, own_only)
 
 
 def _expense_claims_source(
@@ -256,6 +279,7 @@ def _expense_claims_source(
     current_only: bool = False,
     kind: str | None = None,
     expense_id: uuid.UUID | None = None,
+    own_only: bool = False,
 ) -> Select:
     instances, expenses, facts = src.workflow_instances, src.model("DemoExpense"), src.projection("demo_expense_facts")
     corrections = src.projection("demo_expense_corrections")
@@ -281,9 +305,6 @@ def _expense_claims_source(
         .join(facts, facts.c.workflow_instance_id == instances.c.id, isouter=True)
         .outerjoin(corrections, corrections.c.workflow_instance_id == instances.c.id)
     )
-    # Viewers see completed claims only.
-    if "demo-editor" not in user.roles:
-        query = query.where(instances.c.status == "completed")
     if status is not None:
         query = query.where(instances.c.status == status)
     if since is not None:
@@ -295,7 +316,7 @@ def _expense_claims_source(
     if current_only:
         # A change records the expense anew. This leaves out the versions it replaced.
         query = query.where(expenses.c.is_current.is_(True))
-    return query
+    return _readable(src, user, query, own_only)
 
 
 def register_demo_claims_source() -> None:
@@ -305,6 +326,7 @@ def register_demo_claims_source() -> None:
         label="Expenses",
         catalog="demo_data",
         model="DemoTripItem",
+        workflows=["TestFlowDemoExpenseCreate"],
         data_models=["DemoExpense"],
         fields=[
             FieldDef("position", label="Position"),
@@ -366,8 +388,13 @@ EXPENSES = "demo_expenses"
 
 def _expense_records_page(page: Page) -> None:
     page.start_workflow("TestFlowDemoExpenseCreate", label="Start travel expense report")
+    columns, params = ["title", "trip_start", "trip_end", "amount", "status", "changes"], {}
+    # The department reads the reports of everyone: it sees whose each is and can narrow to its own.
+    if "demo-editor" in page.user.roles:
+        params["own_only"] = page.checkbox("mine", label="Only my reports")
+        columns.insert(1, "filed_by")
     current = page.table(
-        "records", source=EXPENSES, columns=["title", "trip_start", "trip_end", "amount", "status", "changes"],
+        "records", source=EXPENSES, params=params, columns=columns,
         sort="created_at.desc", selectable="detail", export=True, title="",
     )
     if current:
@@ -386,6 +413,8 @@ def _expense_records_page(page: Page) -> None:
 def _expense_figures(page: Page) -> None:
     since = page.date("since", label="Submitted since")
     params = {"since": since}
+    if "demo-editor" in page.user.roles:
+        params["own_only"] = page.checkbox("mine", label="Only my reports")
     # A change claims an expense anew, so amounts count each expense once: as it is now.
     current = {**params, "current_only": True}
     page.key_figure(label="Original claims", source=SOURCE, params={**params, "kind": "CREATE"})
