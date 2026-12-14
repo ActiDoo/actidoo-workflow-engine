@@ -469,7 +469,7 @@ class ProjectionDescriptor:
     # The mapped classes of the tables the projection writes.
     tables: tuple[type, ...]
     # The returned rows are instances of the declared tables.
-    project: Callable[[WorkflowInstanceState], Iterable[Any] | None]
+    project: Callable[[WorkflowInstanceState], Iterable[Any]]
 
 
 @dataclasses.dataclass(frozen=True)

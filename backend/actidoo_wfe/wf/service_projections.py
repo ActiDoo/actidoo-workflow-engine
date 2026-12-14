@@ -165,7 +165,10 @@ def _feed_rebuild(db: Session, projection: ProjectionDescriptor) -> int:
 def _derive(projection: ProjectionDescriptor, state: WorkflowInstanceState) -> dict[type, dict[str, dict]]:
     """The rows the function of the projection derives from the state, by table and row key."""
     derived: dict[type, dict[str, dict]] = {model: {} for model in projection.tables}
-    for row in projection.project(state) or ():
+    rows = projection.project(state)
+    if rows is None:
+        raise TypeError("The projection returned nothing. Return [] for no rows.")
+    for row in rows:
         model = type(row)
         if model not in derived:
             raise ValueError(f"The projection returned a row of {model.__name__}, which is none of its tables.")
