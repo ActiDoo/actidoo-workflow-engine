@@ -259,6 +259,36 @@ def test_sorting_by_an_undeclared_column_is_rejected(db_engine_ctx):
             _records(db, users, "anna", query="sort=cancel_reason.asc")
 
 
+def test_filtering_by_an_undeclared_column_is_rejected(db_engine_ctx):
+    with db_engine_ctx():
+        db = SessionLocal()
+        users = _users(db)
+        _register_instances()
+
+        with pytest.raises(DataSourceParameterError) as refused:
+            _records(db, users, "anna", query="f_cancel_reason=test")
+        assert [error["loc"] for error in refused.value.errors] == [("f_cancel_reason",)]
+
+
+def test_the_filter_of_a_field_with_declared_values_takes_one_value_whole(db_engine_ctx):
+    with db_engine_ctx():
+        db = SessionLocal()
+        users = _users(db)
+        first, _ = (_start(db, users, "anna") for _ in range(2))
+
+        @register_data_source(name="coded", workflows=["TestFlowBff"], key="id", fields=[FieldDef("state", values={"active": "Active", "inactive": "Inactive"})])
+        def coded(src, user):
+            view = src.workflow_instances
+            return select(view.c.id, case((view.c.id == first, "active"), else_="inactive").label("state"))
+
+        def found(query):
+            return sorted(record.data["state"] for record in _records(db, users, "anna", source="coded", query=query).ITEMS)
+
+        assert found("f_state=active") == ["active"]
+        # The search still finds a part of a value.
+        assert found("search=active") == ["active", "inactive"]
+
+
 def test_a_source_joins_the_data_models_it_declares(db_engine_ctx):
     with db_engine_ctx():
         db = SessionLocal()

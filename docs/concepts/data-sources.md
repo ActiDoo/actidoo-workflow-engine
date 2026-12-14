@@ -112,7 +112,7 @@ Parameters are no such condition. They come from the browser, and a user can sen
 
 The label of a source and the labels of its fields are message ids. The source names a [catalog](../glossary.md#catalog), and the engine shows each label in the language of the user. Without a catalog the labels appear as written.
 
-A field can give labels to the values it holds, for example to the codes of a status. Tables and charts show the label; a value without one appears as stored. Sorting, filtering and search use the stored value.
+A field can give labels to the values it holds, for example to the codes of a status. Tables and charts show the label; a value without one appears as stored. Sorting, filtering and search use the stored value. The filter of such a field finds the records that hold exactly the value asked for; the search also finds a part of a value.
 
 ## Related
 
