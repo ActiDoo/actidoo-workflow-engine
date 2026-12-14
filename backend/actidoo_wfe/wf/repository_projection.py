@@ -144,15 +144,17 @@ def feed_rebuild(db: Session, projection: ProjectionDescriptor, portion: int, ba
 
     A rebuild goes through the instances of the workflow by id, a portion at a
     time, and remembers how far it got. It asks for no more while enough updates
-    of the projection are waiting: the changes of today are not to queue behind
-    the instances of last year.
+    of the projection are due: the changes of today are not to queue behind
+    the instances of last year. An update that waits for a later attempt does
+    not hold the rebuild back.
     """
     known = db.get(DataProjection, projection.name)
     if known is None or known.rebuild_finished_at is not None:
         db.rollback()
         return 0
     state = DataProjectionState
-    if db.scalar(select(func.count()).select_from(state).where(state.projection == projection.name, state.status == PENDING)) >= backlog:
+    due = select(func.count()).select_from(state).where(state.projection == projection.name, state.status == PENDING, state.next_attempt_at <= _now())
+    if db.scalar(due) >= backlog:
         db.rollback()
         return 0
 
@@ -161,8 +163,13 @@ def feed_rebuild(db: Session, projection: ProjectionDescriptor, portion: int, ba
         request(db, instances, [projection.name])
     db.execute(
         update(DataProjection)
-        # Unless the rebuild was started anew meanwhile: then it begins at the front again.
-        .where(DataProjection.name == projection.name, DataProjection.rebuild_started_at == known.rebuild_started_at, DataProjection.rebuild_finished_at.is_(None))
+        # Unless the rebuild was started anew meanwhile, by request or for a new revision: then it begins at the front again.
+        .where(
+            DataProjection.name == projection.name,
+            DataProjection.rebuild_started_at == known.rebuild_started_at,
+            DataProjection.revision == known.revision,
+            DataProjection.rebuild_finished_at.is_(None),
+        )
         .values(rebuild_position=instances[-1][0] if instances else known.rebuild_position, rebuild_finished_at=None if more else _now())
     )
     db.commit()
@@ -340,7 +347,7 @@ def retry(db: Session, projection: str, instance_id: uuid.UUID | None = None) ->
         # One row at a time by its key, and only if it still is as it was read.
         again = update(state).where(state.workflow_instance_id == failed_id, state.projection == projection, state.status == FAILED)
         retried += db.execute(again.values(status=PENDING, attempts=0, next_attempt_at=_now())).rowcount
-        db.commit()
+    db.commit()
     return retried
 
 

@@ -12,7 +12,7 @@ from sqlalchemy import select
 from sqlalchemy.orm import Mapped, mapped_column
 
 from actidoo_wfe.database import SessionLocal, SessionMaker
-from actidoo_wfe.wf import repository, service_application, service_projections
+from actidoo_wfe.wf import repository, repository_projection, service_application, service_projections
 from actidoo_wfe.wf.models import DataProjection, DataProjectionRun, DataProjectionState, ProjectionMixin, WorkflowInstance, extension_model_base
 from actidoo_wfe.wf.service_projections import projection_registry, register_projection
 from actidoo_wfe.wf.tests.helpers.workflow_dummy import WorkflowDummy
@@ -166,6 +166,63 @@ def test_a_rebuild_waits_while_enough_updates_are_due(db_engine_ctx, monkeypatch
             assert service_projections.update_projection(db, facts, instance_id) == "published"
         assert service_projections._feed_rebuild(db, facts) == 2
         assert _asked() == set(instances)
+
+
+def test_a_rebuild_goes_on_past_updates_that_wait_for_a_later_attempt(db_engine_ctx, monkeypatch):
+    with db_engine_ctx():
+        db = SessionLocal()
+        instances = _instances(db, 3)
+
+        def project(state):
+            if state.id in instances[:2]:
+                raise ValueError("an old instance the function cannot read")
+            return [RebuildFact(row_key="instance", made_by="first")]
+
+        projection_registry.clear()
+        register_projection(name="facts", workflow="TestFlowBff", revision=1, tables=[RebuildFact])(project)
+        service_projections.sync_projections(db)
+        monkeypatch.setattr(service_projections, "PORTION", 1)
+        monkeypatch.setattr(service_projections, "REBUILD_BACKLOG", 2)
+
+        service_projections.sweep(db)
+
+        # The two failed updates are not due before their next attempt, so they hold nothing back.
+        assert _facts() == {instances[2]: "first"}
+        assert _known().rebuild_finished_at is not None
+
+
+def test_a_worker_of_the_revision_before_leaves_the_new_rebuild_its_position(db_engine_ctx, monkeypatch):
+    with db_engine_ctx():
+        db = SessionLocal()
+        instances = _instances(db, 3)
+        # All of it happens within one second, so both rebuilds started at the same time.
+        now = repository_projection._now()
+        monkeypatch.setattr(repository_projection, "_now", lambda: now)
+        _register()
+        service_projections.sync_projections(db)
+        first = projection_registry.get("facts")
+        assert repository_projection.feed_rebuild(db, first, 1, 100) == 1
+        assert service_projections.update_projection(db, first, instances[0]) == "published"
+        follow = repository_projection.lock_following_instances
+
+        def follow_then_raise_the_revision(*args, **kwargs):
+            following = follow(*args, **kwargs)
+            with SessionMaker() as other:
+                _register(revision=2, made_by="second")
+                service_projections.sync_projections(other)
+            return following
+
+        # Another process raises the revision after the worker read its position and before it writes the next.
+        with monkeypatch.context() as patch:
+            patch.setattr(repository_projection, "lock_following_instances", follow_then_raise_the_revision)
+            repository_projection.feed_rebuild(db, first, 10, 100)
+        assert (_known().revision, _known().rebuild_position, _known().rebuild_finished_at) == (2, None, None)
+
+        service_projections.sweep(db)
+
+        # The first instance was built at revision 1 already; the new rebuild did not pass it over.
+        assert _facts() == dict.fromkeys(instances, "second")
+        assert _known().rebuild_finished_at is not None
 
 
 def test_a_rebuild_stops_before_an_instance_that_is_being_stored(db_engine_ctx):

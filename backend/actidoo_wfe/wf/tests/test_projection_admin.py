@@ -204,6 +204,22 @@ def test_a_retry_gives_failed_updates_their_attempts_back(db_engine_ctx):
         assert _call(users, "admin", "bff_admin_retry_projection", json={"projection": "missing"}).status_code == 404
 
 
+def test_one_retry_takes_every_failed_update_of_a_projection(db_engine_ctx):
+    with db_engine_ctx():
+        db = SessionLocal()
+        users = _users(db)
+        instances = [_start(db, users), _start(db, users)]
+        service_projections.sync_projections(db)
+        _give_up(db)
+        assert _facts(users)["failed"] == 2
+
+        every = _call(users, "admin", "bff_admin_retry_projection", json={"projection": "facts"})
+        assert (every.status_code, every.json()) == (200, {"retried": 2})
+        with SessionMaker() as session:
+            assert [session.get(DataProjectionState, (instance_id, "facts")).status for instance_id in instances] == ["pending", "pending"]
+        assert _call(users, "admin", "bff_admin_retry_projection", json={"projection": "facts"}).json() == {"retried": 0}
+
+
 def test_a_rebuild_is_requested_once_while_it_runs(db_engine_ctx):
     with db_engine_ctx():
         db = SessionLocal()
