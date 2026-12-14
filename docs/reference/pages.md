@@ -25,6 +25,7 @@ The page function receives one argument, the page. Its type is `Page` from `acti
 | `select(key, label, options, default)` | A selection among `options`, given as values or pairs of value and label, that returns the value of the chosen option. |
 | `text(key, label, default, max_length)` | An input for a line of text of at most `max_length` characters, 200 unless given, that returns the text that was entered. |
 | `date(key, label, default)` | An input for a day that returns the chosen day as a date, or nothing. |
+| `checkbox(key, label, default)` | An input that is on or off, off unless `default` is set, that returns whether it is on. |
 | `tabs(key, options, default)` | A row of tabs, with `options` given as for `select`, that returns the value of the selected tab. |
 | `heading(text)` | A heading above the blocks that follow. |
 | `paragraph(text)` | A text for the reader, such as a hint or an explanation, shown as plain text with its line breaks. |

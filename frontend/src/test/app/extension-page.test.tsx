@@ -748,8 +748,9 @@ describe('A page that an extension defines', () => {
     });
   });
 
-  describe('with a text and a day as inputs', () => {
+  describe('with a text, a day and a checkbox as inputs', () => {
     // The page narrows its table by the text; the day comes back as the page understood it.
+    // The checkbox is on until the address says otherwise.
     const filtering: FakePage = {
       ...ordersPage,
       render: values => ({
@@ -759,6 +760,7 @@ describe('A page that an extension defines', () => {
         blocks: [
           { type: 'text', key: 'name', label: 'Name', value: values.name ?? '', max_length: 20 },
           { type: 'date', key: 'since', label: 'Since', value: values.since || null },
+          { type: 'checkbox', key: 'mine', label: 'Only mine', value: values.mine !== 'false' },
           {
             type: 'table',
             key: 'orders',
@@ -823,6 +825,26 @@ describe('A page that an extension defines', () => {
         { since: '2026-03-01' },
         { since: '2026-04-15' },
         { since: '' },
+      ]);
+    });
+
+    it('renders the page again with the checkbox as it was set', async () => {
+      const app = renderApp(routes, '/pages/orders?orders.offset=5');
+      const mine = page.getByRole('checkbox', { name: 'Only mine' });
+      await expect.element(mine).toBeChecked();
+
+      // Off is written out too, because the page has it on by default.
+      await mine.click();
+      await expect.poll(() => app.router.state.location.search).toBe('?mine=false');
+      await expect.element(mine).not.toBeChecked();
+
+      await mine.click();
+      await expect.poll(() => app.router.state.location.search).toBe('?mine=true');
+      await expect.element(mine).toBeChecked();
+      expect(renders().map(call => call.queryParams)).toEqual([
+        {},
+        { mine: 'false' },
+        { mine: 'true' },
       ]);
     });
   });

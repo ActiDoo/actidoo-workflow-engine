@@ -200,6 +200,29 @@ def test_a_date_input_returns_the_day_that_was_chosen(db_engine_ctx):
         assert returned == {"since": None, "until": new_year}
 
 
+def test_a_checkbox_returns_whether_it_is_on(db_engine_ctx):
+    with db_engine_ctx():
+        db = SessionLocal()
+        users = _users(db)
+        returned = {}
+
+        @register_page(name="filters", roles=["sales"])
+        def filters(page):
+            returned["mine"] = page.checkbox("mine", label="Only mine")
+            returned["open"] = page.checkbox("open", label="Only open", default=True)
+
+        mine, still_open = _render(db, users, "anna", page="filters").blocks
+        assert returned == {"mine": False, "open": True}
+        assert (mine.model_dump(), still_open.value) == ({"type": "checkbox", "key": "mine", "label": "Only mine", "value": False}, True)
+
+        _render(db, users, "anna", page="filters", mine="true", open="false")
+        assert returned == {"mine": True, "open": False}
+
+        # What is neither counts as not chosen.
+        _render(db, users, "anna", page="filters", mine="yes", open="")
+        assert returned == {"mine": False, "open": True}
+
+
 def test_a_table_returns_the_selected_record_only_if_the_source_delivers_it(db_engine_ctx):
     with db_engine_ctx():
         db = SessionLocal()

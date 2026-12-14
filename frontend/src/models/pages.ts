@@ -32,6 +32,14 @@ export interface DateBlock {
   value: string | null;
 }
 
+export interface CheckboxBlock {
+  type: 'checkbox';
+  key: string;
+  label: string;
+  // Whether it is on.
+  value: boolean;
+}
+
 // A row of tabs. The blocks that follow are the content of the tab in effect.
 export interface TabsBlock {
   type: 'tabs';
@@ -208,6 +216,7 @@ export type PageBlock =
   | SelectBlock
   | TextBlock
   | DateBlock
+  | CheckboxBlock
   | TabsBlock
   | HeadingBlock
   | ParagraphBlock

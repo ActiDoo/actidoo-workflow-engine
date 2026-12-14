@@ -24,6 +24,7 @@ from actidoo_wfe.wf.service_workflow import can_load_workflow, get_allowed_workf
 from actidoo_wfe.wf.types import (
     Block,
     ChartBlock,
+    CheckboxBlock,
     ColumnsBlock,
     CurrentRecordBlock,
     DateBlock,
@@ -367,6 +368,16 @@ class Page:
             except ValueError:
                 value = default
         self._add(DateBlock(key=key, label=self._label(label), value=value))
+        return value
+
+    def checkbox(self, key: str, *, label: str, default: bool = False) -> bool:
+        """An input that is on or off; returns whether it is on.
+
+        While the user has not chosen, ``default`` applies.
+        """
+        self._claim(key)
+        value = {"true": True, "false": False}.get(self._values.get(key), default)
+        self._add(CheckboxBlock(key=key, label=self._label(label), value=value))
         return value
 
     def table(

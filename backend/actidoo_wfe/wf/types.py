@@ -700,6 +700,15 @@ class DateBlock(BaseModel):
     value: datetime.date | None
 
 
+class CheckboxBlock(BaseModel):
+    """An input that is on or off. ``value`` is whether it is on."""
+
+    type: Literal["checkbox"] = "checkbox"
+    key: str
+    label: str
+    value: bool
+
+
 class TabsBlock(BaseModel):
     """A row of tabs. ``value`` is the tab in effect; the blocks that follow are its content."""
 
@@ -867,6 +876,7 @@ Block = Annotated[
     SelectBlock
     | TextBlock
     | DateBlock
+    | CheckboxBlock
     | TabsBlock
     | HeadingBlock
     | ParagraphBlock

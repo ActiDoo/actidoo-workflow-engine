@@ -6,6 +6,7 @@ import { MessageStrip, MessageStripDesign, Title, TitleLevel } from '@ui5/webcom
 import { useTranslation } from '@/i18n';
 import {
   type ChartBlock,
+  type CheckboxBlock,
   type DateBlock,
   type KeyFigureBlock,
   type PageBlock,
@@ -14,6 +15,7 @@ import {
   type TextBlock,
 } from '@/models/pages';
 import { ChartBlockView } from '@/pages/extension-pages/ChartBlockView';
+import { CheckboxBlockView } from '@/pages/extension-pages/CheckboxBlockView';
 import { DateBlockView } from '@/pages/extension-pages/DateBlockView';
 import { ExpanderBlockView } from '@/pages/extension-pages/ExpanderBlockView';
 import { KeyFigureBlockView } from '@/pages/extension-pages/KeyFigureBlockView';
@@ -33,11 +35,11 @@ interface Props {
   urlState: UrlState;
 }
 
-type InputBlock = SelectBlock | TextBlock | DateBlock;
+type InputBlock = SelectBlock | TextBlock | DateBlock | CheckboxBlock;
 
 // Inputs that follow one another share a row, and so do key figures.
 const rowOf = (block: PageResponse['blocks'][number]): 'inputs' | 'figures' | undefined => {
-  if (block.type === 'select' || block.type === 'text' || block.type === 'date') return 'inputs';
+  if (['select', 'text', 'date', 'checkbox'].includes(block.type)) return 'inputs';
   return block.type === 'key_figure' ? 'figures' : undefined;
 };
 
@@ -47,6 +49,8 @@ const InputView: React.FC<{ block: InputBlock; urlState: UrlState }> = ({ block,
       return <TextBlockView block={block} urlState={urlState} />;
     case 'date':
       return <DateBlockView block={block} urlState={urlState} />;
+    case 'checkbox':
+      return <CheckboxBlockView block={block} urlState={urlState} />;
     default:
       return <SelectBlockView block={block} urlState={urlState} />;
   }

@@ -27,6 +27,7 @@ Because the state is in the address, a reload keeps the view, and a link opens t
 | Selection | An input with a fixed set of options. | The value of the chosen option. |
 | Text input | An input for a line of text. | The text that was entered. |
 | Date input | An input for a day. | The chosen day, or nothing. |
+| Checkbox | An input that is on or off. | Whether it is on. |
 | Tabs | A row of tabs. The blocks that follow are the content of the selected tab. | The value of the selected tab. |
 | Heading | A heading above the blocks that follow. | Nothing. |
 | Paragraph | A text for the reader, such as a hint or an explanation. | Nothing. |
@@ -56,8 +57,9 @@ An input takes its value from the address of the page.
 | The user has not filled in the input. | The input returns its default. |
 | A selection or a row of tabs has no default. | The first option is the default. |
 | A text input or a date input has no default. | The default is the empty text, or no day. |
+| A checkbox has no default. | It is off. |
 | The user emptied a text or date input. | The input returns the empty text, or no day. The default does not apply. |
-| The address holds a value the input cannot take: an option the selection does not have, a text that is too long, or something that is no day. | The input returns its default. |
+| The address holds a value the input cannot take: an option the selection does not have, a text that is too long, something that is no day, or a checkbox that is neither on nor off. | The input returns its default. |
 
 Days are counted in one time zone for all users, so that everyone sees the same figures. A page with a date input or a chart over time names that zone below its blocks.
 
