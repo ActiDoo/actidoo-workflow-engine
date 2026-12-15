@@ -536,6 +536,10 @@ class CompletedForm:
 
 # Data source records and version history.
 DisplayType = Literal["string", "number", "decimal", "boolean", "datetime", "date", "file"]
+# What an aggregate measures, the spans of time it groups by, and how a chart draws it.
+Measure = Literal["count", "sum", "avg"]
+Bucket = Literal["day", "week", "month", "year"]
+ChartKind = Literal["bar", "line"]
 
 
 class FileRef(BaseModel):
@@ -767,8 +771,7 @@ class KeyFigureBlock(BaseModel):
     label: str
     source: str
     params: dict[str, Any]
-    # count, sum or avg
-    measure: str
+    measure: Measure
     # The field a sum or an average measures.
     field: str | None
 
@@ -778,16 +781,15 @@ class ChartBlock(BaseModel):
 
     type: Literal["chart"] = "chart"
     title: str | None
-    # bar or line
-    kind: str
+    kind: ChartKind
     source: str
     params: dict[str, Any]
-    measure: str
+    measure: Measure
     field: str | None
     # The field whose values form the groups.
     group_by: str
-    # day, week, month or year, if the groups are spans of time.
-    bucket: str | None
+    # Set if the groups are spans of time.
+    bucket: Bucket | None
 
 
 class TaskFormReference(BaseModel):

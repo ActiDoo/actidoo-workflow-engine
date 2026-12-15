@@ -11,7 +11,8 @@ import re
 import time
 import uuid
 from collections import Counter
-from collections.abc import Callable, Sequence
+from collections.abc import Callable, Iterable, Sequence
+from typing import Any, TypeVar
 
 from sqlalchemy import inspect
 from sqlalchemy.exc import OperationalError
@@ -103,7 +104,11 @@ def _check_table(name: str, model: type) -> None:
         raise ValueError(f"Projection '{name}': '{table.name}.workflow_instance_id' must reference workflow_instances.id with ON DELETE CASCADE. Use ProjectionMixin.")
 
 
-def register_projection(*, name: str, workflow: str, revision: int, tables: Sequence[type]):
+# A decorated function stays what it is, with its signature.
+_ProjectionFunction = TypeVar("_ProjectionFunction", bound=Callable[[WorkflowInstanceState], Iterable[Any]])
+
+
+def register_projection(*, name: str, workflow: str, revision: int, tables: Sequence[type]) -> Callable[[_ProjectionFunction], _ProjectionFunction]:
     """Register a function that derives rows from the stored state of a workflow instance.
 
     The function receives the state of one instance of ``workflow`` and returns
@@ -127,7 +132,7 @@ def register_projection(*, name: str, workflow: str, revision: int, tables: Sequ
     for model in tables:
         _check_table(name, model)
 
-    def decorator(function: Callable) -> Callable:
+    def decorator(function: _ProjectionFunction) -> _ProjectionFunction:
         descriptor = ProjectionDescriptor(name=name, workflow=workflow, revision=revision, tables=tuple(tables), project=function)
         register_on_scan(lambda: projection_registry.register(descriptor), function)
         return function

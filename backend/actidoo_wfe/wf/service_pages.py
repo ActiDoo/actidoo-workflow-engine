@@ -12,18 +12,20 @@ import sys
 import uuid
 from collections.abc import Callable, Iterable, Mapping, Sequence
 from dataclasses import dataclass, field, replace
-from typing import Literal
+from typing import Literal, TypeVar, get_args
 
 from sqlalchemy.orm import Session
 
 from actidoo_wfe.i18n import is_catalog_registered, translate_label
 from actidoo_wfe.venusian_scan import register_on_scan
 from actidoo_wfe.wf.exceptions import DataSourceNotFoundError, PageDefinitionError, PageNotFoundError
-from actidoo_wfe.wf.service_data_sources import data_source_registry, find_record, source_course
+from actidoo_wfe.wf.service_data_sources import aggregate_mistake, data_source_registry, find_record, source_course
 from actidoo_wfe.wf.service_workflow import can_load_workflow, get_allowed_workflow_names_to_start, get_workflow_title_cached
 from actidoo_wfe.wf.types import (
     Block,
+    Bucket,
     ChartBlock,
+    ChartKind,
     CheckboxBlock,
     ColumnsBlock,
     CurrentRecordBlock,
@@ -32,6 +34,7 @@ from actidoo_wfe.wf.types import (
     HeadingBlock,
     InstanceCourse,
     KeyFigureBlock,
+    Measure,
     ParagraphBlock,
     SelectBlock,
     SelectOption,
@@ -55,8 +58,7 @@ _NAME = re.compile(r"[a-z][a-z0-9_]*")
 @dataclass(frozen=True, eq=False)
 class PageDescriptor:
     name: str
-    # (page) -> None
-    render: Callable
+    render: Callable[[Page], None]
     roles: tuple[str, ...]
     sources: tuple[str, ...]
     title: str | None
@@ -91,6 +93,9 @@ class PageRegistry:
 
 page_registry = PageRegistry()
 
+# A decorated function stays what it is, with its signature.
+_PageFunction = TypeVar("_PageFunction", bound=Callable[["Page"], None])
+
 
 def register_page(
     *,
@@ -99,7 +104,7 @@ def register_page(
     sources: list[str] | None = None,
     title: str | None = None,
     catalog: str | None = None,
-):
+) -> Callable[[_PageFunction], _PageFunction]:
     """Decorator that registers a function as a page.
 
     Usage::
@@ -121,7 +126,7 @@ def register_page(
     if not roles:
         raise ValueError(f"Page '{name}': name the roles that may open the page.")
 
-    def decorator(render: Callable) -> Callable:
+    def decorator(render: _PageFunction) -> _PageFunction:
         descriptor = PageDescriptor(name=name, render=render, roles=tuple(roles), sources=tuple(sources or []), title=title, catalog=catalog)
         register_on_scan(lambda: page_registry.register(descriptor), render)
         return render
@@ -281,9 +286,6 @@ def register_area(
 
 
 _MAX_PAGE_SIZE = 200
-_MEASURES = ("count", "sum", "avg")
-_BUCKETS = ("day", "week", "month", "year")
-_CHART_KINDS = ("bar", "line")
 
 
 class Column:
@@ -474,7 +476,7 @@ class Page:
             raise PageDefinitionError(f"Page '{self._descriptor.name}': current_record requires a model-backed source.")
         self._add(CurrentRecordBlock(source=selection.source, record=selection.key, params=dict(selection.params), fields=list(fields) if fields is not None else None))
 
-    def key_figure(self, *, label: str, source: str, params: dict | None = None, measure: str = "count", field: str | None = None) -> None:
+    def key_figure(self, *, label: str, source: str, params: dict | None = None, measure: Measure = "count", field: str | None = None) -> None:
         """One number over the records of a data source.
 
         ``measure`` is ``count`` for the number of records, or ``sum`` or ``avg``
@@ -482,8 +484,9 @@ class Page:
         for example as an amount of money.
         """
         params = dict(params or {})
-        self._require_source(f"key figure '{label}'", source, params, values=[field] if field else ())
-        self._require_measure(measure, field)
+        block = f"key figure '{label}'"
+        self._require_source(block, source, params, values=[field] if field else ())
+        self._require_aggregate(block, measure, field)
         self._add(KeyFigureBlock(label=self._label(label), source=source, params=params, measure=measure, field=field))
 
     def chart(
@@ -491,10 +494,10 @@ class Page:
         *,
         source: str,
         group_by: str,
-        bucket: str | None = None,
-        kind: str = "bar",
+        bucket: Bucket | None = None,
+        kind: ChartKind = "bar",
         params: dict | None = None,
-        measure: str = "count",
+        measure: Measure = "count",
         field: str | None = None,
         title: str | None = None,
     ) -> None:
@@ -507,10 +510,11 @@ class Page:
         through spans of time.
         """
         params = dict(params or {})
-        self._require_source(f"chart '{title}'" if title else "a chart", source, params, values=[group_by, *([field] if field else ())])
-        self._require_measure(measure, field)
-        if kind not in _CHART_KINDS or (bucket is not None and bucket not in _BUCKETS):
-            raise PageDefinitionError(f"Page '{self._descriptor.name}': a chart is one of {_CHART_KINDS}, and its bucket one of {_BUCKETS}.")
+        block = f"chart '{title}'" if title else "a chart"
+        self._require_source(block, source, params, values=[group_by, *([field] if field else ())])
+        self._require_aggregate(block, measure, field, group_by, bucket)
+        if kind not in get_args(ChartKind):
+            raise PageDefinitionError(f"Page '{self._descriptor.name}': a chart is a 'bar' or a 'line'.")
         if kind == "line" and bucket is None:
             raise PageDefinitionError(f"Page '{self._descriptor.name}': a line needs a bucket; the values of a field have no order to draw a line through.")
         self._add(
@@ -635,9 +639,10 @@ class Page:
             value = default if default is not None else values[0]
         return [SelectOption(value=option_value, label=self._label(option_label)) for option_value, option_label in pairs], value
 
-    def _require_measure(self, measure: str, field: str | None) -> None:
-        if measure not in _MEASURES or (field is None) != (measure == "count"):
-            raise PageDefinitionError(f"Page '{self._descriptor.name}': a measure is 'count', or 'sum' or 'avg' of a field.")
+    def _require_aggregate(self, block: str, measure: str, field: str | None, group_by: str | None = None, bucket: str | None = None) -> None:
+        mistake = aggregate_mistake(measure, field, group_by, bucket)
+        if mistake:
+            raise PageDefinitionError(f"Page '{self._descriptor.name}': {block}: {mistake[1]}")
 
     def _label(self, label: str) -> str:
         return translate_label(label, self._descriptor.catalog, self.locale)

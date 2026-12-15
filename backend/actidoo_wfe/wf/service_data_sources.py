@@ -19,7 +19,7 @@ from collections.abc import Callable
 from dataclasses import dataclass
 from decimal import Decimal
 from functools import cached_property
-from typing import Any
+from typing import Any, TypeVar
 
 import pydantic
 import sqlalchemy as sa
@@ -45,11 +45,13 @@ from actidoo_wfe.wf.types import (
     ActionSchema,
     AggregateGroup,
     AggregateResponse,
+    Bucket,
     CompletedForm,
     DataModelSchema,
     DisplayType,
     FieldSchema,
     InstanceCourse,
+    Measure,
     RecordsResponse,
     RowResponse,
     UserRepresentation,
@@ -102,19 +104,17 @@ class ActionDef:
     label: str
     # The name of the workflow to start.
     target: str
-    # (query, db, user) -> query
-    row_filter: Callable | None = None
-    # (record) -> dict
-    payload: Callable | None = None
+    row_filter: Callable[[Select, Session, UserRepresentation], Select] | None = None
+    payload: Callable[[Row], dict] | None = None
 
 
-def requires_role(*roles: str) -> Callable:
+def requires_role(*roles: str) -> Callable[[Select, Session, UserRepresentation], Select]:
     """A row filter that keeps every row if the user has one of the roles, and none otherwise.
 
     Chain a ``.where(...)`` after it for "the role and a condition of the record".
     """
 
-    def _filter(query, db, user):
+    def _filter(query: Select, db: Session, user: UserRepresentation) -> Select:
         if user.roles & set(roles):
             return query
         return query.where(false())
@@ -293,6 +293,10 @@ def _parameters_model(name: str, query: Callable) -> type[pydantic.BaseModel]:
     return pydantic.create_model(f"{name}Parameters", __config__=pydantic.ConfigDict(extra="forbid"), **fields)
 
 
+# A decorated function stays what it is, with its signature.
+_SourceFunction = TypeVar("_SourceFunction", bound=Callable[..., SelectBase])
+
+
 def register_data_source(
     *,
     name: str,
@@ -307,7 +311,7 @@ def register_data_source(
     actions: list[ActionDef] | None = None,
     label: str | None = None,
     catalog: str | None = None,
-):
+) -> Callable[[_SourceFunction], _SourceFunction]:
     """Decorator that registers a function as a data source.
 
     Usage::
@@ -380,7 +384,7 @@ def register_data_source(
     if len({action.key for action in actions}) != len(actions):
         raise ValueError(f"Data source '{name}': an action key is declared twice.")
 
-    def decorator(query: Callable) -> Callable:
+    def decorator(query: _SourceFunction) -> _SourceFunction:
         descriptor = DataSourceDescriptor(
             name=name,
             query=query,
@@ -781,6 +785,24 @@ def _without_gaps(bucket: str, measured: dict[str, Any], empty: Any) -> list[tup
     return buckets
 
 
+def aggregate_mistake(measure: str, field: str | None, group_by: str | None, bucket: str | None) -> tuple[str, str] | None:
+    """The argument of an aggregate that fits no source, with what is wrong about it.
+
+    A page that names an aggregate and a client that asks for one follow the same rules.
+    """
+    if measure not in typing.get_args(Measure):
+        return "measure", "The measure is count, sum or avg."
+    if measure == "count" and field is not None:
+        return "field", "A count measures no field."
+    if measure != "count" and field is None:
+        return "field", f"'{measure}' needs the field to measure."
+    if bucket is not None and group_by is None:
+        return "bucket", "A bucket needs the field to group by."
+    if bucket is not None and bucket not in typing.get_args(Bucket):
+        return "bucket", f"The bucket is one of: {', '.join(typing.get_args(Bucket))}."
+    return None
+
+
 def aggregate(
     *,
     db: Session,
@@ -814,25 +836,20 @@ def aggregate(
         field_def, column = described[field_name]
         return field_def, column, field_def.type or display_type(column.type)
 
-    if measure == "count":
-        if field is not None:
-            raise refused("field", "A count measures no field.")
+    mistake = aggregate_mistake(measure, field, group_by, bucket)
+    if mistake:
+        raise refused(*mistake)
+    if field is None:
         value, value_type, value_format = func.count(), "number", None
-    elif measure in ("sum", "avg"):
-        if field is None:
-            raise refused("field", f"'{measure}' needs the field to measure.")
+    else:
         measured, column, measured_type = column_of("field", field)
         if measured_type not in ("number", "decimal"):
             raise refused("field", f"The field '{field}' holds no numbers.")
         # Nothing to add up is nothing, not unknown.
         value = func.coalesce(func.sum(column), 0) if measure == "sum" else func.avg(column)
         value_type, value_format = (measured_type if measure == "sum" else "decimal"), measured.format
-    else:
-        raise refused("measure", "The measure is count, sum or avg.")
 
     if group_by is None:
-        if bucket is not None:
-            raise refused("bucket", "A bucket needs the field to group by.")
         total = db.scalar(select(value).select_from(records))
         return AggregateResponse(
             groups=[AggregateGroup(value=serialize_value(total))],
@@ -848,8 +865,6 @@ def aggregate(
         query = select(group, value).select_from(records).group_by(group).order_by(value.desc(), group.asc())
         groups = [(row.grouped, row.measured) for row in db.execute(query.limit(_MAX_GROUPS + 1))]
         shown = groups[:_MAX_GROUPS]
-    elif bucket not in _BUCKETS:
-        raise refused("bucket", f"The bucket is one of: {', '.join(_BUCKETS)}.")
     elif group_type not in ("date", "datetime"):
         raise refused("bucket", f"The field '{group_by}' holds no time.")
     else:
