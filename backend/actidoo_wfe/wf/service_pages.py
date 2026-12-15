@@ -586,11 +586,9 @@ class Page:
         record. Nothing is shown unless the source of the selection grants access
         to task data and the task is a completed user task of that instance.
         """
-        task_id = _uuid(task)
-        course = self._course(selection)
-        if course is None or task_id not in course.form_tasks:
-            return
-        self._add(TaskFormBlock(title=self._label(title) if title else None, form=_form_reference(selection, task_id)))
+        form = _form_reference(selection, self._course(selection), _uuid(task))
+        if form:
+            self._add(TaskFormBlock(title=self._label(title) if title else None, form=form))
 
     def submitted_forms(self, selection: Selection | None, *, title: str | None = None) -> None:
         """The forms submitted for the workflow instance of the selected record, in the order of its tasks.
@@ -598,10 +596,10 @@ class Page:
         Nothing is shown unless the source of the selection grants access to task data.
         """
         instance_course = self._course(selection)
-        if instance_course:
-            for step in instance_course.steps:
-                if step.task_id in instance_course.form_tasks:
-                    self._add(TaskFormBlock(title=self._label(title) if title else step.title, form=_form_reference(selection, step.task_id)))
+        for step in instance_course.steps if instance_course else ():
+            form = _form_reference(selection, instance_course, step.task_id)
+            if form:
+                self._add(TaskFormBlock(title=self._label(title) if title else step.title, form=form))
 
     def start_workflow(self, workflow: str, *, label: str | None = None) -> None:
         """A button that starts a workflow and opens its first task.
@@ -684,7 +682,10 @@ def _uuid(value: str | uuid.UUID | None) -> uuid.UUID | None:
         return None
 
 
-def _form_reference(selection: Selection, task_id: uuid.UUID) -> TaskFormReference:
+def _form_reference(selection: Selection | None, course: InstanceCourse | None, task_id: uuid.UUID | None) -> TaskFormReference | None:
+    """Where the client fetches the form of a task, if the course offers it: a completed user task of a source that grants access to task data."""
+    if selection is None or course is None or task_id not in course.form_tasks:
+        return None
     return TaskFormReference(source=selection.source, params=selection.params, instance=str(selection.instance_id), task=str(task_id))
 
 
@@ -731,7 +732,7 @@ def course(page: Page, selection: Selection | None, *, title: str | None = None,
                 state=step.status,
                 at=step.ready_at,
                 until=step.completed_at,
-                form=_form_reference(selection, step.task_id) if step.task_id in instance_course.form_tasks else None,
+                form=_form_reference(selection, instance_course, step.task_id),
             )
         )
     page.timeline(items, title=title)

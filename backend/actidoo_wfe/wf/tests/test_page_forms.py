@@ -21,6 +21,7 @@ from actidoo_wfe.wf.service_pages import Selection, course, register_page
 from actidoo_wfe.wf.tests.helpers.client import Client
 from actidoo_wfe.wf.tests.helpers.overrides import disable_role_check, override_get_user
 from actidoo_wfe.wf.tests.helpers.workflow_dummy import WorkflowDummy
+from actidoo_wfe.wf.types import TaskFormReference
 
 WORKFLOW = "TestFlowDemoFormUpload"
 NOTE = {"datauri": f"data:text/plain;name=note.txt;base64,{base64.b64encode(b'content of note.txt').decode()}"}
@@ -147,6 +148,32 @@ def test_a_form_block_needs_a_source_that_grants_task_data(db_engine_ctx):
             page.task_form(None, task=None)
 
         assert render_page(db, "withheld", users.user("anna").user.id).blocks == []
+
+
+def test_the_course_the_submitted_forms_and_a_form_block_offer_the_same_forms(db_engine_ctx):
+    with db_engine_ctx():
+        db = SessionLocal()
+        users = _users(db)
+        instance_id = _upload(db, users, "anna")
+        completed, ready = _task(db, instance_id, "UploadFiles"), _task(db, instance_id, "ReviewUploads")
+
+        @register_page(name="three_views", roles=["sales"], sources=["with_forms", "without_forms"])
+        def three_views(page):
+            selected = page.table("instances", source=page.tabs("source", options=["with_forms", "without_forms"]), selectable=True)
+            course(page, selected)
+            page.submitted_forms(selected)
+            page.task_form(selected, task=completed)
+            page.task_form(selected, task=ready)
+
+        def forms(source):
+            page = render_page(db, "three_views", users.user("anna").user.id, source=source, instances=str(instance_id))
+            _, _, timeline, *blocks = page.blocks
+            return [item.form for item in timeline.items], [block.form for block in blocks]
+
+        submitted = TaskFormReference(source="with_forms", params={}, instance=str(instance_id), task=str(completed))
+        # The open task offers no form in any of the three; the completed one the same in each.
+        assert forms("with_forms") == ([submitted, None], [submitted, submitted])
+        assert forms("without_forms") == ([None, None], [])
 
 
 # --- BFF -------------------------------------------------------------------
