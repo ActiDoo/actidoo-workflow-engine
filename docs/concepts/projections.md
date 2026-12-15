@@ -33,7 +33,7 @@ A change shows in the workflow views at once and in a projection a little later,
 | A returned row omits a field with a default. | The field takes its default, including when it previously held another value. An explicit null is stored if the column permits it. |
 | The function returns a row of a table the projection does not name, a row without a key, or two rows with the same key. | The attempt counts as failed. |
 | The function returns an empty list. | The instance has no rows. Previously published rows are removed. |
-| The function returns nothing, for example because a `return` is missing. | The attempt counts as failed. |
+| The function returns something else than rows, for example nothing because a `return` is missing. | The attempt counts as failed. |
 | A workflow instance is deleted. | Its rows and its update requests are deleted with it. |
 | The workflow has no projection. | Storing an instance records no update request. |
 

@@ -313,7 +313,15 @@ def test_rows_that_do_not_fit_the_projection_fail_the_update(db_engine_ctx, rows
         assert (_asked(instance_id).error, _published(instance_id)) == (error, (None, {}))
 
 
-def test_returning_nothing_fails_the_update_and_an_empty_list_removes_the_rows(db_engine_ctx):
+def _no_rows(state):
+    return
+    yield
+
+
+# None is what a function returns that forgot its return.
+@pytest.mark.parametrize("returned", [None, False, 0])
+@pytest.mark.parametrize("empty", [lambda state: [], _no_rows])
+def test_returning_no_rows_fails_the_update_and_an_empty_result_removes_the_rows(db_engine_ctx, returned, empty):
     with db_engine_ctx():
         db = SessionLocal()
         users = _users(db)
@@ -321,13 +329,12 @@ def test_returning_nothing_fails_the_update_and_an_empty_list_removes_the_rows(d
         service_projections.sweep(db)
         before = _published(instance_id)
 
-        # A function that forgot its return.
-        _during["rows"] = lambda state: None
+        _during["rows"] = lambda state: returned
         users.user("anna").submit(task_data=FORM1_DATA, workflow_instance_id=instance_id)
         assert service_projections.sweep(db) == {"failed": 1}
-        assert (_asked(instance_id).error, _published(instance_id)) == ("TypeError: The projection returned nothing. Return [] for no rows.", before)
+        assert (_asked(instance_id).error, _published(instance_id)) == (f"TypeError: The projection returned {returned} instead of rows. Return [] for no rows.", before)
 
-        _during["rows"] = lambda state: []
+        _during["rows"] = empty
         _make_due(instance_id)
         assert service_projections.sweep(db) == {"published": 1}
         assert _published(instance_id) == (None, {})

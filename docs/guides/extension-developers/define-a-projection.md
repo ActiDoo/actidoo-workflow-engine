@@ -48,6 +48,8 @@ The function gets the stored state of one workflow instance: what the workflow v
 
 The names of users are the exception. They come from the user profiles when the update runs, so a row keeps the name of that moment. Project the id of a user instead and read the name in the data source: the workflow views give the current one. If the function uses a setting, such as the time zone in which it cuts a date, raise `revision` when that setting changes.
 
+For an instance without rows the function returns an empty list. A function that returns nothing fails the update, so a forgotten `return` shows up as an error. A generator function may simply end without a row.
+
 An instance may lack what the function looks for. Here an expense that waits for its approval gets a row with an empty value, and so does an approval from before the engine recorded when a task became ready.
 
 Put the function into a module of your project that the [Venusian scan](../../glossary.md#venusian-scan) reaches, and restart the backend. The engine builds the rows for the instances that exist. From then on it brings them up to date in the background after every change of an instance.

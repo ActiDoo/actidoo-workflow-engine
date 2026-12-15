@@ -25,8 +25,9 @@ class CliFact(TestBase, ProjectionMixin):
     _ext_table = "cli_fact"
 
 
-# Set by a test to make the projection fail.
+# Set by a test to make the projection fail, or to have it return something else than rows.
 _broken: list = []
+_returned: list = []
 
 
 @pytest.fixture(autouse=True)
@@ -35,10 +36,11 @@ def _projection(isolated_projection_registry):
     def facts(state):
         if _broken:
             raise RuntimeError("no fact today")
-        return [CliFact(row_key="instance")]
+        return _returned[0] if _returned else [CliFact(row_key="instance")]
 
     yield
     _broken.clear()
+    _returned.clear()
 
 
 def _instances(db, count: int) -> list[uuid.UUID]:
@@ -126,6 +128,23 @@ def test_a_check_runs_the_projection_for_every_instance_and_writes_nothing(db_en
         assert capsys.readouterr().out.splitlines() == [f"{first}  RuntimeError: no fact today", f"{second}  RuntimeError: no fact today", "2 workflow instance(s) checked, 2 failed"]
 
         # Neither rows nor attempts came of it.
+        with SessionMaker() as session:
+            assert session.query(CliFact).count() == 0
+            assert {state.attempts for state in session.query(DataProjectionState)} == {0}
+
+
+@pytest.mark.parametrize("returned", [None, False, 0])
+def test_a_check_fails_for_a_projection_that_returns_no_rows(db_engine_ctx, capsys, returned):
+    with db_engine_ctx():
+        db = SessionLocal()
+        (instance_id,) = _instances(db, 1)
+        _returned.append(returned)
+
+        with pytest.raises(typer.Exit) as stopped:
+            cli_projections.check("facts")
+
+        assert stopped.value.exit_code == 1
+        assert capsys.readouterr().out.splitlines() == [f"{instance_id}  TypeError: The projection returned {returned} instead of rows. Return [] for no rows.", "1 workflow instance(s) checked, 1 failed"]
         with SessionMaker() as session:
             assert session.query(CliFact).count() == 0
             assert {state.attempts for state in session.query(DataProjectionState)} == {0}
