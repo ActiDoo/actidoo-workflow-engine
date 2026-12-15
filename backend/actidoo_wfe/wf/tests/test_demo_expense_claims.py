@@ -214,6 +214,9 @@ def test_legacy_claim_contributes_to_report_and_can_be_corrected_as_a_trip(db_en
         db.add(old)
         db.commit()
         editor = claims.user("editor")
+        # The list shows the older claim as filed, like the reports of today: one status to filter by.
+        listed = _page(db, claims, "editor").records("records")
+        assert sorted((record.data["title"], record.data["status"]) for record in listed.ITEMS) == [("Lunch", "submitted"), ("Train ticket", "submitted")]
         report = _report(db, claims, "editor")
         assert {g.group: g.value for g in report.aggregate(report.of_type("chart")[0]).groups} == {"Travel": 37, "Food": 42.5}
         change = service_application.start_page_record_action(

@@ -12,7 +12,7 @@ import uuid
 from decimal import Decimal
 from pathlib import Path
 
-from sqlalchemy import Numeric, Row, Select, Text, and_, column, func, select
+from sqlalchemy import Numeric, Row, Select, Text, and_, case, column, func, select
 from sqlalchemy.orm import Mapped, Session, mapped_column
 
 from actidoo_wfe.i18n import register_catalog, translate_label
@@ -206,7 +206,9 @@ def _expense_records_source(src: Resources, user: UserRepresentation, *, own_onl
     expense = src.model("DemoExpense")
     period = src.model("DemoTripPeriod")
     query = select(
-        expense.c.id, expense.c.title, period.c.trip_start, period.c.trip_end, expense.c.amount, expense.c.category, expense.c.status, expense.c.version,
+        expense.c.id, expense.c.title, period.c.trip_start, period.c.trip_end, expense.c.amount, expense.c.category,
+        # An older single-expense claim was stored as "open". It is filed like the others, so the list shows one status.
+        case((expense.c.status == "open", "submitted"), else_=expense.c.status).label("status"), expense.c.version,
         (expense.c.version - 1).label("changes"), expense.c.description, expense.c.created_at,
     ).select_from(expense.outerjoin(period, period.c.id == expense.c.workflow_instance_id)).where(expense.c.is_current)
     return _readable(src, user, query, own_only)
@@ -214,7 +216,7 @@ def _expense_records_source(src: Resources, user: UserRepresentation, *, own_onl
 
 def _editable(query: Select, db: Session, user: UserRepresentation) -> Select:
     """Who reads a filed report can correct it, including older single-expense claims."""
-    return query.where(column("status").in_(["open", "submitted"]))
+    return query.where(column("status") == "submitted")
 
 
 def _edit_payload(record: Row) -> dict:
@@ -241,7 +243,7 @@ def register_demo_expenses() -> None:
             FieldDef("amount", label="Trip total", type="decimal", format="currency:EUR"),
             FieldDef("trip_start", label="Departure date"),
             FieldDef("trip_end", label="Return date"),
-            FieldDef("status", label="Status", values={"open": "Filed", "submitted": "Filed"}),
+            FieldDef("status", label="Status", values={"submitted": "Filed"}),
             FieldDef("version", label="Version"),
             FieldDef("changes", label="Changes"),
             FieldDef("description", label="Description"),
