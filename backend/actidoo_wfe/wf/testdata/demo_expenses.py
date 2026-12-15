@@ -18,12 +18,21 @@ from sqlalchemy.orm import Mapped, Session, mapped_column
 from actidoo_wfe.i18n import register_catalog, translate_label
 from actidoo_wfe.settings import settings
 from actidoo_wfe.wf import repository
-from actidoo_wfe.wf.service_task_helper import ServiceTaskHelper
+from actidoo_wfe.wf.extensions import (
+    ActionDef,
+    FieldDef,
+    Page,
+    Resources,
+    UserRepresentation,
+    WorkflowInstanceState,
+    page_entry,
+    register_area,
+    register_data_source,
+    register_page,
+    register_projection,
+)
 from actidoo_wfe.wf.models import ProjectionMixin, extension_model_base
-from actidoo_wfe.wf.service_data_sources import ActionDef, FieldDef, Resources, register_data_source
-from actidoo_wfe.wf.service_pages import Page, page_entry, register_area, register_page
-from actidoo_wfe.wf.service_projections import register_projection
-from actidoo_wfe.wf.types import UserRepresentation, WorkflowInstanceState
+from actidoo_wfe.wf.service_task_helper import ServiceTaskHelper
 from actidoo_wfe.wf.validation_task_helper import ValidationTaskHelper
 
 DemoFacts = extension_model_base("demo")

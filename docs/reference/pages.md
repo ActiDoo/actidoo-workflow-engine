@@ -4,7 +4,7 @@ This page is for extension developers. It lists how an extension registers a [pa
 
 ## Registration
 
-The arguments of `register_page` from `actidoo_wfe.wf.service_pages`. It decorates the page function.
+The arguments of `register_page` from `actidoo_wfe.wf.extensions`. It decorates the page function.
 
 | Argument | Type and default | Meaning |
 |---|---|---|
@@ -16,7 +16,7 @@ The arguments of `register_page` from `actidoo_wfe.wf.service_pages`. It decorat
 
 ## The page object
 
-The page function receives one argument, the page. Its type is `Page` from `actidoo_wfe.wf.service_pages`.
+The page function receives one argument, the page. Its type is `Page` from `actidoo_wfe.wf.extensions`.
 
 | Member | Meaning |
 |---|---|
@@ -44,7 +44,7 @@ A key starts with a lowercase letter and holds lowercase letters, digits and und
 
 ## Record overview
 
-| Template from `actidoo_wfe.wf.service_pages` | Meaning |
+| Template from `actidoo_wfe.wf.extensions` | Meaning |
 |---|---|
 | `record_overview(page, source, key, columns)` | The [record overview](../glossary.md#record-overview) of a data source that delivers the records of a data model: a table widget with search and export under the key `key`, `records` unless given, with the fields named in `columns`. |
 
@@ -101,7 +101,7 @@ Both show an [aggregate](../concepts/data-sources.md#aggregates) of a data sourc
 
 ## Areas
 
-The arguments of `register_area` from `actidoo_wfe.wf.service_pages`.
+The arguments of `register_area` from `actidoo_wfe.wf.extensions`.
 
 | Argument | Type and default | Meaning |
 |---|---|---|
@@ -111,7 +111,7 @@ The arguments of `register_area` from `actidoo_wfe.wf.service_pages`.
 | `order` | number, none | Areas with a lower order come first. Areas without an order follow by name. |
 | `entries` | list of entries, empty | What the area offers. |
 
-The entries, also from `actidoo_wfe.wf.service_pages`. Each takes an optional `label` that replaces the name of what it leads to.
+The entries, also from `actidoo_wfe.wf.extensions`. Each takes an optional `label` that replaces the name of what it leads to.
 
 | Entry | Meaning |
 |---|---|

@@ -15,8 +15,7 @@ A data source is a function that returns a query for one user. Put it into a mod
 ```python
 from sqlalchemy import Select, select
 
-from actidoo_wfe.wf.service_data_sources import FieldDef, Resources, register_data_source
-from actidoo_wfe.wf.types import UserRepresentation
+from actidoo_wfe.wf.extensions import FieldDef, Resources, UserRepresentation, register_data_source
 
 
 @register_data_source(
@@ -66,7 +65,7 @@ A record can offer follow-up workflows. Declare them as `actions`:
 ```python
 from sqlalchemy import column
 
-from actidoo_wfe.wf.service_data_sources import ActionDef, requires_role
+from actidoo_wfe.wf.extensions import ActionDef, requires_role
 
 actions=[
     ActionDef(
@@ -85,7 +84,7 @@ The table shows the button on the records that pass the filter. A click asks for
 ## 2. Register the page
 
 ```python
-from actidoo_wfe.wf.service_pages import Page, course, register_page
+from actidoo_wfe.wf.extensions import Page, course, register_page
 
 
 @register_page(
@@ -139,7 +138,7 @@ Restart the backend. The page is at `<frontend>/pages/acme_expenses`.
 An area groups what belongs together in the menu. Declare one and list the page in it.
 
 ```python
-from actidoo_wfe.wf.service_pages import page_entry, register_area, workflow_start_entry
+from actidoo_wfe.wf.extensions import page_entry, register_area, workflow_start_entry
 
 register_area(
     "acme_expenses",

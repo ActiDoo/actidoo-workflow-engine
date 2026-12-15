@@ -4,7 +4,7 @@ This page is for extension developers. It lists how an extension registers a [da
 
 ## Registration
 
-The arguments of `register_data_source` from `actidoo_wfe.wf.service_data_sources`. It decorates the function of the source.
+The arguments of `register_data_source` from `actidoo_wfe.wf.extensions`. It decorates the function of the source.
 
 | Argument | Type and default | Meaning |
 |---|---|---|
@@ -25,7 +25,7 @@ A source declares at least one workflow, data model or projection.
 
 ## Fields
 
-The arguments of `FieldDef` from `actidoo_wfe.wf.service_data_sources`.
+The arguments of `FieldDef` from `actidoo_wfe.wf.extensions`.
 
 | Argument | Type and default | Meaning |
 |---|---|---|
@@ -37,7 +37,7 @@ The arguments of `FieldDef` from `actidoo_wfe.wf.service_data_sources`.
 
 ## Actions
 
-The arguments of `ActionDef` from `actidoo_wfe.wf.service_data_sources`. `requires_role(...)` from the same package is a filter that keeps every record for a user with one of the roles and none otherwise.
+The arguments of `ActionDef` from `actidoo_wfe.wf.extensions`. `requires_role(...)` from the same package is a filter that keeps every record for a user with one of the roles and none otherwise.
 
 | Argument | Type and default | Meaning |
 |---|---|---|
@@ -49,7 +49,7 @@ The arguments of `ActionDef` from `actidoo_wfe.wf.service_data_sources`. `requir
 
 ## The function
 
-The function receives the resources and the user, then its parameters as keyword-only arguments with a type each. It returns the query. The user carries role names in `roles` and claim values by name in `claims`. The resource argument has type `Resources` from `actidoo_wfe.wf.service_data_sources`. The user has type `UserRepresentation` from `actidoo_wfe.wf.types`.
+The function receives the resources and the user, then its parameters as keyword-only arguments with a type each. It returns the query. The user carries role names in `roles` and claim values by name in `claims`. The resource argument has type `Resources` from `actidoo_wfe.wf.extensions`. The user has type `UserRepresentation` from `actidoo_wfe.wf.extensions`.
 
 | Resource | Meaning |
 |---|---|

@@ -4,7 +4,7 @@ This page is for extension developers and operators. It lists how an extension r
 
 ## Registration
 
-The arguments of `register_projection` from `actidoo_wfe.wf.service_projections`. It decorates the function of the projection.
+The arguments of `register_projection` from `actidoo_wfe.wf.extensions`. It decorates the function of the projection.
 
 | Argument | Type and default | Meaning |
 |---|---|---|
@@ -27,7 +27,7 @@ A table of a projection is a class of the extension, built on `extension_model_b
 
 The function receives the stored state of one workflow instance and returns the rows that describe it: instances of the classes in `tables`, each with a `row_key`. The engine sets `workflow_instance_id`.
 
-The state of the instance. Its type is `WorkflowInstanceState` from `actidoo_wfe.wf.types`.
+The state of the instance. Its type is `WorkflowInstanceState` from `actidoo_wfe.wf.extensions`.
 
 | Field | Type | Meaning |
 |---|---|---|

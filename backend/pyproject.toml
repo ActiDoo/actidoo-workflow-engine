@@ -119,7 +119,7 @@ containers = ["actidoo_wfe.wf"]
 exhaustive = true
 exhaustive_ignores = ["tests", "testdata"]
 layers = [
-    "fastapi : api : bff : cli_i18n : cli_projections : form_fixtures : cron : handlers",
+    "fastapi : api : bff : cli_i18n : cli_projections : form_fixtures : cron : handlers : extensions",
     "service_application : mail",
     "service_pages",
     "service_data_sources",

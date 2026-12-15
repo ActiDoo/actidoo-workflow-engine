@@ -98,7 +98,7 @@ releases correspond to the git tags of this repository.
     `add_workflow_participant_filter` are gone; a source reads the workflow
     instances a user takes part in with `src.workflow_instances_of(user)`.
     `FieldDef`, `ActionDef` and `requires_role` come from
-    `actidoo_wfe.wf.service_data_sources`. `FieldDef` no longer takes `compute` or
+    `actidoo_wfe.wf.extensions`. `FieldDef` no longer takes `compute` or
     `include_in_table`, `include_in_detail` and `include_in_csv`: a source
     computes in its query, and the page names the columns of its table.
 

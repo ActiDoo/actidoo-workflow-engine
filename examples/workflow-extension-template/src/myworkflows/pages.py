@@ -14,21 +14,19 @@ import datetime
 from pathlib import Path
 
 from actidoo_wfe.i18n import register_catalog
-from actidoo_wfe.wf.service_data_sources import (
+from actidoo_wfe.wf.extensions import (
     ActionDef,
     FieldDef,
-    Resources,
-    register_data_source,
-)
-from actidoo_wfe.wf.service_pages import (
     Page,
+    Resources,
+    UserRepresentation,
     course,
     page_entry,
     register_area,
+    register_data_source,
     register_page,
     workflow_start_entry,
 )
-from actidoo_wfe.wf.types import UserRepresentation
 from sqlalchemy import Row, Select, and_, column, func, select
 from sqlalchemy.orm import Session
 
