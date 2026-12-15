@@ -7,14 +7,14 @@ import datetime
 import uuid
 
 import pytest
-from sqlalchemy import String, func, select
+from sqlalchemy import String, column, func, select
 from sqlalchemy.orm import Mapped, mapped_column
 from starlette.datastructures import QueryParams
 
 from actidoo_wfe.database import SessionLocal, SessionMaker
 from actidoo_wfe.wf import repository, service_data_sources
 from actidoo_wfe.wf.bff import tables
-from actidoo_wfe.wf.exceptions import DataSourceRecordNotFoundError
+from actidoo_wfe.wf.exceptions import DataSourceRecordNotFoundError, DataSourceResourceError
 from actidoo_wfe.wf.models import DataModelFile, DataModelMixin, WorkflowManagedMixin, extension_model_base
 from actidoo_wfe.wf.registry_data_model import DataModelDescriptor, data_model_registry
 from actidoo_wfe.wf.service_data_sources import ActionDef, FieldDef, data_source_registry, register_data_source
@@ -130,6 +130,46 @@ def test_a_record_of_a_model_carries_its_current_version_and_the_files_of_that_v
 
         # A record without files has an empty field.
         assert next(item for item in _records(db, users).ITEMS if item.key == str(scanner)).data["scan"] == []
+
+
+def test_a_source_that_delivers_two_versions_of_a_record_offers_and_starts_no_action(db_engine_ctx):
+    with db_engine_ctx():
+        db = SessionLocal()
+        users = _users(db)
+        printer = uuid.uuid4()
+        _seed(printer, version=1, is_current=False, name="Old")
+        _seed(printer, version=2, name="New")
+        seeded = []
+        retire = ActionDef(
+            key="retire",
+            label="Retire",
+            target="TestFlowBff",
+            row_filter=lambda query, db, user: query.where(column("name") == "New"),
+            payload=lambda record: seeded.append(record.name) or {},
+        )
+
+        @register_data_source(name="assets", model="Asset", fields=[FieldDef("name")], actions=[retire])
+        def assets(src, user, *, current: bool = False):
+            asset = src.model("Asset")
+            query = select(asset.c.id, asset.c.name)
+            # Without this condition the source is defective: it delivers every version under the key of the record.
+            return query.where(asset.c.is_current) if current else query
+
+        def start(**params):
+            user = repository.load_user(db, users.user("anna").user.id)
+            return service_data_sources.record_action(db=db, user=user, source_name="assets", params=params, key=str(printer), action_key="retire")
+
+        # Whichever of the two versions a page shows, it offers nothing.
+        for sort in ("name.asc", "name.desc"):
+            (shown,) = _records(db, users, query=f"limit=1&sort={sort}").ITEMS
+            assert shown.actions == []
+        with pytest.raises(DataSourceResourceError):
+            start()
+        assert seeded == []
+
+        (shown,) = _records(db, users, params={"current": True}).ITEMS
+        assert [action.key for action in shown.actions] == ["retire"]
+        assert (start(current=True)[0], seeded) == ("TestFlowBff", ["New"])
 
 
 # --- Versions and files ----------------------------------------------------

@@ -7,12 +7,13 @@ import json
 import uuid
 
 import pytest
-from sqlalchemy import column, literal, select
+from sqlalchemy import column, func, literal, select
 
 from actidoo_wfe.database import SessionLocal, SessionMaker
 from actidoo_wfe.fastapi import app
 from actidoo_wfe.testing.pages import render_page
 from actidoo_wfe.wf import service_application, service_workflow
+from actidoo_wfe.wf.exceptions import DataSourceResourceError
 from actidoo_wfe.wf.models import workflow_view_instances
 from actidoo_wfe.wf.service_data_sources import ActionDef, FieldDef, register_data_source
 from actidoo_wfe.wf.service_pages import register_page
@@ -103,6 +104,36 @@ def test_an_action_accepts_a_record_key_with_path_separators(db_engine_ctx):
         assert response.status_code == 200
         assert _workflow_of(response.json()["workflow_instance_id"])[0] == "TestFlow_SelectOne"
         assert _act(users, "ben", "INV/42", page="billing", source="invoices").status_code == 404
+
+
+def test_a_key_that_several_records_share_offers_and_starts_nothing(db_engine_ctx):
+    # A defective source: it delivers every instance twice, and only one of the two offers the action.
+    @register_data_source(
+        name="doubled",
+        workflows=["TestFlowBff"],
+        key="id",
+        fields=[FieldDef("status")],
+        actions=[ActionDef(key="follow_up", label="Follow up", target="TestFlow_SelectOne", row_filter=lambda query, db, user: query.where(column("status") == "running"))],
+    )
+    def doubled(src, user):
+        view = src.workflow_instances
+        return select(view.c.id, literal("archived").label("status")).union_all(select(view.c.id, view.c.status))
+
+    @register_page(name="twice", roles=["sales"], sources=["doubled"])
+    def twice(page):
+        page.table("instances", source="doubled")
+
+    with db_engine_ctx():
+        db = SessionLocal()
+        users = _users(db)
+        instance_id = _start(db, users, "anna")
+
+        shown = render_page(db, "twice", users.user("anna").user.id).records("instances").ITEMS
+        assert [(record.key, record.actions) for record in shown] == [(str(instance_id), [])] * 2
+        with pytest.raises(DataSourceResourceError):
+            _act(users, "anna", instance_id, page="twice", source="doubled")
+        with SessionMaker() as session:
+            assert session.scalar(select(func.count()).select_from(workflow_view_instances).where(workflow_view_instances.c.workflow_name == "TestFlow_SelectOne")) == 0
 
 
 def test_a_record_starts_the_follow_up_workflow_it_offers(db_engine_ctx):

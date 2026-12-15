@@ -693,15 +693,17 @@ def _offering(db: Session, user: UserRepresentation, source: DataSourceDescripto
 def _actions_by_key(db: Session, user: UserRepresentation, source: DataSourceDescriptor, records: Subquery, keys: list) -> dict[Any, list[ActionSchema]]:
     """The follow-up workflows each of these records offers the user. One query per action.
 
-    Only those the user may start.
+    Only those the user may start. A record whose key names several records offers none, as none could start.
     """
     offered: dict[Any, list[ActionSchema]] = {key: [] for key in keys}
-    if not keys:
-        return offered
     startable = set(get_allowed_workflow_names_to_start(user))
-    for action in source.actions:
-        if action.target not in startable:
-            continue
+    actions = [action for action in source.actions if action.target in startable]
+    if not keys or not actions:
+        return offered
+    key = records.c[source.key]
+    shared = set(db.scalars(select(key).where(key.in_(keys)).group_by(key).having(func.count() > 1)))
+    keys = [key for key in keys if key not in shared]
+    for action in actions:
         schema = ActionSchema(key=action.key, label=translate_label(action.label, source.catalog, user.locale), target=action.target)
         for key in db.scalars(_offering(db, user, source, records, action, keys)):
             offered[key].append(schema)
