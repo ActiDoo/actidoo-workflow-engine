@@ -785,6 +785,16 @@ def _without_gaps(bucket: str, measured: dict[str, Any], empty: Any) -> list[tup
     return buckets
 
 
+def _holds(column: ColumnElement, shown: DisplayType, *kinds: DisplayType) -> bool:
+    """Whether the column holds values of these kinds.
+
+    How a field is declared to be shown does not change what the query delivers.
+    Only an expression to which the query gives no type is taken as declared.
+    """
+    stored = shown if isinstance(column.type, sa.types.NullType) else display_type(column.type)
+    return shown in kinds and stored in kinds
+
+
 def aggregate_mistake(measure: str, field: str | None, group_by: str | None, bucket: str | None) -> tuple[str, str] | None:
     """The argument of an aggregate that fits no source, with what is wrong about it.
 
@@ -843,7 +853,7 @@ def aggregate(
         value, value_type, value_format = func.count(), "number", None
     else:
         measured, column, measured_type = column_of("field", field)
-        if measured_type not in ("number", "decimal"):
+        if not _holds(column, measured_type, "number", "decimal"):
             raise refused("field", f"The field '{field}' holds no numbers.")
         # Nothing to add up is nothing, not unknown.
         value = func.coalesce(func.sum(column), 0) if measure == "sum" else func.avg(column)
@@ -865,7 +875,7 @@ def aggregate(
         query = select(group, value).select_from(records).group_by(group).order_by(value.desc(), group.asc())
         groups = [(row.grouped, row.measured) for row in db.execute(query.limit(_MAX_GROUPS + 1))]
         shown = groups[:_MAX_GROUPS]
-    elif group_type not in ("date", "datetime"):
+    elif not _holds(column, group_type, "date", "datetime"):
         raise refused("bucket", f"The field '{group_by}' holds no time.")
     else:
         if settings.time_zone != "UTC" and display_type(column.type) == "datetime":

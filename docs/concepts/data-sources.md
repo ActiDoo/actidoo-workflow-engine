@@ -99,6 +99,7 @@ A consumer can ask a source for an [aggregate](../glossary.md#aggregate) instead
 | A sum has no records to add up. | The sum is zero. |
 | An average has no records. | The average is empty. |
 | The aggregate names a field that is not declared, measures a field that holds no numbers, or asks for a time bucket of a field that holds no time. | The request is refused and names what does not fit. |
+| A field is declared to be shown as a number or a date, but its column holds text. | The request is refused as well. The declared type says how a value is shown, not what the column holds. |
 
 A time bucket is cut in the time zone of the deployment (`TIME_ZONE`, by default UTC), the same for every user. A field that holds a day without a time is taken as it is. A week starts on Monday and belongs to the year that holds its Thursday.
 

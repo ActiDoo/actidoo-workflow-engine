@@ -6,7 +6,7 @@
 import datetime
 
 import pytest
-from sqlalchemy import select, update
+from sqlalchemy import func, select, update
 
 from actidoo_wfe.database import SessionLocal
 from actidoo_wfe.settings import settings
@@ -30,12 +30,23 @@ def _claims(isolated_data_model_registry, isolated_data_source_registry, isolate
         workflows=["TestFlowDemoExpenseCreate"],
         data_models=["DemoExpense", "DemoTripItem"],
         key="id",
-        fields=[FieldDef("title"), FieldDef("amount", format="currency:EUR"), FieldDef("category", values={"Food": "Meals"}), FieldDef("created_at")],
+        fields=[
+            FieldDef("title"),
+            FieldDef("amount", format="currency:EUR"),
+            FieldDef("category", values={"Food": "Meals"}),
+            FieldDef("created_at"),
+            # Declared as what the column does not hold.
+            FieldDef("status", type="number"),
+            FieldDef("workflow_name", type="date"),
+            # An expression without a type of its own.
+            FieldDef("age_days", type="number"),
+        ],
     )
     def claims(src, user, *, category: str | None = None, since: datetime.datetime | None = None):
         instances, expenses = src.workflow_instances, src.model("DemoExpense")
         items = src.model("DemoTripItem")
-        query = select(instances.c.id, expenses.c.title, items.c.amount, items.c.category, instances.c.created_at)
+        query = select(instances.c.id, expenses.c.title, items.c.amount, items.c.category, instances.c.created_at, instances.c.status, instances.c.workflow_name)
+        query = query.add_columns(func.datediff(instances.c.created_at, instances.c.created_at).label("age_days"))
         query = query.join_from(instances, expenses, expenses.c.workflow_instance_id == instances.c.id).join(items, items.c.workflow_instance_id == instances.c.id).where(instances.c.created_by_id == user.id)
         if since is not None:
             query = query.where(instances.c.created_at >= since)
@@ -88,6 +99,8 @@ def test_an_aggregate_counts_sums_and_averages_the_records(db_engine_ctx):
         # Nothing to add up is nothing; the average of nothing is unknown.
         assert _groups(_aggregate(db, users, "anna", params={"category": "Hotel"}, measure="sum", field="amount")) == [(None, 0)]
         assert _groups(_aggregate(db, users, "anna", params={"category": "Hotel"}, measure="avg", field="amount")) == [(None, None)]
+        # An expression to which the query gives no type is taken as the field declares it.
+        assert _groups(_aggregate(db, users, "anna", measure="sum", field="age_days")) == [(None, 0)]
 
 
 def test_equivalent_datetime_offsets_select_the_same_records(db_engine_ctx):
@@ -242,6 +255,9 @@ def test_an_aggregate_carries_a_limited_number_of_groups(db_engine_ctx, monkeypa
         ({"measure": "sum"}, "field"),
         ({"measure": "count", "field": "amount"}, "field"),
         ({"measure": "avg", "field": "title"}, "field"),
+        # A text does not add up, whatever the field is declared to show.
+        ({"measure": "sum", "field": "status"}, "field"),
+        ({"measure": "count", "group_by": "workflow_name", "bucket": "month"}, "bucket"),
         # The query delivers the id, but the source declares no field for it.
         ({"measure": "sum", "field": "id"}, "field"),
         ({"measure": "count", "group_by": "id"}, "group_by"),

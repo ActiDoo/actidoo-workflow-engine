@@ -27,7 +27,7 @@ from actidoo_wfe.wf.extensions import (
     register_page,
     workflow_start_entry,
 )
-from sqlalchemy import Row, Select, and_, column, func, select
+from sqlalchemy import Integer, Row, Select, and_, column, func, select
 from sqlalchemy.orm import Session
 
 WORKFLOW = "CustomerOnboarding"
@@ -66,7 +66,7 @@ def _same_customer(record: Row) -> dict:
         # The day is enough in a list; the course shows the times.
         FieldDef("created_at", label="Started", type="date"),
         FieldDef("created_by_name", label="Started by"),
-        FieldDef("duration_days", label="Duration (days)", type="number"),
+        FieldDef("duration_days", label="Duration (days)"),
     ],
     actions=[ActionDef(key="again", label="Onboard again", target=WORKFLOW, row_filter=_completed, payload=_same_customer)],
 )
@@ -82,7 +82,8 @@ def onboardings(src: Resources, user: UserRepresentation, *, status: str | None 
         func.coalesce(tasks.c.assigned_user_name, tasks.c.lane).label("waits_with"),
         instances.c.created_at,
         instances.c.created_by_name,
-        func.datediff(instances.c.ended_at, instances.c.created_at).label("duration_days"),
+        # The type tells that the function gives a number, so the page can average it.
+        func.datediff(instances.c.ended_at, instances.c.created_at, type_=Integer()).label("duration_days"),
     ).join_from(
         instances,
         tasks,

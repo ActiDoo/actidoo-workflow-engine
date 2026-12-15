@@ -73,6 +73,10 @@ def test_the_figures_cover_what_the_user_gets(db_engine_ctx):
         nothing = render_page(db, "onboardings", wf.user("ben").user.id, view="figures")
         assert nothing.aggregate(nothing.of_type("key_figure")[0]).groups[0].value == 0
 
+        # A completed onboarding has a duration to average: this one ended on the day it started.
+        wf.user("olga").assign_submit(wf.workflow_instance_id, {"decision": "approve"})
+        assert page.aggregate(duration).groups[0].value == 0
+
 
 def test_a_german_user_reads_the_labels_in_german(db_engine_ctx):
     with db_engine_ctx():
