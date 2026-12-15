@@ -514,19 +514,30 @@ describe('A page that an extension defines', () => {
   });
 
   it('opens a row as a detail view and returns to the filtered list', async () => {
-    const app = renderApp(routes, '/pages/orders?view=detail&status=running');
-    const row = page.getByRole('row', { name: /Order 02/ });
+    // The second page of the running orders, in an order the user chose.
+    const list = '?view=detail&status=running&orders.sort=title.desc&orders.offset=5';
+    const app = renderApp(routes, `/pages/orders${list}`);
+    const row = page.getByRole('row', { name: /Order 08/ });
     await row.getByRole('link').click();
-    await expect.element(text('Approve Order 02')).toBeVisible();
+    await expect.element(text('Approve Order 08')).toBeVisible();
     expect(row.query()).toBeNull();
-    expect(app.router.state.location.search).toContain('orders=order-02');
+    expect(app.router.state.location.search).toContain('orders=order-08');
     await page.getByRole('link', { name: 'Back to list' }).click();
     await expect.element(row).toBeVisible();
-    expect(app.router.state.location.search).toBe('?view=detail&status=running');
-    await text('Order 02').click();
-    await expect.element(text('Approve Order 02')).toBeVisible();
+    // The list is on the page and in the order it was left in.
+    expect(text('Order 01').query()).toBeNull();
+    expect(app.router.state.location.search).toBe(list);
+    expect(recordRequests().at(-1)?.queryParams).toEqual({
+      params: '{"status":"running"}',
+      limit: '5',
+      offset: '5',
+      sort: 'title.desc',
+    });
+    await text('Order 08').click();
+    await expect.element(text('Approve Order 08')).toBeVisible();
     await app.router.navigate(-1);
     await expect.element(row).toBeVisible();
+    expect(app.router.state.location.search).toBe(list);
   });
 
   it('opens the form that was submitted in a completed task', async () => {
