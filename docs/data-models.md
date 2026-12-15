@@ -2,9 +2,9 @@
 
 A workflow instance is temporary: it runs, finishes, and its task data is history. But the record it produced often has to outlive it. The running example is an expense-approval workflow: an employee submits an expense, small amounts are auto-approved, larger ones go to a finance approver, and the approved result is filed for finance. That approved expense is exactly such a record — finance still needs to see, correct, and export it long after the `ExpenseApproval` instance is gone. The engine's answer is a data model: a database table your project defines and the engine hosts in its own database, written from service functions and shown on pages through a data source. This page shows how to define the `Expense` model, show its records on a page, use it from a service function, and ship its table with a migration.
 
-![The records of a data model, shown as a table with columns for title, amount, category, status, creation time and receipt, a per-row action and an arrow that opens the record.](img/data-model-list.png)
+![The records of a data model, shown as a table with columns for trip purpose, departure date, return date, trip total, status and number of changes, a per-row action and an arrow that opens the record.](img/data-model-list.png)
 
-*A page with the records of the demo expenses, built like the one for `Expense`. Each row is the current version of a record; the amount uses a currency format, the row action starts a follow-up workflow, and the arrow opens the record with its versions.*
+*A page with the travel expense reports of the demo, built like the one for `Expense`. Each row is the current version of a record; the trip total uses a currency format, the row action starts a follow-up workflow, and the arrow opens the record with its versions.*
 
 Every table name carries the prefix `ext_<namespace>_`, where the namespace is your project's own short prefix — `acme` here, so the table is `ext_acme_expense`. Tables of different projects never collide with each other or with engine tables. Workflow writes share the engine's transaction, so a data model write and the instance it belongs to are committed together. A service function that *raises* is a different matter: the engine catches the exception, marks the task erroneous and commits the request anyway, so writes made before the failure stay. Write them so that a retry from the admin area — which re-runs the function from the start — is safe to repeat.
 
@@ -96,7 +96,7 @@ With `model="Expense"` the source says that its records are the records of that 
 
 ![A record page showing the current version's fields on the left and a version-history panel on the right.](img/data-model-detail.png)
 
-*One expense on its record page: the current version's fields next to the version history. When a correction adds a new version, selecting an older entry shows that version's values.*
+*One travel expense report of the demo on its record page: the current version's fields next to the version history. When a correction adds a new version, selecting an older entry shows that version's values.*
 
 Who reads which records is decided in two places only: the roles of the page say who may open it, and the function of the source says which records that user gets. Here the function delivers every expense to whoever opens the page. To narrow them, add conditions on the user to the query, for example the expenses of workflow instances the user took part in. [Data sources](concepts/data-sources.md) explains the rules, and [Build a page](guides/extension-developers/build-a-page.md) shows the steps, the menu entry and a test.
 

@@ -4,9 +4,9 @@ This guide is for extension developers. It shows how to add a page to a workflow
 
 The example continues the expense approval of the other pages. The `acme` project has a workflow `ExpenseApproval` and a data model `Expense`. The page lists the expenses with their state and shows the course of the selected one.
 
-![A page inside its area: a status selection and a date input, two tabs, a table of expense claims with a follow-up workflow per record, the course of the selected claim and a button that starts a new one.](../../img/page-expense-claims.png)
+![A page inside its area: a button that starts a travel expense report, the selected report with its follow-up workflow and its version history, a table of its expenses and a table of its submissions.](../../img/page-expense-claims.png)
 
-*The demo page of the engine, built the same way. With `SHOW_TEST_WORKFLOWS` on, it is in the menu under Areas.*
+*The demo page of the engine with one report selected, built the same way. With `SHOW_TEST_WORKFLOWS` on, it is in the menu under Areas.*
 
 ## 1. Register the data source
 

@@ -10,7 +10,7 @@ A user who opens that item sees the areas as tiles. Inside an area a side naviga
 
 ![An area: its entries as a side navigation on the left, below them the tasks of the user, the page of the first entry on the right.](../img/area-navigation.png)
 
-*The demo area of the engine. With `SHOW_TEST_WORKFLOWS` on, it holds the expense dashboard, the expense records page and the start of a new expense.*
+*The demo area of the engine. With `SHOW_TEST_WORKFLOWS` on, it holds the page with the travel expense reports and the page with their figures.*
 
 ## Declarations are merged
 

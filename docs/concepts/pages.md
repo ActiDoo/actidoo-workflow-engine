@@ -40,9 +40,9 @@ Because the state is in the address, a reload keeps the view, and a link opens t
 | Task form | The form of a completed user task as it was submitted, for reading only, with its files. | Nothing. |
 | Start of a workflow | A button that starts a workflow and opens its first task. Shown only to users who may start the workflow. | Nothing. |
 
-![The figures of a page: four key figures in a row, below them a chart of amounts per category and, twice as wide, a chart of claims per month.](../img/page-expense-figures.png)
+![The figures of a page: a date input, five key figures in a row, below them a chart of amounts per category and, twice as wide, a chart of submissions per month.](../img/page-expense-figures.png)
 
-*The second tab of the demo page. The inputs above the tabs narrow the table of the first tab and these figures alike.*
+*The second page of the demo area. The date input narrows the key figures and the charts alike.*
 
 A page can start workflows and changes nothing else. A block runs no code of the extension when it is clicked.
 
