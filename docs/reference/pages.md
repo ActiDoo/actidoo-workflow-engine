@@ -37,7 +37,7 @@ The page function receives one argument, the page. Its type is `Page` from `acti
 | `timeline(items, title, empty)` | A timeline of `TimelineItem` entries, or the text `empty` while there are none. |
 | `task_form(selection, task, title)` | The read-only form of the completed user task `task` of the workflow instance of the selected record, shown only if the source grants access to task data and delivers the instance to the user. |
 | `submitted_forms(selection, title)` | The submitted forms of the workflow instance of the selected record, in task order, shown only if the source delivers that instance and grants access to its task data. |
-| `current_record(selection, fields)` | The current fields, files and available actions of the selected record of a model-backed source. |
+| `current_record(selection, fields)` | The current fields, files and available actions of the selected record of a model-backed source. A record with earlier versions offers them as its history. |
 | `start_workflow(workflow, label)` | A button that starts the workflow, shown only if the user may start it and labelled with the title of the workflow unless `label` is given. |
 
 A key starts with a lowercase letter and holds lowercase letters, digits and underscores. A page uses each key once.

@@ -66,7 +66,9 @@ const RecordVersions: React.FC<{
   const dispatch = useDispatch();
   const { pathname } = useLocation();
   const [searchParams, setSearchParams] = useSearchParams();
-  const selectedVersion = current ? null : searchParams.get('version');
+  // A block keeps the version it shows to itself: the address belongs to the inputs of its page.
+  const [blockVersion, setBlockVersion] = useState<string | null>(null);
+  const selectedVersion = current ? blockVersion : searchParams.get('version');
   const [historyOpen, setHistoryOpen] = useState(selectedVersion !== null);
   const [pendingAction, setPendingAction] = useState<DataActionSchema | null>(null);
   const actionLoading = useSelectUiLoading(WeDataKey.START_WORKFLOW, 'POST');
@@ -103,11 +105,16 @@ const RecordVersions: React.FC<{
   // Version selection with URL mirroring (?version=N, replace so the browser back
   // button never steps through version states).
   const selectVersion = (i: number): void => {
+    const version = i === headIndex ? null : String(versions[i].data.version);
+    if (current) {
+      setBlockVersion(version);
+      return;
+    }
     setSearchParams(
-      current => {
-        const next = new URLSearchParams(current);
-        if (i === headIndex) next.delete('version');
-        else next.set('version', String(versions[i].data.version));
+      params => {
+        const next = new URLSearchParams(params);
+        if (version === null) next.delete('version');
+        else next.set('version', version);
         return next;
       },
       { replace: true }
@@ -150,7 +157,7 @@ const RecordVersions: React.FC<{
           {action.label}
         </Button>
       ))}
-      {!current && versions.length > 1 && (
+      {versions.length > 1 && (
         <Button icon="history" design={ButtonDesign.Transparent} onClick={toggleHistory}>
           {t('data.history')}
         </Button>

@@ -407,6 +407,68 @@ describe('A page that an extension defines', () => {
     ]);
   });
 
+  it('shows the earlier versions of a record in its block, without a change of the address', async () => {
+    await page.viewport(1280, 900);
+    const stock: FakePage = {
+      render: () => ({
+        name: 'stock',
+        title: 'Stock',
+        time_zone: 'UTC',
+        blocks: [
+          { type: 'current_record', source: 'stock', record: 'r1', params: {}, fields: null },
+        ],
+      }),
+      records: () => ({ COUNT: 0, ITEMS: [], model: { name: 'Stock', fields: [] } }),
+      versions: () => ({
+        model: {
+          name: 'Stock',
+          fields: [
+            {
+              name: 'place',
+              label: 'Place',
+              type: 'string',
+              nullable: true,
+              primary_key: false,
+              virtual: false,
+              sortable: true,
+              filterable: true,
+            },
+          ],
+        },
+        versions: [
+          ['Shelf A', 'CREATE'],
+          ['Shelf B', 'UPDATE'],
+        ].map(([place, action], index) => ({
+          data: { version: index + 1, title: 'Warehouse item', place },
+          created_at: `2026-01-0${index + 1}T10:00:00Z`,
+          action,
+        })),
+        actions: [{ key: 'move', label: 'Move stock', target: 'MoveStock' }],
+      }),
+    };
+    bff = createFakeBff({
+      currentUser: user,
+      users: [user],
+      instances: [],
+      tasks: [],
+      pages: { stock },
+    });
+    useFakeBackend(bff.handle);
+    const app = renderApp(routes, '/pages/stock?view=detail');
+
+    await expect.element(text('Shelf B')).toBeVisible();
+    await page.getByRole('button', { name: 'History' }).click();
+    await text('Created').click();
+
+    // The earlier version is read only, and the page keeps its address.
+    await expect.element(text('Shelf A')).toBeVisible();
+    expect(page.getByRole('button', { name: 'Move stock' }).query()).toBeNull();
+    expect(app.router.state.location.search).toBe('?view=detail');
+    await text('Back to current version').click();
+    await expect.element(text('Shelf B')).toBeVisible();
+    await expect.element(page.getByRole('button', { name: 'Move stock' })).toBeVisible();
+  });
+
   it('pages through the table without rendering the page again', async () => {
     const app = renderApp(routes, '/pages/orders');
     await expect.element(text('Order 01')).toBeVisible();
