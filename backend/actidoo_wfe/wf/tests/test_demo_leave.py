@@ -1,21 +1,34 @@
 # SPDX-License-Identifier: Apache-2.0
 # Copyright (c) 2026 ActiDoo GmbH
 
-from datetime import date
+from datetime import date, datetime, timezone
+from types import SimpleNamespace
 
 import pytest
 
 from actidoo_wfe.database import SessionLocal, SessionMaker
+from actidoo_wfe.settings import settings
 from actidoo_wfe.testing.pages import render_page
 from actidoo_wfe.testing.projections import update_projections
 from actidoo_wfe.wf.exceptions import ValidationResultContainsErrors
-from actidoo_wfe.wf.testdata.demo_leave import WORKFLOW, LeaveMonth, LeaveRequest, _notice_band, register_demo_leave
+from actidoo_wfe.wf.testdata.demo_leave import WORKFLOW, LeaveMonth, LeaveRequest, _leave_facts, _notice_band, register_demo_leave
 from actidoo_wfe.wf.tests.helpers.workflow_dummy import WorkflowDummy
 
 
 @pytest.mark.parametrize(("days", "band"), [(-1, "late"), (0, "week"), (6, "week"), (7, "month"), (29, "month"), (30, "early")])
 def test_notice_band(days, band):
     assert _notice_band(days) == band
+
+
+def test_a_request_is_submitted_on_the_day_of_the_deployment(monkeypatch):
+    monkeypatch.setattr(settings, "time_zone", "Europe/Berlin")
+    late = datetime(2030, 1, 30, 23, 30, tzinfo=timezone.utc)
+    sent = SimpleNamespace(task_name="RequestLeave", status="completed", completed_at=late, data={"leave_start": "2030-01-31", "leave_end": "2030-01-31"})
+
+    request, _ = _leave_facts(SimpleNamespace(status="running", tasks=(sent,)))
+
+    # Half past eleven at night in UTC is the next day in Berlin, the day the leave starts.
+    assert (request.submitted_on, request.notice_days) == (date(2030, 1, 31), 0)
 
 
 @pytest.mark.parametrize("decision", ["approved", "declined"])

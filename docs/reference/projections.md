@@ -31,7 +31,8 @@ The state of the instance. Its type is `WorkflowInstanceState` from `actidoo_wfe
 
 | Field | Type | Meaning |
 |---|---|---|
-| `id`, `workflow_name`, `title`, `subtitle`, `status`, `has_error`, `created_at`, `ended_at`, `created_by_id`, `created_by_name`, `cancelled_by_id`, `cancel_reason`, `revision` | as in the view | The columns of the [view of workflow instances](workflow-views.md#workflow-instances). |
+| `id`, `workflow_name`, `title`, `subtitle`, `status`, `has_error`, `created_at`, `ended_at`, `created_by_id`, `cancelled_by_id`, `cancel_reason`, `revision` | as in the view | The columns of the [view of workflow instances](workflow-views.md#workflow-instances). |
+| `created_by_name` | text | The name in the profile of that user when the update runs, not a stored value. |
 | `data` | dictionary | The data of the workflow as it was stored last. |
 | `tasks` | list | The tasks the instance reached, in the order of the workflow. |
 
@@ -39,7 +40,8 @@ A task of the state.
 
 | Field | Type | Meaning |
 |---|---|---|
-| `id`, `task_name`, `title`, `lane`, `position`, `status`, `ready_at`, `completed_at`, `assigned_user_id`, `assigned_user_name`, `assigned_delegate_user_id`, `completed_by_user_id`, `completed_by_user_name`, `completed_by_delegate_user_id` | as in the view | The columns of the [view of user tasks](workflow-views.md#user-tasks). |
+| `id`, `task_name`, `title`, `lane`, `position`, `status`, `ready_at`, `completed_at`, `assigned_user_id`, `assigned_delegate_user_id`, `completed_by_user_id`, `completed_by_delegate_user_id` | as in the view | The columns of the [view of user tasks](workflow-views.md#user-tasks). |
+| `assigned_user_name`, `completed_by_user_name` | text | The names in the profiles of those users when the update runs, not stored values. |
 | `is_user_task` | boolean | False for a technical step, such as a service task or an event. |
 | `data` | dictionary | The data of the task as it was stored last. |
 

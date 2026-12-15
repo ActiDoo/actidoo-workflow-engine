@@ -14,7 +14,7 @@ from actidoo_wfe.database import SessionLocal, SessionMaker
 from actidoo_wfe.wf import repository, repository_projection, service_application, service_data_sources, service_projections
 from actidoo_wfe.wf.bff import tables
 from actidoo_wfe.wf.exceptions import DataSourceResourceError
-from actidoo_wfe.wf.models import DataProjectionState, ProjectionMixin, extension_model_base
+from actidoo_wfe.wf.models import DataProjectionState, ProjectionMixin, WorkflowUser, extension_model_base
 from actidoo_wfe.wf.service_data_sources import FieldDef, register_data_source
 from actidoo_wfe.wf.service_projections import register_projection
 from actidoo_wfe.wf.tests.helpers.workflow_dummy import WorkflowDummy
@@ -29,6 +29,12 @@ class SourceFact(TestBase, ProjectionMixin):
 
 class SourceStep(TestBase, ProjectionMixin):
     _ext_table = "source_step"
+
+
+class SourceStarter(TestBase, ProjectionMixin):
+    _ext_table = "source_starter"
+    started_by: Mapped[str] = mapped_column(ty.String(36))
+    name_then: Mapped[str | None] = mapped_column(ty.String(255), nullable=True)
 
 
 # Set by a test to make the projection fail.
@@ -61,7 +67,7 @@ class TestBaseNote(TestBase, ProjectionMixin):
 
 
 def _users(db) -> WorkflowDummy:
-    for model in (SourceFact, SourceStep, TestBaseNote):
+    for model in (SourceFact, SourceStep, SourceStarter, TestBaseNote):
         model.__table__.create(bind=SessionMaker.kw["bind"], checkfirst=True)
     return WorkflowDummy(db_session=db, users_with_roles={"anna": ["wf-user"], "admin": ["wf-admin"]})
 
@@ -123,6 +129,47 @@ def test_a_projection_that_failed_for_an_instance_is_not_up_to_date(db_engine_ct
             assert session.get(DataProjectionState, (instance_id, "facts")).status == "failed"
         # Nobody works on it any more, but its rows are not what was stored either.
         assert _shown(_records(db, users)) == ([], [("facts", "updating")])
+
+
+def test_a_projected_user_id_outlasts_a_renaming_and_the_source_reads_the_name_of_today(db_engine_ctx):
+    with db_engine_ctx():
+        db = SessionLocal()
+        users = _users(db)
+        anna = users.user("anna").user.id
+        register_projection(name="starters", workflow="TestFlowBff", revision=1, tables=[SourceStarter])(
+            lambda state: [SourceStarter(row_key="instance", started_by=str(state.created_by_id), name_then=state.created_by_name)]
+        )
+
+        @register_data_source(name="starter_list", workflows=["TestFlowBff"], projections=["starters"], key="workflow_instance_id", fields=[FieldDef("started_by"), FieldDef("name_then"), FieldDef("name_now")])
+        def starter_list(src, user):
+            starter, instances = src.projection("starters"), src.workflow_instances
+            return select(starter.c.workflow_instance_id, starter.c.started_by, starter.c.name_then, instances.c.created_by_name.label("name_now")).join(
+                instances, instances.c.id == starter.c.workflow_instance_id
+            )
+
+        def shown() -> dict:
+            return _records(db, users, "starter_list").ITEMS[0].data
+
+        def rename(first_name: str) -> str:
+            db.execute(update(WorkflowUser).where(WorkflowUser.id == anna).values(first_name=first_name))
+            db.commit()
+            return db.scalar(select(WorkflowUser.full_name).where(WorkflowUser.id == anna))
+
+        born = rename("Anna")
+        _start(db, users)
+        service_projections.sync_projections(db)
+        service_projections.sweep(db)
+        assert shown() == {"started_by": str(anna), "name_then": born, "name_now": born}
+
+        # The instance did not change, so its rows stay; only the view follows the profile.
+        married = rename("Annabel")
+        service_projections.sweep(db)
+        assert shown() == {"started_by": str(anna), "name_then": born, "name_now": married}
+
+        # Built anew from the same instance, the id is the same and the projected name another.
+        assert repository_projection.request_rebuild(db, "starters")
+        service_projections.sweep(db)
+        assert shown() == {"started_by": str(anna), "name_then": married, "name_now": married}
 
 
 def test_a_source_without_projections_names_none(db_engine_ctx):

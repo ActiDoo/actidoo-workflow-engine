@@ -425,6 +425,7 @@ class WorkflowTaskState:
     ready_at: datetime.datetime | None
     completed_at: datetime.datetime | None
     assigned_user_id: uuid.UUID | None
+    # The names are read from the profiles of the users, not stored with the task: they follow a renaming.
     assigned_user_name: str | None
     assigned_delegate_user_id: uuid.UUID | None
     completed_by_user_id: uuid.UUID | None
@@ -449,6 +450,7 @@ class WorkflowInstanceState:
     created_at: datetime.datetime
     ended_at: datetime.datetime | None
     created_by_id: uuid.UUID | None
+    # Read from the profile of the user, not stored with the instance: it follows a renaming.
     created_by_name: str | None
     cancelled_by_id: uuid.UUID | None
     cancel_reason: str | None
