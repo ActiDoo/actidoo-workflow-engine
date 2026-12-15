@@ -494,7 +494,7 @@ def test_a_record_exists_only_for_who_the_query_delivers_it_to(db_engine_ctx):
         instance_id = _start(db, users, "anna")
 
         def has_record(user, key, params=None):
-            return service_data_sources.has_record(db=db, user=_user(db, users, user), source_name="instances", params=params or {}, key=key)
+            return service_data_sources.find_record(db=db, user=_user(db, users, user), source_name="instances", params=params or {}, key=key) is not None
 
         assert has_record("anna", str(instance_id)) is True
         assert has_record("ben", str(instance_id)) is False

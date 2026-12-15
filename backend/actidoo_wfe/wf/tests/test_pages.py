@@ -20,7 +20,7 @@ from actidoo_wfe.wf.cli_i18n import catalog_messages
 from actidoo_wfe.wf.exceptions import PageDefinitionError
 from actidoo_wfe.wf.models import WorkflowUser
 from actidoo_wfe.wf.service_data_sources import FieldDef, register_data_source
-from actidoo_wfe.wf.service_pages import course, page_registry, register_page
+from actidoo_wfe.wf.service_pages import Selection, course, page_registry, register_page
 from actidoo_wfe.wf.tests.helpers.client import Client
 from actidoo_wfe.wf.tests.helpers.overrides import disable_role_check, override_get_user
 from actidoo_wfe.wf.tests.helpers.workflow_dummy import WorkflowDummy
@@ -60,7 +60,7 @@ def _register_overview(roles=("sales",), **options):
         status = page.select("status", label="Status", options=[("", "All"), ("running", "Running"), ("cancelled", "Cancelled")])
         params = {"status": status or None}
         selected = page.table("instances", source="my_instances", params=params, columns=["title", "status"], selectable=True, page_size=10, sort="created_at.desc")
-        course(page, source="my_instances", params=params, instance=selected, title="Course")
+        course(page, selected, title="Course")
 
 
 def _users(db) -> WorkflowDummy:
@@ -299,13 +299,13 @@ def test_the_course_needs_the_source_to_deliver_the_instance(db_engine_ctx):
         _register_source()
         bens = _start(db, users, "ben")
 
+        # A selection that no table checked.
         @register_page(name="any_course", roles=["sales"], sources=["my_instances"])
         def any_course(page):
-            course(page, source="my_instances", instance=page.select("instance", label="Instance", options=[str(bens), "no-uuid"]))
+            course(page, Selection(source="my_instances", params={}, key=str(bens), instance_id=bens))
 
-        assert [block.type for block in _render(db, users, "ben", page="any_course").blocks] == ["select", "timeline"]
-        assert [block.type for block in _render(db, users, "anna", page="any_course").blocks] == ["select"]
-        assert [block.type for block in _render(db, users, "ben", page="any_course", instance="no-uuid").blocks] == ["select"]
+        assert [block.type for block in _render(db, users, "ben", page="any_course").blocks] == ["timeline"]
+        assert _render(db, users, "anna", page="any_course").blocks == []
 
 
 def test_the_course_says_so_while_it_has_nothing_to_show(db_engine_ctx):
@@ -317,14 +317,53 @@ def test_the_course_says_so_while_it_has_nothing_to_show(db_engine_ctx):
 
         @register_page(name="detail", roles=["sales"], sources=["my_instances"])
         def detail(page):
-            course(page, source="my_instances", instance=page.text("instance", label="Instance"), title="Course", empty="Pick an instance")
+            course(page, page.table("instances", source="my_instances", selectable=True), title="Course", empty="Pick an instance")
 
         (_, nothing) = _render(db, users, "anna", page="detail").blocks
         assert (nothing.type, nothing.title, nothing.items, nothing.empty) == ("timeline", "Course", [], "Pick an instance")
         # Someone else's instance is as little there as none.
-        assert _render(db, users, "ben", page="detail", instance=str(annas)).blocks[1].empty == "Pick an instance"
-        shown = _render(db, users, "anna", page="detail", instance=str(annas)).blocks[1]
+        assert _render(db, users, "ben", page="detail", instances=str(annas)).blocks[1].empty == "Pick an instance"
+        shown = _render(db, users, "anna", page="detail", instances=str(annas)).blocks[1]
         assert shown.items and shown.empty is None
+
+
+def test_the_course_follows_the_instance_of_the_record_not_its_key(db_engine_ctx):
+    with db_engine_ctx():
+        db = SessionLocal()
+        users = _users(db)
+        annas = _start(db, users, "anna")
+
+        # A record is a task: its key is the id of the task, its instance the one the task belongs to.
+        @register_data_source(name="my_tasks", workflows=["TestFlowBff"], key="id", instance_key="workflow_instance_id", fields=[FieldDef("title")])
+        def my_tasks(src, user):
+            tasks = src.user_tasks
+            return select(tasks.c.id, tasks.c.workflow_instance_id, tasks.c.title).where(tasks.c.assigned_user_id == user.id)
+
+        chosen = []
+
+        @register_page(name="tasks", roles=["sales"], sources=["my_tasks"])
+        def tasks(page):
+            chosen.append(page.table("tasks", source="my_tasks", selectable=True))
+            course(page, chosen[-1], title="Course")
+
+        (task,) = render_page(db, "tasks", users.user("anna").user.id).records("tasks").ITEMS
+        _, timeline = _render(db, users, "anna", page="tasks", tasks=task.key).blocks
+
+        assert chosen[-1] == Selection(source="my_tasks", params={}, key=task.key, instance_id=annas)
+        assert [item.title for item in timeline.items] == ["Form 1"]
+
+
+def test_the_course_needs_a_source_that_names_the_instance_of_a_record(db_engine_ctx):
+    with db_engine_ctx():
+        db = SessionLocal()
+        users = _users(db)
+        annas = _start(db, users, "anna")
+        register_data_source(name="plain", workflows=["TestFlowBff"], key="id", fields=[])(lambda src, user: select(src.workflow_instances.c.id))
+        register_page(name="plain", roles=["sales"], sources=["plain"])(lambda page: course(page, page.table("rows", source="plain", selectable=True)))
+
+        assert [block.type for block in _render(db, users, "anna", page="plain").blocks] == ["table"]
+        with pytest.raises(PageDefinitionError, match="the data source 'plain' names no instance_key"):
+            _render(db, users, "anna", page="plain", rows=str(annas))
 
 
 def test_a_table_stands_under_the_label_of_its_source(db_engine_ctx):
@@ -410,7 +449,13 @@ def test_what_a_page_function_changes_is_not_kept(db_engine_ctx):
         (lambda page: page.select("status", label="A", options=[]), "needs options"),
         (lambda page: page.select("status", label="A", options=["a"], default="b"), "default must be one of them"),
         (lambda page: page.table("rows", source="undeclared"), "does not declare the data source 'undeclared'"),
-        (lambda page: course(page, source="undeclared", instance=None), "does not declare the data source 'undeclared'"),
+        (lambda page: page.table("rows", source="my_instances", columns=["titel"]), "table 'rows' names 'titel', which is no field of the data source 'my_instances'"),
+        (lambda page: page.table("rows", source="my_instances", sort="titel.asc"), "table 'rows' names 'titel', which is no field"),
+        (lambda page: page.table("rows", source="my_instances", sort="title"), "sorts by a field and a direction"),
+        (lambda page: page.table("rows", source="my_instances", params={"state": "running"}), "table 'rows' passes 'state', which is no parameter of the data source 'my_instances'"),
+        (lambda page: page.table("rows", source="my_instances", selection_view="detail"), "only if it is selectable"),
+        (lambda page: page.key_figure(label="A", source="my_instances", measure="sum", field="amount"), "key figure 'A' names 'amount', which is no field"),
+        (lambda page: page.chart(source="my_instances", group_by="state"), "a chart names 'state', which is no field"),
         (lambda page: page.table("rows", source="my_instances", page_size=500), "page size between 1 and 200"),
         (lambda page: page.tabs("view", options=[]), "needs options"),
         (lambda page: page.columns(1), "at least in twos"),
@@ -584,8 +629,7 @@ def test_a_catalog_is_told_the_texts_of_the_pages_that_name_it():
     def orders(page):
         status = page.select("status", label="Status", options=[("", "All"), ("running", "Running"), "Plain"])
         selected = page.table("rows", source="my_instances", params={"status": status})
-        if selected:
-            course(page, source="my_instances", instance=selected, title="Course", empty="Pick one")
+        course(page, selected, title="Course", empty="Pick one")
         # A text that is computed cannot be found.
         page.timeline([], title="History of " + status)
         if page.tabs("view", options=[("figures", "Figures")]):

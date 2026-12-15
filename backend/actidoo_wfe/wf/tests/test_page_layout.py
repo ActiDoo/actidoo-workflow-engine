@@ -17,9 +17,10 @@ from actidoo_wfe.wf.tests.helpers.workflow_dummy import WorkflowDummy
 @pytest.fixture(autouse=True)
 def _registrations(isolated_page_registry, isolated_data_source_registry, isolated_catalogs):
     @register_data_source(name="my_instances", workflows=["TestFlowBff"], key="id", instance_key="id", fields=[FieldDef("title")])
-    def my_instances(src, user):
+    def my_instances(src, user, *, status: str | None = None):
         view = src.workflow_instances
-        return select(view.c.id, view.c.title).where(view.c.created_by_id == user.id)
+        query = select(view.c.id, view.c.title).where(view.c.created_by_id == user.id)
+        return query if status is None else query.where(view.c.status == status)
 
 
 def _users(db) -> WorkflowDummy:
@@ -71,7 +72,7 @@ def test_columns_hold_the_blocks_called_while_they_are_open(db_engine_ctx):
                 page.key_figure(label="All", source="my_instances")
                 selected = page.table("instances", source="my_instances", selectable=True)
             with right:
-                course(page, source="my_instances", instance=selected)
+                course(page, selected)
             page.heading("Below")
 
         page = render_page(db, "side_by_side", users.user("anna").user.id, instances=str(instance_id))

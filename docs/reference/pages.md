@@ -31,13 +31,13 @@ The page function receives one argument, the page. Its type is `Page` from `acti
 | `paragraph(text)` | A text for the reader, such as a hint or an explanation, shown as plain text with its line breaks. |
 | `expander(label, expanded)` | A section the user opens and closes, closed at first unless `expanded` is set. |
 | `columns(*widths)` | Blocks side by side: one column per argument, which gives its share of the width, returned from left to right. |
-| `table(key, source, params, columns, selectable, search, page_size, sort, title, export)` | A table widget that returns the key of the selected record, or nothing. |
+| `table(key, source, params, columns, selectable, selection_view, search, page_size, sort, title, export)` | A table widget that returns the [selected record](#selected-record), or nothing. |
 | `key_figure(label, source, params, measure, field)` | A [key figure](../glossary.md#key-figure): one number over the records of the source. |
 | `chart(source, group_by, bucket, kind, params, measure, field, title)` | A [chart](../glossary.md#chart) with one value per group of records of the source. |
 | `timeline(items, title, empty)` | A timeline of `TimelineItem` entries, or the text `empty` while there are none. |
-| `task_form(source, instance, task, params, title)` | The read-only form of the completed user task `task` of the workflow instance `instance`, shown only if the source grants access to task data and delivers the instance to the user. |
-| `submitted_forms(source, instance, params, title)` | Shows the submitted forms of an instance in task order when the source delivers that instance and grants access to its task data. |
-| `current_record(source, record, params, fields)` | Shows the current fields, files and available actions of a record delivered by a model-backed source. |
+| `task_form(selection, task, title)` | The read-only form of the completed user task `task` of the workflow instance of the selected record, shown only if the source grants access to task data and delivers the instance to the user. |
+| `submitted_forms(selection, title)` | The submitted forms of the workflow instance of the selected record, in task order, shown only if the source delivers that instance and grants access to its task data. |
+| `current_record(selection, fields)` | The current fields, files and available actions of the selected record of a model-backed source. |
 | `start_workflow(workflow, label)` | A button that starts the workflow, shown only if the user may start it and labelled with the title of the workflow unless `label` is given. |
 
 A key starts with a lowercase letter and holds lowercase letters, digits and underscores. A page uses each key once.
@@ -56,14 +56,26 @@ A key starts with a lowercase letter and holds lowercase letters, digits and und
 | `source` | text, required | One of the sources declared by the page. |
 | `params` | dictionary, empty | The parameters of the source. |
 | `columns` | list of text, all | The fields to show, in this order. |
-| `selectable` | boolean or `"detail"`, false | Use `true` to select a row inline or `"detail"` to open its selection with a link back to the list. |
+| `selectable` | boolean, false | Whether the user can select a record. |
+| `selection_view` | `"inline"` or `"detail"`, `"inline"` | With `"inline"` the selected record stays a row of the table. With `"detail"` it replaces the table, with a link back to the list. |
 | `search` | boolean, true | Whether the table has a search field. |
 | `page_size` | number, 20 | The number of records per page, between 1 and 200. |
 | `sort` | text, by key | The order while the user has not chosen one, as `<field>.asc` or `<field>.desc`. |
 | `title` | text, label of the source | What stands above the table. An empty text leaves the title out. |
 | `export` | boolean, false | Whether the user can download the records as CSV, see [export](../concepts/data-sources.md#export). |
 
-A record of a data model has a link that opens it with its versions and files.
+A record of a data model has a link that opens it with its versions and files. With `selection_view="detail"` the link opens the detail view of the page instead.
+
+## Selected record
+
+What a selectable table widget returns while a record is selected. Its type is `Selection` from `actidoo_wfe.wf.extensions`.
+
+| Member | Meaning |
+|---|---|
+| `key` | The key of the record, as text. |
+| `instance_id` | The id of the workflow instance of the record, or nothing if the source names no instance key or the record has none. |
+| `source` | The name of the source of the table. |
+| `params` | The parameters the table gave the source. |
 
 ## Key figure and chart
 
@@ -97,7 +109,7 @@ Both show an [aggregate](../concepts/data-sources.md#aggregates) of a data sourc
 
 | Component | Meaning |
 |---|---|
-| `course(page, source, instance, params, title, empty)` | The [course](../glossary.md#course) of the workflow instance with the id `instance`, as a timeline, read through a source that has an instance key. |
+| `course(page, selection, title, empty)` | The [course](../glossary.md#course) of the workflow instance of the selected record, as a timeline. The source of the selection has an instance key. |
 
 ## Areas
 

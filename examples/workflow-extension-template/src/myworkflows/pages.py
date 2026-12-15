@@ -128,7 +128,7 @@ def onboardings_page(page: Page) -> None:
             page.start_workflow(WORKFLOW, label="Start an onboarding")
         with course_column:
             # The steps of the selected onboarding; a completed step opens the form that was submitted.
-            course(page, source=SOURCE, params=params, instance=selected, title="Course", empty="Select an onboarding to see its course.")
+            course(page, selected, title="Course", empty="Select an onboarding to see its course.")
         return
 
     page.key_figure(label="Onboardings", source=SOURCE, params=params)

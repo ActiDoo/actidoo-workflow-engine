@@ -6,6 +6,7 @@
 import base64
 import json
 import uuid
+from dataclasses import replace
 
 import pytest
 from sqlalchemy import select
@@ -16,7 +17,7 @@ from actidoo_wfe.testing.pages import render_page
 from actidoo_wfe.wf import service_application
 from actidoo_wfe.wf.models import WorkflowInstanceTask
 from actidoo_wfe.wf.service_data_sources import FieldDef, register_data_source
-from actidoo_wfe.wf.service_pages import course, register_page
+from actidoo_wfe.wf.service_pages import Selection, course, register_page
 from actidoo_wfe.wf.tests.helpers.client import Client
 from actidoo_wfe.wf.tests.helpers.overrides import disable_role_check, override_get_user
 from actidoo_wfe.wf.tests.helpers.workflow_dummy import WorkflowDummy
@@ -42,21 +43,22 @@ def _registrations(isolated_page_registry, isolated_data_source_registry, isolat
     @register_page(name="uploads", roles=["sales"], sources=["with_forms", "without_forms"])
     def uploads(page):
         selected = page.table("instances", source="with_forms", selectable=True)
-        course(page, source="with_forms", instance=selected)
-        course(page, source="without_forms", instance=selected)
-        page.task_form(source="with_forms", instance=selected, task=page.select("task", label="Task", options=_task_options(selected)), title="Submitted")
+        course(page, selected)
+        # The same instance, read through the source that grants no task data.
+        course(page, selected and replace(selected, source="without_forms"))
+        page.task_form(selected, task=page.select("task", label="Task", options=_task_options(selected)), title="Submitted")
 
     @register_page(name="plain", roles=["sales"], sources=["without_forms"])
     def plain(page):
         pass
 
 
-def _task_options(instance) -> list[str]:
-    """Every task of the instance, so that a test can ask for the form of any of them."""
-    if instance is None:
+def _task_options(selection) -> list[str]:
+    """Every task of the selected instance, so that a test can ask for the form of any of them."""
+    if selection is None:
         return [""]
     task = WorkflowInstanceTask
-    return [""] + [str(task_id) for task_id in SessionLocal().scalars(select(task.id).where(task.workflow_instance_id == uuid.UUID(instance)))]
+    return [""] + [str(task_id) for task_id in SessionLocal().scalars(select(task.id).where(task.workflow_instance_id == selection.instance_id))]
 
 
 def _users(db) -> WorkflowDummy:
@@ -141,8 +143,8 @@ def test_a_form_block_needs_a_source_that_grants_task_data(db_engine_ctx):
 
         @register_page(name="withheld", roles=["sales"], sources=["without_forms"])
         def withheld(page):
-            page.task_form(source="without_forms", instance=str(instance_id), task=str(task_id))
-            page.task_form(source="without_forms", instance="no-uuid", task=None)
+            page.task_form(Selection(source="without_forms", params={}, key=str(instance_id), instance_id=instance_id), task=str(task_id))
+            page.task_form(None, task=None)
 
         assert render_page(db, "withheld", users.user("anna").user.id).blocks == []
 

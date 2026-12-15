@@ -108,10 +108,10 @@ def acme_expenses_page(page: Page) -> None:
         selectable=True,
         sort="created_at.desc",
     )
-    course(page, source="acme_expenses", params=params, instance=selected, title="Course")
+    course(page, selected, title="Course")
 ```
 
-The function runs every time the page is asked for. Its argument is typed as `Page`, so an editor offers the blocks and their arguments. `page.select` returns the chosen status, and the table gets it as a parameter of its source. `page.table` returns the key of the selected record. `course` shows the course of that workflow instance, and nothing while no record is selected.
+The function runs every time the page is asked for. Its argument is typed as `Page`, so an editor offers the blocks and their arguments. `page.select` returns the chosen status, and the table gets it as a parameter of its source. `page.table` returns the selected record. `course` shows the course of its workflow instance, and nothing while no record is selected.
 
 To start a workflow without a record, add a button: `page.start_workflow("ExpenseApproval", label="Enter an expense")`. Only users who may start the workflow see it.
 

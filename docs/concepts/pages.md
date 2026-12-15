@@ -12,7 +12,7 @@ All data on a page comes from [data sources](data-sources.md). A page names the 
 
 1. The browser asks for the page and sends the values from the address of the page.
 2. The engine checks that the user may open the page.
-3. The engine runs the page function. Each input returns its current value, each table widget the key of its selected record. The function uses these values for the blocks that follow.
+3. The engine runs the page function. Each input returns its current value, each table widget its selected record. The function uses these values for the blocks that follow.
 4. The engine answers with the list of blocks.
 5. The browser draws the blocks. A table widget, a key figure and a chart then ask for their data in requests of their own.
 
@@ -33,7 +33,7 @@ Because the state is in the address, a reload keeps the view, and a link opens t
 | Paragraph | A text for the reader, such as a hint or an explanation. | Nothing. |
 | Expander | A section the user opens and closes, with the blocks inside it. | The section to put blocks into. |
 | Columns | Blocks side by side. Where the window is too narrow they follow one another. | The columns to put blocks into. |
-| Table widget | The records of a data source, with paging, sorting, search and column filters. A record shows the follow-up workflows it offers. | The key of the selected record, or nothing. |
+| Table widget | The records of a data source, with paging, sorting, search and column filters. A record shows the follow-up workflows it offers. | The selected record, or nothing. |
 | Key figure | One number over the records of a data source: their count, or the sum or the average of a field. | Nothing. |
 | Chart | One value per group of records: bars for the values of a field, columns or a line for days, weeks, months or years. | Nothing. |
 | Timeline | A list of things that happened, each with a title, a person, a state and its times. | Nothing. |
@@ -50,6 +50,8 @@ Tabs are an input. The page function gets the selected tab and calls the blocks 
 
 A [key figure](../glossary.md#key-figure) and a [chart](../glossary.md#chart) show an [aggregate](data-sources.md#aggregates) of a data source. They take the parameters of the source as a table widget does, so an input can narrow all of them at once.
 
+A table widget, a key figure or a chart that names a field or a parameter which its data source does not declare is a mistake in the page. The page is not shown, and the error names the page, the block and what does not fit.
+
 An input takes its value from the address of the page.
 
 | Case | Behaviour |
@@ -63,7 +65,7 @@ An input takes its value from the address of the page.
 
 Days are counted in one time zone for all users, so that everyone sees the same figures. A page with a date input or a chart over time names that zone below its blocks.
 
-The [course](../glossary.md#course) of a workflow instance is a component: a function that the engine ships and that calls the timeline block. A page calls it with a data source and the id of a workflow instance. Where the data source grants access to task data, each completed user task in the course opens its form. Without an instance that the source delivers to the user, the course shows nothing. The page can name a text that stands under the title of the course instead (`empty`), for example while no record is selected.
+The [course](../glossary.md#course) of a workflow instance is a component: a function that the engine ships and that calls the timeline block. A page calls it with the selected record of a table widget. The data source of that table names the workflow instance each record belongs to. Where the data source grants access to task data, each completed user task in the course opens its form. While no record is selected, or the selected record has no workflow instance, the course shows nothing. The page can name a text that stands under the title of the course instead (`empty`), for example while no record is selected.
 
 The stored form determines which submitted fields are visible. If a choice label is unavailable, the form shows the stored value.
 
@@ -105,6 +107,7 @@ The roles of a page decide who may open it. The data sources decide which record
 | A delegate took over or completed a task in the course. | The course names the delegate and the user they acted for. |
 | The course is asked for a workflow instance that the source does not deliver to this user. | Nothing is shown. |
 | The course is asked for an instance of a workflow that the source does not declare. | Nothing is shown. |
+| The course is asked for a record of a source that names no workflow instance for its records. | The page is not shown. The error names the source. |
 | The page function changes the user it receives. | The change is not stored. |
 | A form is asked for through a source that does not grant access to task data. | The answer is "not found". The course shows no way to open forms. |
 | A form is asked for a task that is not completed, is no user task or belongs to another workflow instance. | The answer is "not found". |

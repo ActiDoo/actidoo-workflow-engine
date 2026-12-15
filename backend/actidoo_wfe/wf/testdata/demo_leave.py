@@ -114,8 +114,7 @@ def _requests_page(page: Page):
         sort="submitted_on.desc",
         title="",
     )
-    if chosen:
-        page.submitted_forms(source="demo_my_leave", instance=chosen)
+    page.submitted_forms(chosen)
 
 
 def _report_page(page: Page):

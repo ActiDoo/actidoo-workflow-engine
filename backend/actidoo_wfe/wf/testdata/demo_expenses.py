@@ -404,19 +404,18 @@ def _expense_records_page(page: Page) -> None:
         columns.insert(1, "filed_by")
     current = page.table(
         "records", source=EXPENSES, params=params, columns=columns,
-        sort="created_at.desc", selectable="detail", export=True, title="",
+        sort="created_at.desc", selectable=True, selection_view="detail", export=True, title="",
     )
     if current:
-        page.current_record(source=EXPENSES, record=current, fields=["trip_start", "trip_end", "amount", "status", "description"])
-        history = {"expense_id": current}
+        page.current_record(current, fields=["trip_start", "trip_end", "amount", "status", "description"])
+        history = {"expense_id": current.key}
         page.table("items", source="demo_trip_items", params=history, title="Expenses", search=False, sort="position.asc",
                    columns=["expense_date", "category", "title", "amount", "receipt"])
         submission = page.table(
             "history", source=SOURCE, params=history, title="Submission history",
             columns=["kind", "submitted_at", "amount", "reason"], sort="version.desc", selectable=True, search=False,
         )
-        if submission:
-            page.submitted_forms(source=SOURCE, params=history, instance=submission, title="Submitted form")
+        page.submitted_forms(submission, title="Submitted form")
 
 
 def _expense_figures(page: Page) -> None:

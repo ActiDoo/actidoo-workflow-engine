@@ -10,7 +10,7 @@ import logging
 import re
 import sys
 import uuid
-from collections.abc import Callable, Mapping, Sequence
+from collections.abc import Callable, Iterable, Mapping, Sequence
 from dataclasses import dataclass, field, replace
 from typing import Literal
 
@@ -19,7 +19,7 @@ from sqlalchemy.orm import Session
 from actidoo_wfe.i18n import is_catalog_registered, translate_label
 from actidoo_wfe.venusian_scan import register_on_scan
 from actidoo_wfe.wf.exceptions import DataSourceNotFoundError, PageDefinitionError, PageNotFoundError
-from actidoo_wfe.wf.service_data_sources import data_source_registry, has_record, source_course
+from actidoo_wfe.wf.service_data_sources import data_source_registry, find_record, source_course
 from actidoo_wfe.wf.service_workflow import can_load_workflow, get_allowed_workflow_names_to_start, get_workflow_title_cached
 from actidoo_wfe.wf.types import (
     Block,
@@ -108,8 +108,7 @@ def register_page(
         def open_orders(page):
             status = page.select("status", label="Status", options=[("", "All"), ("running", "Running")])
             selected = page.table("orders", source="open_orders", params={"status": status or None}, selectable=True)
-            if selected:
-                course(page, source="open_orders", instance=selected)
+            course(page, selected)
 
     The function describes the page by calling blocks on ``page``. It runs again
     whenever an input changes. ``roles`` name who may open the page: a user needs
@@ -301,12 +300,26 @@ class Column:
         self._page._open.pop()
 
 
+@dataclass(frozen=True)
+class Selection:
+    """The record the user selected in a table, with the source and the parameters that deliver it.
+
+    ``key`` is the key of the record. ``instance_id`` is the workflow instance
+    the record belongs to, for a source that names an ``instance_key``.
+    """
+
+    source: str
+    params: dict
+    key: str
+    instance_id: uuid.UUID | None = None
+
+
 class Page:
     """What a page function works with: who asks, and the blocks to call.
 
-    An input returns its current value, a table the key of its selected record.
-    Both come from the address of the page, so the function runs again with
-    every change and keeps no state of its own.
+    An input returns its current value, a table its selected record. Both come
+    from the address of the page, so the function runs again with every change
+    and keeps no state of its own.
     """
 
     def __init__(self, *, descriptor: PageDescriptor, user: UserRepresentation, db: Session, values: Mapping[str, str]) -> None:
@@ -387,13 +400,14 @@ class Page:
         source: str,
         params: dict | None = None,
         columns: Sequence[str] | None = None,
-        selectable: bool | Literal["detail"] = False,
+        selectable: bool = False,
+        selection_view: Literal["inline", "detail"] = "inline",
         search: bool = True,
         page_size: int = 20,
         sort: str | None = None,
         title: str | None = None,
         export: bool = False,
-    ) -> str | None:
+    ) -> Selection | None:
         """A table of the records of a data source, with paging, sorting and search.
 
         The table stands under the label of its source. ``title`` replaces the
@@ -402,24 +416,37 @@ class Page:
         ``columns`` name the fields to show; without them the table shows every
         field of the source. ``sort`` is the order while the user has not chosen
         one, such as ``"created_at.desc"``. With ``selectable`` the user can pick
-        a record, and the table returns its key - only if the source delivers
-        that record to this user. With ``selectable="detail"`` opening a row
-        replaces the table with a link back to the list. With ``export`` the user can download the
+        a record, and the table returns it as a ``Selection`` - only if the
+        source delivers that record to this user. The selected row stays in the
+        table; with ``selection_view="detail"`` it replaces the table, with a
+        link back to the list. With ``export`` the user can download the
         records as CSV: all of them that match the search and the filters, with
         every field of the source.
         """
         self._claim(key)
-        self._require_source(source)
-        if not 1 <= page_size <= _MAX_PAGE_SIZE:
-            raise PageDefinitionError(f"Page '{self._descriptor.name}': table '{key}' needs a page size between 1 and {_MAX_PAGE_SIZE}.")
+        block = f"table '{key}'"
         params = dict(params or {})
+        self._require_source(block, source, params, fields=columns or ())
+        if not 1 <= page_size <= _MAX_PAGE_SIZE:
+            raise PageDefinitionError(f"Page '{self._descriptor.name}': {block} needs a page size between 1 and {_MAX_PAGE_SIZE}.")
+        if selection_view not in ("inline", "detail") or (selection_view == "detail" and not selectable):
+            raise PageDefinitionError(f"Page '{self._descriptor.name}': {block} shows a selection 'inline' or as 'detail', and only if it is selectable.")
+        if sort is not None:
+            field, _, direction = sort.rpartition(".")
+            if direction not in ("asc", "desc"):
+                raise PageDefinitionError(f"Page '{self._descriptor.name}': {block} sorts by a field and a direction, such as 'created_at.desc', not by '{sort}'.")
+            self._require_source(block, source, params, values=[field])
+        descriptor = data_source_registry.get(source)
         if title is None:
-            title = data_source_registry.get(source).translated_label(self.locale)
+            title = descriptor.translated_label(self.locale)
         elif title:
             title = self._label(title)
-        selected = self._values.get(key) if selectable else None
-        if selected and not has_record(db=self._db, user=self.user, source_name=source, params=params, key=selected):
-            selected = None
+        selection = None
+        chosen = self._values.get(key) if selectable else None
+        record = find_record(db=self._db, user=self.user, source_name=source, params=params, key=chosen) if chosen else None
+        if record is not None:
+            instance = record._mapping[descriptor.instance_key] if descriptor.instance_key else None
+            selection = Selection(source=source, params=dict(params), key=str(record._mapping[descriptor.key]), instance_id=_uuid(instance))
         self._add(
             TableBlock(
                 key=key,
@@ -427,22 +454,25 @@ class Page:
                 source=source,
                 params=params,
                 columns=list(columns) if columns is not None else None,
-                selectable=selectable,
+                selectable="detail" if selectable and selection_view == "detail" else selectable,
                 search=search,
                 page_size=page_size,
                 sort=sort,
-                selected=selected or None,
+                selected=selection.key if selection else None,
                 export=export,
             ),
         )
-        return selected or None
+        return selection
 
-    def current_record(self, *, source: str, record: str, params: dict | None = None, fields: Sequence[str] | None = None) -> None:
-        """Display a model record with its current fields, files and available actions."""
-        self._require_source(source)
-        if data_source_registry.get(source).model is None:
+    def current_record(self, selection: Selection, *, fields: Sequence[str] | None = None) -> None:
+        """The selected record of a data model as it is now: its fields, its files and the actions it offers.
+
+        ``fields`` name the fields to show; without them every field of the source.
+        """
+        self._require_source("current_record", selection.source, selection.params, fields=fields or ())
+        if data_source_registry.get(selection.source).model is None:
             raise PageDefinitionError(f"Page '{self._descriptor.name}': current_record requires a model-backed source.")
-        self._add(CurrentRecordBlock(source=source, record=record, params=dict(params or {}), fields=list(fields) if fields is not None else None))
+        self._add(CurrentRecordBlock(source=selection.source, record=selection.key, params=dict(selection.params), fields=list(fields) if fields is not None else None))
 
     def key_figure(self, *, label: str, source: str, params: dict | None = None, measure: str = "count", field: str | None = None) -> None:
         """One number over the records of a data source.
@@ -451,9 +481,10 @@ class Page:
         of the declared field ``field``. The number is shown as that field is,
         for example as an amount of money.
         """
-        self._require_source(source)
+        params = dict(params or {})
+        self._require_source(f"key figure '{label}'", source, params, values=[field] if field else ())
         self._require_measure(measure, field)
-        self._add(KeyFigureBlock(label=self._label(label), source=source, params=dict(params or {}), measure=measure, field=field))
+        self._add(KeyFigureBlock(label=self._label(label), source=source, params=params, measure=measure, field=field))
 
     def chart(
         self,
@@ -475,7 +506,8 @@ class Page:
         are as for ``key_figure``. ``kind`` is ``bar``, or ``line`` for a line
         through spans of time.
         """
-        self._require_source(source)
+        params = dict(params or {})
+        self._require_source(f"chart '{title}'" if title else "a chart", source, params, values=[group_by, *([field] if field else ())])
         self._require_measure(measure, field)
         if kind not in _CHART_KINDS or (bucket is not None and bucket not in _BUCKETS):
             raise PageDefinitionError(f"Page '{self._descriptor.name}': a chart is one of {_CHART_KINDS}, and its bucket one of {_BUCKETS}.")
@@ -486,7 +518,7 @@ class Page:
                 title=self._label(title) if title else None,
                 kind=kind,
                 source=source,
-                params=dict(params or {}),
+                params=params,
                 measure=measure,
                 field=field,
                 group_by=group_by,
@@ -528,7 +560,7 @@ class Page:
             with table:
                 selected = page.table("claims", source="claims", selectable=True)
             with detail:
-                course(page, source="claims", instance=selected)
+                course(page, selected)
 
         Where the window is too narrow for them, the columns follow one another.
         """
@@ -543,42 +575,29 @@ class Page:
         """A list of things that happened, in the given order. ``empty`` stands in their place while there are none."""
         self._add(TimelineBlock(title=self._label(title) if title else None, items=list(items), empty=self._label(empty) if empty else None))
 
-    def task_form(self, *, source: str, instance: str | uuid.UUID | None, task: str | uuid.UUID | None, params: dict | None = None, title: str | None = None) -> None:
+    def task_form(self, selection: Selection | None, *, task: str | uuid.UUID | None, title: str | None = None) -> None:
         """The form of a completed user task, as it was submitted, for reading only.
 
-        ``instance`` is the id of the workflow instance and ``task`` the id of the
-        user task. Nothing is shown unless ``source`` grants access to task data,
-        delivers that instance to the user with ``params``, and the task is a
-        completed user task of it.
+        ``task`` is the id of a user task of the workflow instance of the selected
+        record. Nothing is shown unless the source of the selection grants access
+        to task data and the task is a completed user task of that instance.
         """
-        self._require_source(source)
-        params = dict(params or {})
-        instance_id, task_id = _uuid(instance), _uuid(task)
-        if instance_id is None or task_id is None:
-            return
-        course = self._course(source, params, instance_id)
+        task_id = _uuid(task)
+        course = self._course(selection)
         if course is None or task_id not in course.form_tasks:
             return
-        self._add(
-            TaskFormBlock(
-                title=self._label(title) if title else None,
-                form=TaskFormReference(source=source, params=params, instance=str(instance_id), task=str(task_id)),
-            ),
-        )
+        self._add(TaskFormBlock(title=self._label(title) if title else None, form=_form_reference(selection, task_id)))
 
-    def submitted_forms(self, *, source: str, instance: str | uuid.UUID, params: dict | None = None, title: str | None = None) -> None:
-        """Show the completed user forms the source grants for this instance."""
-        self._require_source(source)
-        params = dict(params or {})
-        instance_id = _uuid(instance)
-        instance_course = self._course(source, params, instance_id) if instance_id else None
+    def submitted_forms(self, selection: Selection | None, *, title: str | None = None) -> None:
+        """The forms submitted for the workflow instance of the selected record, in the order of its tasks.
+
+        Nothing is shown unless the source of the selection grants access to task data.
+        """
+        instance_course = self._course(selection)
         if instance_course:
             for step in instance_course.steps:
                 if step.task_id in instance_course.form_tasks:
-                    self._add(TaskFormBlock(
-                        title=self._label(title) if title else step.title,
-                        form=TaskFormReference(source=source, params=params, instance=str(instance_id), task=str(step.task_id)),
-                    ))
+                    self._add(TaskFormBlock(title=self._label(title) if title else step.title, form=_form_reference(selection, step.task_id)))
 
     def start_workflow(self, workflow: str, *, label: str | None = None) -> None:
         """A button that starts a workflow and opens its first task.
@@ -590,8 +609,16 @@ class Page:
             return
         self._add(StartWorkflowBlock(workflow=workflow, label=self._label(label) if label else get_workflow_title_cached(workflow, self.locale)))
 
-    def _course(self, source: str, params: dict, instance_id: uuid.UUID) -> InstanceCourse | None:
-        return source_course(db=self._db, user=self.user, source_name=source, params=params, instance_id=instance_id)
+    def _course(self, selection: Selection | None) -> InstanceCourse | None:
+        """The course of the workflow instance of the selected record, if it has one."""
+        if selection is None:
+            return None
+        self._require_source("the selection", selection.source, selection.params)
+        if data_source_registry.get(selection.source).instance_key is None:
+            raise PageDefinitionError(f"Page '{self._descriptor.name}': the data source '{selection.source}' names no instance_key, so its records have no workflow instance.")
+        if selection.instance_id is None:
+            return None
+        return source_course(db=self._db, user=self.user, source_name=selection.source, params=selection.params, instance_id=selection.instance_id)
 
     def _add(self, block: Block) -> None:
         self._open[-1].append(block)
@@ -623,9 +650,26 @@ class Page:
             raise PageDefinitionError(f"Page '{self._descriptor.name}': the key '{key}' is used twice.")
         self._keys.add(key)
 
-    def _require_source(self, source: str) -> None:
+    def _require_source(self, block: str, source: str, params: dict, *, fields: Iterable[str] = (), values: Iterable[str] = ()) -> None:
+        """The page declares the source, and the source knows what the block names.
+
+        ``fields`` are shown, ``values`` are sorted, grouped or measured by, which a file cannot be.
+        """
+        page = self._descriptor.name
         if source not in self._descriptor.sources:
-            raise PageDefinitionError(f"Page '{self._descriptor.name}' does not declare the data source '{source}'.")
+            raise PageDefinitionError(f"Page '{page}' does not declare the data source '{source}'.")
+        descriptor = data_source_registry.get(source)
+        for name in params:
+            if name not in descriptor.parameters.model_fields:
+                raise PageDefinitionError(f"Page '{page}': {block} passes '{name}', which is no parameter of the data source '{source}'.")
+        declared = {field.name: field.type for field in descriptor.fields}
+        values = list(values)
+        for name in [*fields, *values]:
+            if name not in declared:
+                raise PageDefinitionError(f"Page '{page}': {block} names '{name}', which is no field of the data source '{source}'.")
+        for name in values:
+            if declared[name] == "file":
+                raise PageDefinitionError(f"Page '{page}': {block} cannot sort, group or measure by the file field '{name}' of the data source '{source}'.")
 
 
 def _uuid(value: str | uuid.UUID | None) -> uuid.UUID | None:
@@ -633,6 +677,10 @@ def _uuid(value: str | uuid.UUID | None) -> uuid.UUID | None:
         return value if isinstance(value, uuid.UUID) else uuid.UUID(value)
     except (TypeError, ValueError):
         return None
+
+
+def _form_reference(selection: Selection, task_id: uuid.UUID) -> TaskFormReference:
+    return TaskFormReference(source=selection.source, params=selection.params, instance=str(selection.instance_id), task=str(task_id))
 
 
 def record_overview(page: Page, *, source: str, key: str = "records", columns: Sequence[str] | None = None) -> None:
@@ -643,27 +691,23 @@ def record_overview(page: Page, *, source: str, key: str = "records", columns: S
     name the fields the table shows; the opened record and the export show every
     field of the source.
     """
-    page._require_source(source)
+    page._require_source("record_overview", source, {})
     if data_source_registry.get(source).model is None:
         raise PageDefinitionError(f"Page '{page._descriptor.name}': record_overview needs a data source that delivers the records of a data model, and '{source}' names none.")
     page.table(key, source=source, columns=columns, title="", export=True)
 
 
-def course(page: Page, *, source: str, instance: str | uuid.UUID | None, params: dict | None = None, title: str | None = None, empty: str | None = None) -> None:
-    """Shows the course of a workflow instance: the user tasks it reached, who worked on each and when.
+def course(page: Page, selection: Selection | None, *, title: str | None = None, empty: str | None = None) -> None:
+    """Shows the course of the workflow instance of a selected record: the user tasks it reached, who worked on each and when.
 
-    ``instance`` is the id of the workflow instance, for example the selected
-    record of a table whose source uses the instance id as its key. Nothing is
-    shown unless ``source`` delivers that instance to the user with ``params``;
-    with ``empty`` that text is shown instead, for example while no record is
-    selected.
+    ``selection`` is what a selectable table returned. Its source names the
+    workflow instance of a record with ``instance_key``. While no record is
+    selected, or the record has no instance, nothing is shown; with ``empty``
+    that text is shown instead.
     Where the source grants access to task data, a completed user task opens as
     a read-only form.
     """
-    page._require_source(source)
-    params = dict(params or {})
-    instance_id = _uuid(instance)
-    instance_course = page._course(source, params, instance_id) if instance_id is not None else None
+    instance_course = page._course(selection)
     if instance_course is None:
         if empty:
             page.timeline([], title=title, empty=empty)
@@ -682,7 +726,7 @@ def course(page: Page, *, source: str, instance: str | uuid.UUID | None, params:
                 state=step.status,
                 at=step.ready_at,
                 until=step.completed_at,
-                form=TaskFormReference(source=source, params=params, instance=str(instance_id), task=str(step.task_id)) if step.task_id in instance_course.form_tasks else None,
+                form=_form_reference(selection, step.task_id) if step.task_id in instance_course.form_tasks else None,
             )
         )
     page.timeline(items, title=title)

@@ -286,6 +286,8 @@ def test_a_changed_expense_counts_once_in_the_amounts(db_engine_ctx):
         detail = _page(db, claims, "editor", records=expense.key, history=str(change))
         current, = detail.of_type("current_record")
         assert current.record == expense.key and "trip_start" in current.fields
+        # The opened report replaces the list, and is read with what the list was read with.
+        assert (detail.block("records").selectable, current.params) == ("detail", {"own_only": False})
         correction, original = detail.records("history").ITEMS
         assert (original.data["kind"], original.data["amount"]) == ("CREATE", 42.5)
         assert (correction.data["kind"], correction.data["amount"], correction.data["reason"]) == ("UPDATE", 50, "Tip on the receipt")

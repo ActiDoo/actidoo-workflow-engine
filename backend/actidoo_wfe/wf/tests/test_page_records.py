@@ -166,7 +166,8 @@ def test_a_page_selects_and_measures_the_records_of_a_model_like_other_records(d
 
         @register_page(name="selecting", roles=["facility"], sources=["devices"])
         def selecting(page: Page) -> None:
-            selected["key"] = page.table("devices", source="devices", params={"site": "north"}, selectable=True)
+            chosen = page.table("devices", source="devices", params={"site": "north"}, selectable=True)
+            selected["key"] = chosen and chosen.key
 
         anna = users.user("anna").user.id
         # The address names the record by its id; what is no id, or no record of the source, selects nothing.
@@ -179,3 +180,7 @@ def test_a_page_selects_and_measures_the_records_of_a_model_like_other_records(d
         # A file field is no column of the records: nothing groups by it.
         with pytest.raises(DataSourceParameterError):
             service_application.get_page_aggregate(db=db, user_id=anna, page_name="inventory", source_name="devices", params={}, measure="count", group_by="manual")
+        # A table shows it, and a page that sorts by it is told so.
+        register_page(name="by_manual", roles=["facility"], sources=["devices"])(lambda page: page.table("devices", source="devices", columns=["title", "manual"], sort="manual.asc"))
+        with pytest.raises(PageDefinitionError, match="cannot sort, group or measure by the file field 'manual'"):
+            render_page(db, "by_manual", anna)
