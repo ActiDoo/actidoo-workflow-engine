@@ -39,12 +39,12 @@ export interface DataActionSchema {
   target: string;
 }
 
-export interface DataModelSchema {
+export interface SourceSchema {
   name: string;
-  // Human-readable model label (falls back to ``name`` when not declared).
+  // Human-readable label of the source (falls back to ``name`` when not declared).
   label?: string | null;
   fields: DataFieldSchema[];
-  // Whether the model declares follow-up actions — stable per model.
+  // Whether the source declares follow-up actions — stable per source.
   has_actions?: boolean | null;
 }
 
@@ -58,7 +58,7 @@ export interface DataRow {
 export interface DataRowsResponse {
   ITEMS: DataRow[];
   COUNT: number;
-  model: DataModelSchema;
+  model: SourceSchema;
   // Present on a page's model-backed source, for record history and file links.
   data_model?: string | null;
   // The projections a data source reads, each with how current it is: rebuilding,
@@ -76,7 +76,7 @@ export interface DataVersionEntry {
 
 export interface DataVersionChainResponse {
   versions: DataVersionEntry[];
-  model: DataModelSchema;
+  model: SourceSchema;
   // Follow-up workflows available on the current (head) version for this user.
   actions: DataActionSchema[];
 }

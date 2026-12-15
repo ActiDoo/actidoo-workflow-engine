@@ -583,7 +583,7 @@ class ActionSchema(BaseModel):
     target: str
 
 
-class DataModelSchema(BaseModel):
+class SourceSchema(BaseModel):
     """The description of the records of a data source: its name, label and fields."""
 
     model_config = ConfigDict(from_attributes=True)
@@ -613,7 +613,7 @@ class RowResponse(BaseModel):
 class RecordsResponse(PaginatedDataSchema[RowResponse]):
     """One page of the records of a data source (``ITEMS``/``COUNT``), with their description."""
 
-    model: DataModelSchema
+    model: SourceSchema
     # How current the projections are that the source reads.
     projections: list[ProjectionFreshness] = Field(default_factory=list)
     # The data model whose records the source delivers. Such records open with their versions and files.
@@ -663,7 +663,7 @@ class VersionChainResponse(BaseModel):
     model_config = ConfigDict(from_attributes=True)
 
     versions: list[VersionEntry]
-    model: DataModelSchema
+    model: SourceSchema
     # Follow-up workflows available on the current (head) version for this user —
     # the detail page offers them just like the table does per row.
     actions: list[ActionSchema] = []

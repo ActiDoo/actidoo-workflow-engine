@@ -81,6 +81,9 @@ def test_a_page_gives_the_versions_and_the_files_of_a_record(db_engine_ctx):
             (1, "Lift v1", "manual-1.pdf"),
             (2, "Lift v2", "manual-2.pdf"),
         ]
+        # In both answers "model" describes the source; "data_model" names the model whose records it delivers.
+        records = _get(users, "anna", "pages_list_records").json()
+        assert (records["model"]["name"], records["data_model"], versions.json()["model"]["name"]) == ("devices", "Device", "devices")
 
         # The browser opens a file by navigation, without the version header.
         file = _get(users, "anna", "pages_download_record_attachment", client_version=None, key=str(device), version=1, file_hash=f"{device}-1")

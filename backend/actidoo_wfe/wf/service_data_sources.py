@@ -47,13 +47,13 @@ from actidoo_wfe.wf.types import (
     AggregateResponse,
     Bucket,
     CompletedForm,
-    DataModelSchema,
     DisplayType,
     FieldSchema,
     InstanceCourse,
     Measure,
     RecordsResponse,
     RowResponse,
+    SourceSchema,
     UserRepresentation,
     VersionChainResponse,
     VersionEntry,
@@ -615,10 +615,10 @@ def _value_labels(source: DataSourceDescriptor, field: FieldDef, locale: str | N
     return {value: translate_label(label, source.catalog, locale) for value, label in field.values.items()} if field.values else None
 
 
-def _schema(source: DataSourceDescriptor, columns: list[tuple[FieldDef, ColumnElement]], locale: str | None) -> DataModelSchema:
+def _schema(source: DataSourceDescriptor, columns: list[tuple[FieldDef, ColumnElement]], locale: str | None) -> SourceSchema:
     """The delivered fields in declared order. A file field has no column: it is not sorted or filtered."""
     delivered = {field.name: column for field, column in columns}
-    return DataModelSchema(
+    return SourceSchema(
         name=source.name,
         label=source.translated_label(locale) or source.name,
         fields=[
