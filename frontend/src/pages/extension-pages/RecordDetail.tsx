@@ -2,7 +2,6 @@
 // Copyright (c) 2025 ActiDoo GmbH
 
 import React, { useState } from 'react';
-import { createPortal } from 'react-dom';
 import { startRecordWorkflow } from '@/store/generic-data/actions';
 import { WeDataKey } from '@/store/generic-data/setup';
 import { useSelectUiLoading } from '@/store/ui/selectors';
@@ -12,7 +11,6 @@ import {
   BusyIndicator,
   Button,
   ButtonDesign,
-  Dialog,
   Link,
   List,
   MessageStrip,
@@ -25,6 +23,7 @@ import { PcDynamicPage } from '@/ui5-components';
 import { usePagesQuery } from '@/pages/extension-pages/usePagesQuery';
 import { type DataVersionChainResponse, type DataActionSchema } from '@/models/dataViewer';
 import type { CurrentRecordBlock } from '@/models/pages';
+import { ConfirmRecordActionDialog } from '@/pages/data/ConfirmRecordActionDialog';
 import { FormatFieldCtx, formatFieldValue } from '@/pages/data/formatFieldValue';
 import { pageSourcePath, recordApiPath, recordFileUrl } from '@/services/ApiService';
 import { useTranslation } from '@/i18n';
@@ -126,7 +125,7 @@ const RecordVersions: React.FC<{
   });
 
   const confirmAction = (): void => {
-    if (pendingAction && !actionLoading) {
+    if (pendingAction) {
       dispatch(startRecordWorkflow(sourcePath, recordId, pendingAction.key, sourceParams));
     }
   };
@@ -243,40 +242,14 @@ const RecordVersions: React.FC<{
         </div>
       )}
 
-      {createPortal(
-        <Dialog
-          open={!!pendingAction}
-          headerText={t('data.confirmStartHeader')}
-          // UI5 closes itself on ESC; sync the React state or reopening is a no-op.
-          onAfterClose={() => {
-            setPendingAction(null);
-          }}>
-          <div className="flex flex-col gap-4 p-2">
-            <Text>{t('data.confirmStartText', { label: pendingAction?.label ?? '' })}</Text>
-            <div className="flex justify-end gap-2">
-              <Button
-                design={ButtonDesign.Transparent}
-                disabled={actionLoading}
-                onClick={() => {
-                  setPendingAction(null);
-                }}>
-                {t('data.cancel')}
-              </Button>
-              <BusyIndicator active={!!actionLoading} delay={0}>
-                <Button
-                  design={ButtonDesign.Emphasized}
-                  disabled={!!actionLoading}
-                  onClick={() => {
-                    confirmAction();
-                  }}>
-                  {t('data.start')}
-                </Button>
-              </BusyIndicator>
-            </div>
-          </div>
-        </Dialog>,
-        document.body
-      )}
+      <ConfirmRecordActionDialog
+        action={pendingAction}
+        busy={!!actionLoading}
+        onConfirm={confirmAction}
+        onClose={() => {
+          setPendingAction(null);
+        }}
+      />
     </>
   );
   if (current) {

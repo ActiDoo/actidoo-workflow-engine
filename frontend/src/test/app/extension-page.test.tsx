@@ -607,6 +607,12 @@ describe('A page that an extension defines', () => {
           })),
         };
       },
+      // The view of a record offers what its row offers.
+      versions: (_source, id) => ({
+        model: { name: 'orders', fields: [] },
+        versions: [{ data: { version: 1, title: id }, created_at: null, action: null }],
+        actions: [{ key: 'ship', label: 'Ship', target: 'Shipping' }],
+      }),
       act: (key, action) => (action === 'ship' ? `shipping-of-${key}` : undefined),
     };
 
@@ -716,6 +722,50 @@ describe('A page that an extension defines', () => {
         }),
       ]);
     });
+
+    it.each([
+      ['a row of the table', '/pages/orders'],
+      ['the view of a record', '/pages/orders/records/orders/order-01'],
+    ])(
+      'asks again after the confirmation was closed, and starts one workflow on a double click, from %s',
+      async (_view, path) => {
+        // The start is not answered before the second click.
+        let answer = (): void => {};
+        const answered = new Promise<void>(resolve => {
+          answer = resolve;
+        });
+        useFakeBackend(async call => {
+          const result = bff.handle(call);
+          if (call.url.endsWith('/actions/ship')) await answered;
+          return result;
+        });
+        renderApp(
+          [...routes, route('/pages/:pageName/records/:sourceName/:recordId', <RecordDetail />)],
+          path
+        );
+        const ship = page.getByRole('button', { name: 'Ship', exact: true }).first();
+        const question = page.getByText('Start the follow-up workflow "Ship" for this record?');
+        const starts = () => bff.callsTo('user/pages/orders/sources/orders/actions/ship');
+
+        await ship.click();
+        await expect.element(question).toBeVisible();
+        await page.getByRole('button', { name: 'Cancel', exact: true }).click();
+        await expect.element(question).not.toBeInTheDocument();
+
+        await ship.click();
+        await expect.element(question).toBeVisible();
+        await userEvent.keyboard('{Escape}');
+        await expect.element(question).not.toBeInTheDocument();
+        expect(starts()).toHaveLength(0);
+
+        await ship.click();
+        await expect.element(question).toBeVisible();
+        await page.getByRole('button', { name: 'Start', exact: true }).dblClick();
+
+        expect(starts()).toHaveLength(1);
+        answer();
+      }
+    );
 
     it('starts a workflow with the button of the page', async () => {
       renderApp(routes, '/pages/orders');

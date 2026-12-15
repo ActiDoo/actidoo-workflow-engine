@@ -3,18 +3,10 @@
 
 import React, { useState } from 'react';
 import { createPortal } from 'react-dom';
-import {
-  BusyIndicator,
-  Button,
-  ButtonDesign,
-  Dialog,
-  Menu,
-  MenuItem,
-  Text,
-} from '@ui5/webcomponents-react';
-import { useTranslation } from '@/i18n';
+import { Menu, MenuItem } from '@ui5/webcomponents-react';
 import { DataActionSchema } from '@/models/dataViewer';
 import { type DataColumnOptions } from '@/pages/data/buildDataColumns';
+import { ConfirmRecordActionDialog } from '@/pages/data/ConfirmRecordActionDialog';
 
 type Row = Record<string, unknown>;
 
@@ -52,7 +44,6 @@ export const useRowActions = (
   start: (row: Row, action: DataActionSchema) => void,
   starting: boolean
 ): RowActions => {
-  const { t } = useTranslation();
   const [pendingAction, setPendingAction] = useState<PendingAction | null>(null);
   const [actionMenu, setActionMenu] = useState<OpenActionMenu | null>(null);
 
@@ -110,40 +101,16 @@ export const useRowActions = (
           </Menu>,
           document.body
         )}
-      {createPortal(
-        <Dialog
-          open={!!pendingAction}
-          headerText={t('data.confirmStartHeader')}
-          // UI5 closes itself on ESC; sync the React state or reopening is a no-op.
-          onAfterClose={() => {
-            setPendingAction(null);
-          }}>
-          <div className="flex flex-col gap-4 p-2">
-            <Text>{t('data.confirmStartText', { label: pendingAction?.action.label ?? '' })}</Text>
-            <div className="flex justify-end gap-2">
-              <Button
-                design={ButtonDesign.Transparent}
-                disabled={starting}
-                onClick={() => {
-                  setPendingAction(null);
-                }}>
-                {t('data.cancel')}
-              </Button>
-              <BusyIndicator active={starting} delay={0}>
-                <Button
-                  design={ButtonDesign.Emphasized}
-                  disabled={starting}
-                  onClick={() => {
-                    if (pendingAction && !starting) start(pendingAction.row, pendingAction.action);
-                  }}>
-                  {t('data.start')}
-                </Button>
-              </BusyIndicator>
-            </div>
-          </div>
-        </Dialog>,
-        document.body
-      )}
+      <ConfirmRecordActionDialog
+        action={pendingAction?.action ?? null}
+        busy={starting}
+        onConfirm={() => {
+          if (pendingAction) start(pendingAction.row, pendingAction.action);
+        }}
+        onClose={() => {
+          setPendingAction(null);
+        }}
+      />
     </>
   );
 
