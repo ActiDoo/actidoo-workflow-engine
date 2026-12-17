@@ -11,6 +11,10 @@ msgctxt "RequestLeave.userTask"
 msgid "Request leave"
 msgstr "Urlaub beantragen"
 
+msgctxt "RecordLeave.serviceTask"
+msgid "Record leave request"
+msgstr "Urlaubsantrag speichern"
+
 msgctxt "ReviewLeave.userTask"
 msgid "Review leave request"
 msgstr "Urlaubsantrag prüfen"

@@ -9,9 +9,7 @@ local development and the test suite; they are activated only when
 ``settings.show_test_workflows`` is on and are **excluded from the production
 wheel** (see ``[tool.setuptools.packages.find].exclude`` in ``pyproject.toml``).
 
-NAMING CONSTRAINT: the venusian scan ignores any module whose dotted name
-contains the substring ``test_`` (``ignore=[re.compile("test_").search]`` in
-``fastapi.py`` / ``conftest.py``). This package must therefore never be renamed
-to anything containing ``test_`` (e.g. ``test_data``) — it would be silently
-skipped and nothing here would register.
+Demo modules check ``settings.show_test_workflows`` before registering their
+declarations. Keep ``test_`` out of their names because Venusian skips test
+modules.
 """

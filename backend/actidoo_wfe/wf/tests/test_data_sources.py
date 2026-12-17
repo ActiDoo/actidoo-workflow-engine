@@ -14,14 +14,15 @@ from starlette.datastructures import QueryParams
 
 from actidoo_wfe import i18n
 from actidoo_wfe.database import SessionLocal, SessionMaker
+from actidoo_wfe.venusian_scan import scan_modules
 from actidoo_wfe.wf import repository, service_application, service_data_sources
 from actidoo_wfe.wf.bff import tables
 from actidoo_wfe.wf.cli_i18n import catalog_messages
 from actidoo_wfe.wf.exceptions import DataSourceNotFoundError, DataSourceParameterError, DataSourceRecordNotFoundError, DataSourceResourceError
 from actidoo_wfe.wf.models import WorkflowInstance, WorkflowInstanceTask, WorkflowInstanceTaskRole, WorkflowUser, workflow_view_instances, workflow_view_user_tasks
 from actidoo_wfe.wf.service_data_sources import ActionDef, FieldDef, Resources, data_source_registry, register_data_source, requires_role
-from actidoo_wfe.wf.testdata.datamodels.demo_expense_model import register_demo_expense
-from actidoo_wfe.wf.tests.helpers.demo_trip import create_demo_tables, trip
+from actidoo_wfe.wf.testdata.datamodels import demo_expense_model
+from actidoo_wfe.wf.tests.helpers.demo_trip import trip
 from actidoo_wfe.wf.tests.helpers.workflow_dummy import WorkflowDummy
 
 if TYPE_CHECKING:
@@ -290,10 +291,9 @@ def test_the_filter_of_a_field_with_declared_values_takes_one_value_whole(db_eng
 
 
 def test_a_source_joins_the_data_models_it_declares(db_engine_ctx):
+    scan_modules(demo_expense_model)
     with db_engine_ctx():
         db = SessionLocal()
-        register_demo_expense()
-        create_demo_tables()
         workflow = WorkflowDummy(
             db_session=db,
             users_with_roles={"editor": ["wf-user", "demo-editor"]},
@@ -305,13 +305,19 @@ def test_a_source_joins_the_data_models_it_declares(db_engine_ctx):
         @register_data_source(
             name="claims",
             workflows=["TestFlowDemoExpenseCreate"],
-            data_models=["DemoExpense"],
+            data_models=["DemoTravelExpenseClaim", "DemoTravelExpenseClaimItem"],
             key="id",
             fields=[FieldDef("title"), FieldDef("amount", format="currency:EUR")],
         )
         def claims(src, user):
-            instances, expenses = src.workflow_instances, src.model("DemoExpense")
-            return select(instances.c.id, expenses.c.title, expenses.c.amount).join_from(instances, expenses, expenses.c.workflow_instance_id == instances.c.id)
+            instances, claims = src.workflow_instances, src.model("DemoTravelExpenseClaim")
+            items = src.model("DemoTravelExpenseClaimItem")
+            return (
+                select(instances.c.id, claims.c.title, func.sum(items.c.amount).label("amount"))
+                .join_from(instances, claims, claims.c.workflow_instance_id == instances.c.id)
+                .join_from(claims, items)
+                .group_by(instances.c.id, claims.c.title)
+            )
 
         response = _records(db, workflow, "editor", source="claims")
 
@@ -441,7 +447,7 @@ def _failing_source(build_query, **declared):
         (lambda src: select(workflow_view_instances.c.id), "reads 'workflow_view_instances'"),
         (lambda src: select(src.workflow_instances.c.id).where(text("1 = 1")), "SQL written as text"),
         (lambda src: text("SELECT id FROM workflow_users"), "must return a select"),
-        (lambda src: select(src.model("DemoExpense").c.id), "does not declare the data model 'DemoExpense'"),
+        (lambda src: select(src.model("DemoTravelExpenseClaim").c.id), "does not declare the data model 'DemoTravelExpenseClaim'"),
         (lambda src: select(src.workflow_instances.c.title), "no column 'id'"),
     ],
 )
@@ -456,11 +462,11 @@ def test_a_query_reading_something_undeclared_is_rejected(db_engine_ctx, build_q
 
 
 def test_the_workflow_views_need_declared_workflows(db_engine_ctx):
+    scan_modules(demo_expense_model)
     with db_engine_ctx():
         db = SessionLocal()
         users = _users(db)
-        register_demo_expense()
-        _failing_source(lambda src: select(src.workflow_instances.c.id), workflows=[], data_models=["DemoExpense"])
+        _failing_source(lambda src: select(src.workflow_instances.c.id), workflows=[], data_models=["DemoTravelExpenseClaim"])
 
         with pytest.raises(DataSourceResourceError, match="declares no workflows"):
             _records(db, users, "anna", source="failing")
@@ -682,7 +688,7 @@ def _query(src, user):
     [
         ({"name": "my source", "workflows": ["TestFlowBff"]}, "starts with a letter"),
         ({"name": "empty"}, "declare the workflows, the data models or the projections"),
-        ({"name": "orphan", "data_models": ["DemoExpense"], "instance_key": "id"}, "instance_key needs the workflows"),
+        ({"name": "orphan", "data_models": ["DemoTravelExpenseClaim"], "instance_key": "id"}, "instance_key needs the workflows"),
         ({"name": "forms", "workflows": ["TestFlowBff"], "task_data": True}, "task_data needs instance_key"),
         ({"name": "twice", "workflows": ["TestFlowBff"], "fields": [FieldDef("id"), FieldDef("id")]}, "declared twice"),
         ({"name": "file", "workflows": ["TestFlowBff"], "fields": [FieldDef("x", type="file")]}, "the file field 'x' needs the data model"),
@@ -782,9 +788,9 @@ def test_what_a_source_names_is_checked_once_everything_is_registered(tmp_path):
         catalog="nowhere",
         actions=[ActionDef(key="go", label="Go", target="Missing")],
     )(_query)
-    register_demo_expense()
+    scan_modules(demo_expense_model)
     i18n.register_catalog("known", tmp_path)
-    register_data_source(name="known", workflows=["TestFlowBff"], data_models=["DemoExpense"], key="id", fields=[], catalog="known")(_query)
+    register_data_source(name="known", workflows=["TestFlowBff"], data_models=["DemoTravelExpenseClaim"], key="id", fields=[], catalog="known")(_query)
 
     errors = data_source_registry.validate(workflow_exists=lambda name: name == "TestFlowBff")
 

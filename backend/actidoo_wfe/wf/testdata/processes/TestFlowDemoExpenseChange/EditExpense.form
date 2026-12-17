@@ -1,6 +1,22 @@
 {
   "components": [
     {
+      "type": "textfield",
+      "key": "source_id",
+      "id": "Field_source_id",
+      "label": "Report ID",
+      "layout": { "row": "Row_source" },
+      "disabled": true
+    },
+    {
+      "type": "number",
+      "key": "source_version",
+      "id": "Field_source_version",
+      "label": "Version being corrected",
+      "layout": { "row": "Row_source" },
+      "disabled": true
+    },
+    {
       "label": "Trip purpose",
       "type": "textfield",
       "layout": {

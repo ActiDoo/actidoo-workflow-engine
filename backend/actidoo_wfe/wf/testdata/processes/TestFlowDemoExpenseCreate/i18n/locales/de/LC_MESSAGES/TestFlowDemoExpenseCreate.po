@@ -19,57 +19,13 @@ msgstr ""
 "Content-Transfer-Encoding: 8bit\n"
 "Generated-By: Babel 2.17.0\n"
 
-msgctxt "category.label"
-msgid "Category"
-msgstr "Kategorie"
-
 msgctxt "description.label"
 msgid "Description"
 msgstr "Beschreibung"
 
-msgctxt "receipt.label"
-msgid "Receipt"
-msgstr "Beleg"
-
 msgctxt "EditorLane.lane"
 msgid "Editor"
 msgstr "Erfassung"
-
-msgctxt "amount.label"
-msgid "Receipt total (EUR)"
-msgstr "Belegbetrag (EUR)"
-
-msgctxt "amount.description"
-msgid ""
-"For an itemized receipt, enter its items below. Their amounts must add up"
-" to the receipt total."
-msgstr ""
-"Bei einem Sammelbeleg kannst du die Positionen unten einzeln erfassen. "
-"Ihre Summe muss dem Belegbetrag entsprechen."
-
-msgctxt "category.value.Food"
-msgid "Meals"
-msgstr "Verpflegung"
-
-msgctxt "category.value.Travel"
-msgid "Transport"
-msgstr "Fahrtkosten"
-
-msgctxt "category.value.Hotel"
-msgid "Lodging"
-msgstr "Übernachtung"
-
-msgctxt "category.value.Office"
-msgid "Office supplies"
-msgstr "Bürobedarf"
-
-msgctxt "category.value.Other"
-msgid "Other"
-msgstr "Sonstiges"
-
-msgctxt "other_category.label"
-msgid "Other category (optional)"
-msgstr "Andere Kategorie (optional)"
 
 msgctxt "title.label"
 msgid "Trip purpose"

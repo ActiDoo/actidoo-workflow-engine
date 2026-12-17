@@ -14,6 +14,7 @@
         </bpmn:extensionElements>
         <bpmn:flowNodeRef>StartEvent_1</bpmn:flowNodeRef>
         <bpmn:flowNodeRef>RequestLeave</bpmn:flowNodeRef>
+        <bpmn:flowNodeRef>RecordLeave</bpmn:flowNodeRef>
       </bpmn:lane>
       <bpmn:lane id="RoleLaneID" name="Reviewer">
         <bpmn:extensionElements>
@@ -33,9 +34,17 @@
       <bpmn:incoming>Flow_1</bpmn:incoming>
       <bpmn:outgoing>Flow_2</bpmn:outgoing>
     </bpmn:userTask>
-    <bpmn:sequenceFlow id="Flow_2" sourceRef="RequestLeave" targetRef="ReviewLeave" />
-    <bpmn:userTask id="ReviewLeave" name="Review leave request">
+    <bpmn:sequenceFlow id="Flow_2" sourceRef="RequestLeave" targetRef="RecordLeave" />
+    <bpmn:serviceTask id="RecordLeave" name="Record leave request">
+      <bpmn:extensionElements>
+        <zeebe:taskDefinition type="record_leave" />
+      </bpmn:extensionElements>
       <bpmn:incoming>Flow_2</bpmn:incoming>
+      <bpmn:outgoing>Flow_review</bpmn:outgoing>
+    </bpmn:serviceTask>
+    <bpmn:sequenceFlow id="Flow_review" sourceRef="RecordLeave" targetRef="ReviewLeave" />
+    <bpmn:userTask id="ReviewLeave" name="Review leave request">
+      <bpmn:incoming>Flow_review</bpmn:incoming>
       <bpmn:outgoing>Flow_3</bpmn:outgoing>
     </bpmn:userTask>
     <bpmn:sequenceFlow id="Flow_3" sourceRef="ReviewLeave" targetRef="EndEvent_1" />
@@ -63,6 +72,9 @@
       <bpmndi:BPMNShape id="RequestLeave_di" bpmnElement="RequestLeave">
         <dc:Bounds x="320" y="130" width="100" height="80" />
       </bpmndi:BPMNShape>
+      <bpmndi:BPMNShape id="RecordLeave_di" bpmnElement="RecordLeave">
+        <dc:Bounds x="500" y="130" width="100" height="80" />
+      </bpmndi:BPMNShape>
       <bpmndi:BPMNShape id="ReviewLeave_di" bpmnElement="ReviewLeave">
         <dc:Bounds x="500" y="320" width="100" height="80" />
       </bpmndi:BPMNShape>
@@ -75,7 +87,10 @@
       </bpmndi:BPMNEdge>
       <bpmndi:BPMNEdge id="Flow_2_di" bpmnElement="Flow_2">
         <di:waypoint x="420" y="170" />
-        <di:waypoint x="550" y="170" />
+        <di:waypoint x="500" y="170" />
+      </bpmndi:BPMNEdge>
+      <bpmndi:BPMNEdge id="Flow_review_di" bpmnElement="Flow_review">
+        <di:waypoint x="550" y="210" />
         <di:waypoint x="550" y="320" />
       </bpmndi:BPMNEdge>
       <bpmndi:BPMNEdge id="Flow_3_di" bpmnElement="Flow_3">

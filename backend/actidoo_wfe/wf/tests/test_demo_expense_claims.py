@@ -5,40 +5,33 @@
 
 import datetime
 import uuid
-from decimal import Decimal
 
 import pytest
 
-from actidoo_wfe.database import SessionLocal, SessionMaker
+from actidoo_wfe.database import SessionLocal
 from actidoo_wfe.testing.pages import render_page
 from actidoo_wfe.testing.projections import update_projections
+from actidoo_wfe.venusian_scan import scan_modules
 from actidoo_wfe.wf import service_application
 from actidoo_wfe.wf.exceptions import DataSourceRecordNotFoundError, PageNotFoundError, ValidationResultContainsErrors
 from actidoo_wfe.wf.models import WorkflowUser
-from actidoo_wfe.wf.testdata.datamodels.demo_expense_model import DemoExpense, register_demo_expense
-from actidoo_wfe.wf.testdata.demo_expenses import FAILING_TITLE, DemoExpenseCorrection, DemoExpenseFact, register_demo_claims_source, register_demo_expense_facts, register_demo_expenses, register_demo_pages
-from actidoo_wfe.wf.testdata.demo_leave import register_demo_leave
-from actidoo_wfe.wf.tests.helpers.demo_trip import create_demo_tables, trip
+from actidoo_wfe.wf.testdata import demo_expenses, demo_leave
+from actidoo_wfe.wf.testdata.datamodels import demo_expense_model, demo_leave_model
+from actidoo_wfe.wf.testdata.datamodels.demo_expense_model import DemoTravelExpenseClaim, DemoTravelExpenseClaimItem
+from actidoo_wfe.wf.tests.helpers.demo_trip import trip
 from actidoo_wfe.wf.tests.helpers.workflow_dummy import WorkflowDummy
 
 
 @pytest.fixture(autouse=True)
 def _registered(isolated_data_model_registry, isolated_data_source_registry, isolated_projection_registry, isolated_page_registry, isolated_area_registry, isolated_catalogs):
-    register_demo_expense()
-    register_demo_expense_facts()
-    register_demo_claims_source()
-    register_demo_expenses()
-    register_demo_pages()
+    scan_modules(demo_expense_model, demo_expenses)
 
 
 def _claims(db) -> WorkflowDummy:
     """Two claims of the editor: lunch is recorded, the taxi is still to be entered."""
-    create_demo_tables()
-    for model in (DemoExpenseFact, DemoExpenseCorrection):
-        model.__table__.create(bind=SessionMaker.kw["bind"], checkfirst=True)
     claims = WorkflowDummy(
         db_session=db,
-        users_with_roles={"editor": ["wf-user", "demo-editor"], "viewer": ["wf-user", "demo-viewer"], "outsider": ["wf-user"]},
+        users_with_roles={"editor": ["wf-user", "demo-editor"], "viewer": ["wf-user", "demo-viewer"], "outsider": ["wf-user"], "admin": ["wf-user", "wf-admin"]},
         workflow_name="TestFlowDemoExpenseCreate",
         start_user="editor",
     )
@@ -54,7 +47,7 @@ def _page(db, claims: WorkflowDummy, user: str, /, **values):
 
 
 def _expense_id(db, instance):
-    return str(db.query(DemoExpense.id).filter_by(workflow_instance_id=instance).scalar())
+    return str(db.query(DemoTravelExpenseClaim.id).filter_by(workflow_instance_id=instance).scalar())
 
 
 def _report(db, claims, user, **values):
@@ -132,8 +125,6 @@ def test_an_employee_sees_how_the_department_corrected_their_report(db_engine_ct
         change = service_application.start_page_record_action(db=db, user_id=editor, page_name="demo_expense_records", source_name="demo_expenses", params={}, key=train, action="edit")
         db.commit()
         claims.user("editor").submit(task_data=trip("Train", 95, "Rail", change_reason="Seat reservation"), workflow_instance_id=change)
-        update_projections(db)
-
         detail = _page(db, claims, "viewer", records=train, history=str(change))
         correction, original = detail.records("history").ITEMS
         assert (original.data["kind"], original.data["amount"]) == ("CREATE", 80)
@@ -151,14 +142,72 @@ def test_an_employee_sees_how_the_department_corrected_their_report(db_engine_ct
         assert [record.data["title"] for record in _page(db, claims, "editor", mine="true").records("records").ITEMS] == ["Lunch"]
 
 
+def test_a_correction_without_a_server_version_cannot_overwrite_a_report(db_engine_ctx):
+    with db_engine_ctx():
+        db = SessionLocal()
+        claims = _claims(db)
+        editor = claims.user("editor")
+        unseeded = service_application.start_workflow(db=db, name="TestFlowDemoExpenseChange", user_id=editor.user.id)
+        db.commit()
+        with pytest.raises(ValidationResultContainsErrors):
+            editor.submit(trip("Lunch", 5, "Food", source_id=_expense_id(db, claims.lunch), source_version=1), unseeded)
+        assert _page(db, claims, "editor").records("records").ITEMS[0].data["amount"] == 42.5
+
+
+def test_stale_correction_cannot_restore_an_old_amount(db_engine_ctx):
+    with db_engine_ctx():
+        db = SessionLocal()
+        claims = _claims(db)
+        editor = claims.user("editor")
+        key = _expense_id(db, claims.lunch)
+        action = {"db": db, "user_id": editor.user.id, "page_name": "demo_expense_records", "source_name": "demo_expenses", "params": {}, "key": key, "action": "edit"}
+        first = service_application.start_page_record_action(**action)
+        other = service_application.start_page_record_action(**action)
+        db.commit()
+        editor.submit(trip("Lunch", 50, "Food"), first)
+        with pytest.raises(ValidationResultContainsErrors) as error:
+            editor.submit(trip("Lunch", 42.5, "Food", description="Notes", source_version=2), other)
+        assert "latest report" in str(error.value.error_schema)
+        db.rollback()
+        assert editor.get_usertasks(other, 1)[0].data["source_version"] == 1
+        history = _page(db, claims, "editor", records=key).records("history").ITEMS
+        assert [(r.data["version"], r.data["amount"]) for r in history] == [(2, 50), (1, 42.5)]
+        assert db.query(DemoTravelExpenseClaimItem).count() == 2
+
+
+def test_report_ownership_history_and_totals_survive_workflow_deletion(db_engine_ctx):
+    with db_engine_ctx():
+        db = SessionLocal()
+        claims = _claims(db)
+        admin = claims.user("admin")
+        instance = _filed(db, claims, "viewer", trip("Train", 80, "Rail"))
+        key = _expense_id(db, instance)
+        change = service_application.start_page_record_action(
+            db=db, user_id=claims.user("editor").user.id, page_name="demo_expense_records", source_name="demo_expenses",
+            params={}, key=key, action="edit",
+        )
+        db.commit()
+        claims.user("editor").submit(trip("Train", 95, "Rail", change_reason="Reservation"), change)
+        for submission in (change, instance):
+            service_application.admin_delete_workflow(db, admin.user.id, submission)
+            db.commit()
+
+        detail = _page(db, claims, "viewer", records=key, history=str(change))
+        assert [(r.data["amount"], r.data["reason"]) for r in detail.records("history").ITEMS] == [(95, "Reservation"), (80, None)]
+        assert not detail.of_type("task_form")
+        assert detail.records("items").ITEMS[0].data["amount"] == 95
+        assert _page(db, claims, "viewer", records=key, history=str(instance)).records("items").ITEMS[0].data["amount"] == 80
+        figures = _report(db, claims, "viewer")
+        assert figures.aggregate(figures.of_type("key_figure")[2]).groups[0].value == 95
+        assert [g.value for g in figures.aggregate(figures.of_type("chart")[0]).groups] == [95]
+        assert _page(db, claims, "editor", records=key, mine="true").block("records").selected is None
+
+
 def test_the_department_sees_every_report_and_with_the_checkbox_its_own(db_engine_ctx):
     with db_engine_ctx():
         db = SessionLocal()
         claims = _claims(db)
         train = _expense_id(db, _filed(db, claims, "viewer", trip("Train", 80, "Rail")))
-        # A report without its first version is nobody's. The department still reads it.
-        db.add(DemoExpense(title="Ferry", amount=20, category="Travel", status="open", workflow_instance_id=claims.taxi, action="UPDATE", version=2))
-        db.commit()
 
         def reports(user, **values):
             return {record.data["title"]: record.data["filed_by"] for record in _page(db, claims, user, **values).records("records").ITEMS}
@@ -166,14 +215,14 @@ def test_the_department_sees_every_report_and_with_the_checkbox_its_own(db_engin
         page = _page(db, claims, "editor")
         assert [block.type for block in page.blocks] == ["start_workflow", "checkbox", "table"]
         assert (page.block("mine").model_dump(), page.block("records").columns[:2]) == ({"type": "checkbox", "key": "mine", "label": "Only my reports", "value": False}, ["title", "filed_by"])
-        assert reports("editor") == {"Lunch": _name(claims, "editor"), "Train": _name(claims, "viewer"), "Ferry": None}
+        assert reports("editor") == {"Lunch": _name(claims, "editor"), "Train": _name(claims, "viewer")}
         assert reports("editor", mine="true") == {"Lunch": _name(claims, "editor")}
         assert reports("viewer") == {"Train": _name(claims, "viewer")}
         # With the checkbox on, the opened report of someone else closes.
         assert [_page(db, claims, "editor", records=train, mine=mine).block("records").selected for mine in ("false", "true")] == [train, None]
 
 
-def test_itemized_receipt_is_checked_and_carried_into_corrections(db_engine_ctx):
+def test_each_claim_version_totals_its_own_items(db_engine_ctx):
     with db_engine_ctx():
         db = SessionLocal()
         claims = _claims(db)
@@ -190,7 +239,12 @@ def test_itemized_receipt_is_checked_and_carried_into_corrections(db_engine_ctx)
         record_id = _expense_id(db, claims.taxi)
         current = _page(db, claims, "editor", records=record_id)
         assert current.records("items").COUNT == 2
-        assert db.query(DemoExpense).filter_by(workflow_instance_id=claims.taxi).one().amount == Decimal("12.30")
+        assert current.records("history").ITEMS[0].data["amount"] == 12.30
+        assert {"amount", "category"}.isdisjoint(DemoTravelExpenseClaim.__table__.c.keys())
+        report = _report(db, claims, "editor")
+        # Two claims (42.50 and 12.30) with three items in total.
+        count, _, total, average, _ = report.of_type("key_figure")
+        assert [report.aggregate(block).groups[0].value for block in (count, total, average)] == [2, 54.80, 27.40]
 
         change = service_application.start_page_record_action(
             db=db, user_id=editor.user.id, page_name="demo_expense_records", source_name="demo_expenses", params={}, key=record_id, action="edit",
@@ -201,33 +255,11 @@ def test_itemized_receipt_is_checked_and_carried_into_corrections(db_engine_ctx)
         editor.submit(task_data={**data, "line_items": [prefilled["line_items"][0]]}, workflow_instance_id=change)
         current = _page(db, claims, "editor", records=record_id)
         assert current.records("items").COUNT == 1
+        assert [row.data["amount"] for row in current.records("history").ITEMS] == [10.10, 12.30]
+        chain = service_application.get_page_record_versions(db=db, user_id=editor.user.id, page_name="demo_expense_records", source_name="demo_expenses", params={}, key=record_id)
+        assert [version.data["amount"] for version in chain.versions] == [12.30, 10.10]
         report = _report(db, claims, "editor")
         assert {g.group: g.value for g in report.aggregate(report.of_type("chart")[0]).groups} == {"Travel": 10.1, "Food": 42.5}
-
-
-def test_legacy_claim_contributes_to_report_and_can_be_corrected_as_a_trip(db_engine_ctx):
-    with db_engine_ctx():
-        db = SessionLocal()
-        claims = _claims(db)
-        old = DemoExpense(title="Train ticket", amount=37, category="Travel", status="open",
-                          workflow_instance_id=claims.taxi, action="CREATE")
-        db.add(old)
-        db.commit()
-        editor = claims.user("editor")
-        # The list shows the older claim as filed, like the reports of today: one status to filter by.
-        listed = _page(db, claims, "editor").records("records")
-        assert sorted((record.data["title"], record.data["status"]) for record in listed.ITEMS) == [("Lunch", "submitted"), ("Train ticket", "submitted")]
-        report = _report(db, claims, "editor")
-        assert {g.group: g.value for g in report.aggregate(report.of_type("chart")[0]).groups} == {"Travel": 37, "Food": 42.5}
-        change = service_application.start_page_record_action(
-            db=db, user_id=editor.user.id, page_name="demo_expense_records", source_name="demo_expenses", params={}, key=str(old.id), action="edit",
-        )
-        db.commit()
-        data = editor.get_usertasks(change, 1)[0].data
-        assert [(row["item_description"], row["line_amount"], row["category"]) for row in data["line_items"]] == [("Train ticket", 37, "Travel")]
-        editor.submit(task_data=trip("Train ticket", 37, "Rail"), workflow_instance_id=change)
-        report = _report(db, claims, "editor")
-        assert {g.group: g.value for g in report.aggregate(report.of_type("chart")[0]).groups} == {"Rail": 37, "Food": 42.5}
 
 
 def test_the_submission_date_narrows_the_report(db_engine_ctx):
@@ -333,7 +365,7 @@ def test_the_demo_projection_fails_for_a_claim_with_the_title_that_asks_for_it(d
     with db_engine_ctx():
         db = SessionLocal()
         claims = _claims(db)
-        claims.user("editor").submit(task_data=trip(FAILING_TITLE, 1, "Food"), workflow_instance_id=claims.taxi)
+        claims.user("editor").submit(task_data=trip(demo_expenses.FAILING_TITLE, 1, "Food"), workflow_instance_id=claims.taxi)
 
         assert update_projections(db) == {"published": 1, "failed": 1}
 
@@ -407,7 +439,7 @@ def test_the_expenses_are_records_that_open_with_their_versions(db_engine_ctx):
         # The table offers the export and leaves the long description to the opened expense.
         assert (table.export, "description" in table.columns) == (True, False)
         records = page.records("records")
-        assert records.data_model == "DemoExpense"
+        assert records.data_model == "DemoTravelExpenseClaim"
         (lunch,) = records.ITEMS
         assert (lunch.data["title"], lunch.data["version"], [action.key for action in lunch.actions]) == ("Lunch", 1, ["edit"])
 
@@ -420,7 +452,7 @@ def test_the_expenses_are_records_that_open_with_their_versions(db_engine_ctx):
 
 
 def test_the_demo_area_holds_what_each_user_may_use(db_engine_ctx):
-    register_demo_leave()
+    scan_modules(demo_leave_model, demo_leave)
     with db_engine_ctx():
         db = SessionLocal()
         claims = _claims(db)

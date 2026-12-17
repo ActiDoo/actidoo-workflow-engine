@@ -7,11 +7,8 @@ import os
 os.environ.setdefault("SHOW_TEST_WORKFLOWS", "true")
 
 import logging
-import re
 
 from actidoo_wfe.storage import _unsetup_storage
-import pytest
-import venusian
 
 pytest_plugins = ["actidoo_wfe.testing.pytest_plugin"]
 
@@ -49,9 +46,9 @@ def pytest_configure(config):
         return
 
     import actidoo_wfe as pyapp
+    from actidoo_wfe.venusian_scan import scan_modules
 
-    scanner = venusian.Scanner()
-    scanner.scan(pyapp, ignore=[re.compile("test_").search])
+    scan_modules(pyapp)
 
 
 def pytest_unconfigure(config):

@@ -72,6 +72,12 @@ msgstr "Ausgabenregister"
 msgid "Expenses"
 msgstr "Ausgaben"
 
+msgid "Expenses of the selected submission"
+msgstr "Ausgaben der ausgewählten Einreichung"
+
+msgid "Expenses of the latest submission"
+msgstr "Ausgaben der letzten Einreichung"
+
 msgid "Reports"
 msgstr "Berichte"
 

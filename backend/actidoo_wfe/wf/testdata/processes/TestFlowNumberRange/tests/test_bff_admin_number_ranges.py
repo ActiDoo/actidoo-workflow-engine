@@ -129,7 +129,7 @@ class TestAllocationLog:
                 _, filtered = _allocations(client, f_formatted="CASE-01000")
                 _, paged = _allocations(client, limit=1, offset=1)
                 unknown, _ = _allocations(client, name="NoSuchRange")
-                not_a_range, _ = _allocations(client, name="DemoExpense")
+                not_a_range, _ = _allocations(client, name="DemoTravelExpenseClaim")
             assert [i.formatted for i in filtered.ITEMS] == ["CASE-01000"] and filtered.COUNT == 1
             assert paged.COUNT == 2 and [i.formatted for i in paged.ITEMS] == ["CASE-01000"]
             assert unknown == 404

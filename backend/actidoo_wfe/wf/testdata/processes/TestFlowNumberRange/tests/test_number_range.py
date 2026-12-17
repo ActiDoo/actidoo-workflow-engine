@@ -205,7 +205,7 @@ class TestAccessGates:
 
     def test_a_data_model_that_is_not_a_range_is_rejected(self, db_engine_ctx):
         with db_engine_ctx():
-            helper = _helper(allowed={"DemoExpense"})
+            helper = _helper(allowed={"DemoTravelExpenseClaim"})
             with pytest.raises(TypeError) as excinfo:
-                helper.next_number("DemoExpense")
+                helper.next_number("DemoTravelExpenseClaim")
             assert "not a number range" in str(excinfo.value)

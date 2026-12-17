@@ -13,11 +13,16 @@ from sqlalchemy import select
 
 from actidoo_wfe.database import SessionLocal, SessionMaker, setup_db
 from actidoo_wfe.settings import settings
-from actidoo_wfe.wf.models import WorkflowUser
-from actidoo_wfe.wf.testdata.datamodels.demo_expense_model import DemoExpense, register_demo_expense
-from actidoo_wfe.wf.testdata.demo_expenses import register_demo_claims_source, register_demo_expenses, register_demo_pages
-from actidoo_wfe.wf.tests.helpers.demo_trip import create_demo_tables, trip
+from actidoo_wfe.testing.pages import render_page
+from actidoo_wfe.venusian_scan import scan_modules
+from actidoo_wfe.wf import repository, service_application, service_workflow
+from actidoo_wfe.wf.models import DataModelFile, WorkflowUser
+from actidoo_wfe.wf.service_task_helper import ServiceTaskHelper
+from actidoo_wfe.wf.testdata import demo_expenses
+from actidoo_wfe.wf.testdata.datamodels import demo_expense_model
+from actidoo_wfe.wf.testdata.datamodels.demo_expense_model import DemoTravelExpenseClaim, DemoTravelExpenseClaimItem
 from actidoo_wfe.wf.tests.helpers.client import Client
+from actidoo_wfe.wf.tests.helpers.demo_trip import trip
 from actidoo_wfe.wf.tests.helpers.overrides import disable_role_check, override_get_user
 from actidoo_wfe.wf.tests.helpers.workflow_dummy import WorkflowDummy
 
@@ -29,24 +34,18 @@ _RECEIPT = {"datauri": f"data:image/png;name=receipt.png;base64,{_PNG_B64}"}
 
 
 @pytest.fixture(autouse=True)
-def _isolate_registries(isolated_data_model_registry, isolated_data_source_registry, isolated_page_registry, isolated_area_registry, isolated_catalogs):
-    """Empty registries for this module, restored afterwards - what was
-    registered at import time must survive for the rest of the session."""
+def _registered(isolated_data_model_registry, isolated_data_source_registry, isolated_projection_registry, isolated_page_registry, isolated_area_registry, isolated_catalogs):
+    scan_modules(demo_expense_model, demo_expenses)
 
 
 def _setup(db, start_user="editor"):
-    """Create the ext table, register the model, its source and the page, start the create workflow."""
-    register_demo_expense()
-    register_demo_expenses()
-    register_demo_claims_source()
-    register_demo_pages()
-    create_demo_tables()
     return WorkflowDummy(
         db_session=db,
         users_with_roles={
             "editor": ["wf-user", "demo-editor"],
             "viewer": ["wf-user", "demo-viewer"],
             "outsider": ["wf-user"],
+            "admin": ["wf-user", "wf-admin"],
         },
         workflow_name="TestFlowDemoExpenseCreate",
         start_user=start_user,
@@ -111,11 +110,11 @@ def test_create_persists_row_and_typed_schema(db_engine_ctx):
         with override_get_user(client=client, user=wf.user("editor").user), disable_role_check(client):
             rows = _list_rows(client).json()
 
-        assert (rows["model"]["label"], rows["data_model"]) == ("Travel expense reports", "DemoExpense")
+        assert (rows["model"]["label"], rows["data_model"]) == ("Travel expense reports", "DemoTravelExpenseClaim")
         by_name = {f["name"]: f for f in rows["model"]["fields"]}
         assert by_name["amount"]["type"] == "decimal" and by_name["amount"]["format"] == "currency:EUR"
         assert by_name["created_at"]["type"] == "datetime"
-        assert by_name["receipt"]["type"] == "file"
+        assert "receipt" not in by_name and "category" not in by_name
 
         assert rows["COUNT"] == 1
         item = rows["ITEMS"][0]
@@ -147,7 +146,7 @@ def test_labels_resolve_via_committed_catalog(db_engine_ctx):
 
         assert rows["model"]["label"] == "Reisekostenabrechnungen"
         by_name = {f["name"]: f for f in rows["model"]["fields"]}
-        assert (by_name["title"]["label"], by_name["filed_by"]["label"], by_name["amount"]["label"], by_name["receipt"]["label"]) == ("Reisezweck", "Mitarbeiter", "Gesamtbetrag", "Beleg")
+        assert (by_name["title"]["label"], by_name["filed_by"]["label"], by_name["amount"]["label"]) == ("Reisezweck", "Mitarbeiter", "Gesamtbetrag")
 
 
 def test_the_opened_expense_and_the_export_show_every_field(db_engine_ctx):
@@ -173,7 +172,7 @@ def test_the_opened_expense_and_the_export_show_every_field(db_engine_ctx):
         assert (table["export"], "description" in table["columns"]) == (True, False)
         assert "description" in {f["name"] for f in chain["model"]["fields"]}
         assert chain["versions"][0]["data"]["description"] == notes
-        assert csv_lines[0] == "Trip purpose;Employee;Trip total;Departure date;Return date;Status;Version;Changes;Description;Last submitted;Receipt"
+        assert csv_lines[0] == "Trip purpose;Employee;Trip total;Departure date;Return date;Status;Version;Changes;Description;Last submitted"
         assert notes in csv_lines[1]
 
 
@@ -229,6 +228,83 @@ def test_receipt_attachment_downloads(db_engine_ctx):
         assert wrong.status_code == 404
 
 
+def test_removing_a_prefilled_receipt_keeps_all_items_and_the_previous_version_file(db_engine_ctx):
+    with db_engine_ctx():
+        db = SessionLocal()
+        wf = _setup(db)
+        editor = wf.user("editor")
+        original = trip("Train", 10, "Rail", receipt=_RECEIPT)
+        original["line_items"].extend(trip("Hotel", 60, "Hotel")["line_items"])
+        editor.submit(original, wf.workflow_instance_id)
+        client = Client()
+        with override_get_user(client=client, user=editor.user), disable_role_check(client):
+            key = _head_item(client)["key"]
+            change = uuid.UUID(_start_edit(client, key).json()["workflow_instance_id"])
+            _drop_read_snapshot(db)
+            task = editor.get_usertasks(change, 1)[0]
+            form = {k: task.data[k] for k in ("title", "trip_start", "trip_end", "line_items")}
+            first = form["line_items"][0]
+            receipt = first.pop("receipt")
+            first["line_amount"] = 20
+            db.commit()
+            response = client.root_client.post(client.root_client.app.url_path_for("submit_task_data"), params={"task_id": str(task.id)}, json=form)
+            assert response.status_code == 200
+            assert _head_item(client)["data"]["amount"] == 80
+        _drop_read_snapshot(db)
+
+        def lines(**params):
+            return render_page(db, "demo_expense_records", editor.user.id, records=key, **params).records("items").ITEMS
+
+        assert [(item.data["amount"], bool(item.data["receipt"])) for item in lines()] == [(20, False), (60, False)]
+        old = lines(history=str(wf.workflow_instance_id))
+        assert old[0].data["receipt"][0]["hash"] == receipt["hash"]
+        assert [item.data["amount"] for item in old] == [10, 60]
+        assert not service_workflow.get_faulty_tasks(repository.load_workflow_instance(db, change))
+        service_application.admin_delete_workflow(db, wf.user("admin").user.id, wf.workflow_instance_id)
+        db.commit()
+        with override_get_user(client=client, user=editor.user), disable_role_check(client):
+            url = client.root_client.app.url_path_for(
+                "pages_download_record_attachment", page_name="demo_expense_records", source_name="demo_trip_items",
+                key=old[0].key, version="1", file_hash=receipt["hash"],
+            )
+            previous = {"expense_id": key, "submission": str(wf.workflow_instance_id)}
+            assert client.root_client.get(url, params={"params": json.dumps(previous)}).content == _PNG_BYTES
+            assert client.root_client.get(url, params={"params": json.dumps({"expense_id": key})}).status_code == 404
+
+
+def test_failed_item_write_rolls_back_the_whole_revision_then_retries_once(db_engine_ctx, monkeypatch):
+    with db_engine_ctx():
+        db = SessionLocal()
+        wf = _setup(db)
+        editor = wf.user("editor")
+        _create_record(wf)
+        key = str(db.query(DemoTravelExpenseClaim).one().id)
+        change = service_application.start_page_record_action(
+            db=db, user_id=editor.user.id, page_name="demo_expense_records", source_name="demo_expenses", params={}, key=key, action="edit",
+        )
+        db.commit()
+        receipt = editor.get_usertasks(change, 1)[0].data["line_items"][0]["receipt"]
+        attach = ServiceTaskHelper.attach_files
+
+        def fail_after_flush(sth, *args):
+            attach(sth, *args)
+            sth.db.flush()
+            raise RuntimeError("Simulated failure after storing the receipt")
+
+        with monkeypatch.context() as patch:
+            patch.setattr(ServiceTaskHelper, "attach_files", fail_after_flush)
+            editor.submit(trip("Lunch", 80, "Food", receipt=receipt), change)
+        assert db.query(DemoTravelExpenseClaim).one().is_current
+        assert db.query(DemoTravelExpenseClaimItem).one().claim_version == 1
+        assert db.query(DataModelFile).count() == 1
+        (failed,) = service_workflow.get_faulty_tasks(repository.load_workflow_instance(db, change))
+        service_application.admin_execute_erroneous_task(db, wf.user("admin").user.id, failed.id)
+        db.commit()
+        assert [(r.version, r.is_current) for r in db.query(DemoTravelExpenseClaim).order_by(DemoTravelExpenseClaim.version)] == [(1, False), (2, True)]
+        assert db.query(DemoTravelExpenseClaimItem).filter_by(claim_version=2).one().amount == 80
+        assert db.query(DataModelFile).count() == 2
+
+
 def test_change_creates_new_version(db_engine_ctx):
     with db_engine_ctx():
         db = SessionLocal()
@@ -243,8 +319,8 @@ def test_change_creates_new_version(db_engine_ctx):
 
         _drop_read_snapshot(db)  # see the change instance the action endpoint just committed
         # Editor completes the (prefilled) change form with a new amount. The source
-        # id is a server-set technical variable carried by the engine — not a form
-        # field — so the submission carries only the user-editable fields.
+        # id and version are supplied by the server, so the submission carries
+        # only the user-editable fields.
         original = wf.user("editor").get_usertasks(uuid.UUID(change_id), 1)[0].data["line_items"][0]
         wf.user("editor").submit(
             task_data=trip("Lunch", 99.0, "Food", receipt=original["receipt"]),
@@ -294,6 +370,7 @@ def test_change_prefills_from_source_before_first_user_task(db_engine_ctx):
         data = ready[0].data
         # The early service task saw the technical source_id in task_data ...
         assert data["source_id"] == record_id
+        assert data["source_version"] == 1
         # The source provides the line details and linked receipt.
         assert data["line_items"][0]["category"] == "Food"
         assert data["line_items"][0]["receipt"]["filename"] == "receipt.png"
@@ -305,10 +382,7 @@ def test_change_prefills_from_source_before_first_user_task(db_engine_ctx):
 def test_change_ignores_injected_source_id(db_engine_ctx):
     """An injected ``source_id`` in the submission has no effect.
 
-    The source id is a server-set technical variable, not a form field, so a client
-    that smuggles it into the user-task submission has it stripped as an unknown
-    field — the new version is appended to the real (server-seeded) record, never
-    to the injected id.
+    The source id is a disabled field. Its server-set value wins over submitted data.
     """
     with db_engine_ctx():
         db = SessionLocal()
@@ -329,8 +403,8 @@ def test_change_ignores_injected_source_id(db_engine_ctx):
         )
 
         with SessionMaker() as s:
-            real_versions = s.scalars(select(DemoExpense).where(DemoExpense.id == uuid.UUID(record_id))).all()
-            injected_rows = s.scalars(select(DemoExpense).where(DemoExpense.id == uuid.UUID(injected))).all()
+            real_versions = s.scalars(select(DemoTravelExpenseClaim).where(DemoTravelExpenseClaim.id == uuid.UUID(record_id))).all()
+            injected_rows = s.scalars(select(DemoTravelExpenseClaim).where(DemoTravelExpenseClaim.id == uuid.UUID(injected))).all()
         # The new version was appended to the real record (v1 + v2), not the injected id.
         assert sorted(r.version for r in real_versions) == [1, 2]
         assert injected_rows == []

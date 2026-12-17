@@ -11,14 +11,15 @@ from sqlalchemy import select
 from actidoo_wfe import i18n
 from actidoo_wfe.database import SessionLocal
 from actidoo_wfe.fastapi import app
+from actidoo_wfe.venusian_scan import scan_modules
 from actidoo_wfe.wf import service_application, service_pages
 from actidoo_wfe.wf.cli_i18n import catalog_messages
 from actidoo_wfe.wf.models import WorkflowUser
 from actidoo_wfe.wf.service_data_sources import register_data_source
 from actidoo_wfe.wf.service_pages import AreaDeclaration, AreaEntry, area_registry, page_entry, register_area, register_page, workflow_start_entry
-from actidoo_wfe.wf.testdata.datamodels.demo_expense_model import register_demo_expense
-from actidoo_wfe.wf.tests.helpers.demo_trip import create_demo_tables, trip
+from actidoo_wfe.wf.testdata.datamodels import demo_expense_model
 from actidoo_wfe.wf.tests.helpers.client import Client
+from actidoo_wfe.wf.tests.helpers.demo_trip import trip
 from actidoo_wfe.wf.tests.helpers.overrides import disable_role_check, override_get_user
 from actidoo_wfe.wf.tests.helpers.workflow_dummy import WorkflowDummy
 
@@ -38,8 +39,6 @@ def _users(db) -> WorkflowDummy:
 
 def _expense(db, users: WorkflowDummy) -> None:
     """The demo data model with one record, entered by anna."""
-    register_demo_expense()
-    create_demo_tables()
     claim = WorkflowDummy(db_session=db, users_with_roles={"anna": ["wf-user", "sales", "demo-editor"]}, workflow_name="TestFlowDemoExpenseCreate", start_user="anna")
     claim.user("anna").submit(task_data=trip("Lunch", 42.5, "Food"), workflow_instance_id=claim.workflow_instance_id)
 
@@ -61,6 +60,7 @@ def _declare(module: str, area_id: str, **declared) -> None:
 
 
 def test_a_user_finds_the_entries_they_may_use(db_engine_ctx):
+    scan_modules(demo_expense_model)
     with db_engine_ctx():
         db = SessionLocal()
         users = _users(db)
@@ -116,6 +116,7 @@ def test_an_area_without_an_entry_for_the_user_is_left_out(db_engine_ctx):
 
 
 def test_a_published_model_creates_no_menu_entry(db_engine_ctx):
+    scan_modules(demo_expense_model)
     with db_engine_ctx():
         db = SessionLocal()
         users = _users(db)
@@ -239,7 +240,7 @@ def test_a_catalog_is_told_the_labels_of_the_areas_that_name_it():
 
 
 def test_what_an_area_names_is_checked_once_everything_is_registered(tmp_path):
-    register_demo_expense()
+    scan_modules(demo_expense_model)
     i18n.register_catalog("known", tmp_path)
     register_area("fine", catalog="known", entries=[page_entry("orders"), workflow_start_entry("TestFlowBff")])
     _declare(

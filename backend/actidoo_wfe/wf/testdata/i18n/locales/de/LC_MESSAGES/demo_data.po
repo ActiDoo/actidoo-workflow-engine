@@ -118,9 +118,6 @@ msgstr "Sonstiges"
 msgid "Use at most two decimal places for amounts."
 msgstr "Beträge bitte mit höchstens zwei Nachkommastellen eingeben."
 
-msgid "The items must add up to the receipt total."
-msgstr "Die Summe der Belegpositionen muss dem Belegbetrag entsprechen."
-
 msgid "Departure date"
 msgstr "Reisebeginn"
 
@@ -153,6 +150,9 @@ msgstr "Bahn"
 
 msgid "Taxi"
 msgstr "Taxi"
+
+msgid "Open the latest report and start a new correction."
+msgstr "Öffne die aktuelle Abrechnung und starte eine neue Korrektur."
 
 msgid "Trip purpose"
 msgstr "Reisezweck"

@@ -10,12 +10,13 @@ from sqlalchemy import func, select, update
 
 from actidoo_wfe.database import SessionLocal
 from actidoo_wfe.settings import settings
+from actidoo_wfe.venusian_scan import scan_modules
 from actidoo_wfe.wf import repository, service_application, service_data_sources
 from actidoo_wfe.wf.exceptions import DataSourceParameterError
 from actidoo_wfe.wf.models import WorkflowInstance
 from actidoo_wfe.wf.service_data_sources import FieldDef, register_data_source
-from actidoo_wfe.wf.testdata.datamodels.demo_expense_model import register_demo_expense
-from actidoo_wfe.wf.tests.helpers.demo_trip import create_demo_tables, trip
+from actidoo_wfe.wf.testdata.datamodels import demo_expense_model
+from actidoo_wfe.wf.tests.helpers.demo_trip import trip
 from actidoo_wfe.wf.tests.helpers.workflow_dummy import WorkflowDummy
 from actidoo_wfe.wf.types import AggregateResponse
 
@@ -23,12 +24,12 @@ from actidoo_wfe.wf.types import AggregateResponse
 @pytest.fixture(autouse=True)
 def _claims(isolated_data_model_registry, isolated_data_source_registry, isolated_catalogs):
     """The expense claims a user entered, each with the expense it recorded."""
-    register_demo_expense()
+    scan_modules(demo_expense_model)
 
     @register_data_source(
         name="claims",
         workflows=["TestFlowDemoExpenseCreate"],
-        data_models=["DemoExpense", "DemoTripItem"],
+        data_models=["DemoTravelExpenseClaim", "DemoTravelExpenseClaimItem"],
         key="id",
         fields=[
             FieldDef("title"),
@@ -43,18 +44,17 @@ def _claims(isolated_data_model_registry, isolated_data_source_registry, isolate
         ],
     )
     def claims(src, user, *, category: str | None = None, since: datetime.datetime | None = None):
-        instances, expenses = src.workflow_instances, src.model("DemoExpense")
-        items = src.model("DemoTripItem")
+        instances, expenses = src.workflow_instances, src.model("DemoTravelExpenseClaim")
+        items = src.model("DemoTravelExpenseClaimItem")
         query = select(instances.c.id, expenses.c.title, items.c.amount, items.c.category, instances.c.created_at, instances.c.status, instances.c.workflow_name)
         query = query.add_columns(func.datediff(instances.c.created_at, instances.c.created_at).label("age_days"))
-        query = query.join_from(instances, expenses, expenses.c.workflow_instance_id == instances.c.id).join(items, items.c.workflow_instance_id == instances.c.id).where(instances.c.created_by_id == user.id)
+        query = query.join_from(instances, expenses, expenses.c.workflow_instance_id == instances.c.id).join_from(expenses, items).where(instances.c.created_by_id == user.id)
         if since is not None:
             query = query.where(instances.c.created_at >= since)
         return query if category is None else query.where(items.c.category == category)
 
 
 def _users(db) -> WorkflowDummy:
-    create_demo_tables()
     return WorkflowDummy(db_session=db, users_with_roles={"anna": ["wf-user", "demo-editor"], "ben": ["wf-user", "demo-editor"], "admin": ["wf-admin"]})
 
 

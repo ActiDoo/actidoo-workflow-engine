@@ -3,7 +3,6 @@
 
 import importlib
 import logging
-import re
 import sys
 from collections.abc import Callable, Iterable
 from importlib import metadata
@@ -86,6 +85,13 @@ def discover_venusian_scan_targets(default_modules: Iterable[ModuleType]) -> Lis
     return targets
 
 
+def scan_modules(*modules: ModuleType) -> None:
+    """Scan just these modules, without discovering additional extensions."""
+    scanner = venusian.Scanner()
+    for module in modules:
+        scanner.scan(module, ignore=[lambda name: "test_" in name])
+
+
 def run_venusian_scan(default_modules: Iterable[ModuleType] | None = None) -> None:
     """Import and fire every Venusian decorator registration.
 
@@ -100,6 +106,4 @@ def run_venusian_scan(default_modules: Iterable[ModuleType] | None = None) -> No
 
         default_modules = [pyapp]
 
-    scanner = venusian.Scanner()
-    for target in discover_venusian_scan_targets(default_modules=default_modules):
-        scanner.scan(target, ignore=[re.compile("test_").search])
+    scan_modules(*discover_venusian_scan_targets(default_modules=default_modules))
