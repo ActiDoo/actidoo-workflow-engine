@@ -200,7 +200,8 @@ The session cookie `wfesess` is fixed by the engine: it is a server-side record,
 | `EMAIL_SUBJECT_SUFFIX` | string | empty | Appended to every subject. |
 | `EMAIL_OVERRIDE_RECIPIENTS_ENABLE` | bool | `false` | Send every mail to the override list instead of the real recipients; with an empty list no one receives it. |
 | `EMAIL_OVERRIDE_RECIPIENTS_LIST` | JSON list | `[]` | Override recipients. A non-empty list overrides even when the enable flag is `false`. |
-| `EMAIL_SKIP` | bool | `false` | Log mails instead of sending them. Also the case in tests and while a debugger is attached. |
+| `EMAIL_SKIP` | bool | `false` | Do not send mails; only a short line is logged. Always the case in tests. |
+| `EMAIL_PRINT` | bool | `false` | Write every mail to the log as a text block, independent of `EMAIL_SKIP`. |
 | `EMAIL_RECEIVERS_ERRONEOUS_TASKS` | JSON list | `[]` | Fixed addresses that get the erroneous-task mail and the daily reminder in `DEFAULT_LOCALE`; they cannot opt out. |
 | `EMAIL_ERRONEOUS_TASKS_REMINDER_CRON` | cron | `0 7 * * *` | Schedule of the erroneous-task reminder, in the fixed time zone Europe/Berlin. Empty or invalid disables it. |
 | `EMAIL_SIGNATURE` | text | `Best regards, / Workflow Engine` | Plain-text signature appended to every mail; not translated. |
@@ -290,11 +291,11 @@ On test and staging systems, two switches sit in front of every mail, including 
 
 | When | Then |
 |---|---|
-| `EMAIL_SKIP=true` | the mail is written to the log as a text block and not sent; also the case under a debugger and in tests |
+| `EMAIL_SKIP=true` | the mail is not sent; also the case in tests |
 | `EMAIL_OVERRIDE_RECIPIENTS_LIST` is a non-empty JSON list | every mail goes to those addresses instead of the real recipients |
 | neither | the mail goes to its real recipients |
 
-Set these on staging so a test run does not mail real users. The container log is the backend's output; nginx output is discarded. Every line is `<timestamp>\t[<LEVEL>]\t<message>`; `LOG_LEVEL` (default `INFO`) sets the level. Every request carries a correlation id: the engine reuses the header `X-Request-ID` when the caller or your proxy sends one and generates one otherwise, and returns it in the response header of the same name. The log lines do not include the id, so keep it on the proxy side to match a browser request with a proxy log entry.
+Set these on staging so a test run does not mail real users. `EMAIL_PRINT=true` additionally writes every mail to the log as a text block, whether it is sent or not. When a debugger is attached and `EMAIL_SKIP` is off, the backend warns at startup that mails are really sent. The container log is the backend's output; nginx output is discarded. Every line is `<timestamp>\t[<LEVEL>]\t<message>`; `LOG_LEVEL` (default `INFO`) sets the level. Every request carries a correlation id: the engine reuses the header `X-Request-ID` when the caller or your proxy sends one and generates one otherwise, and returns it in the response header of the same name. The log lines do not include the id, so keep it on the proxy side to match a browser request with a proxy log entry.
 
 Set `SENTRY_DSN` to report unhandled exceptions to Sentry; `SENTRY_TRACES_SAMPLE_RATE` (default `1.0`) controls performance tracing and should be lowered in production. `GET <API_PATH>/version` returns the build's commit from the environment variable `CI_COMMIT_SHA` (`-` when unset); set it in your image build to make the commit visible.
 

@@ -7,6 +7,17 @@ releases correspond to the git tags of this repository.
 
 ## [Unreleased]
 
+### Changed
+
+- **When** mails are printed to the log or skipped:
+  - Before: with a debugger attached, mails were only printed and never sent.
+    Printing was tied to skipping, so a mail was either printed or sent.
+  - Now: `EMAIL_PRINT=true` prints every mail, and `EMAIL_SKIP=true` stops
+    sending; both work on their own. A debugger no longer stops sending: when
+    one is attached and `EMAIL_SKIP` is off, the backend warns at startup that
+    mails are really sent. The dev container and the extension template print
+    mails by default.
+
 ## [0.1.49] - 2026-12-11
 
 ### Security
