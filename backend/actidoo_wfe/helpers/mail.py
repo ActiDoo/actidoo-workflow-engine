@@ -34,7 +34,16 @@ def is_debugger_active() -> bool:
 
 
 def shall_skip_sending_email() -> bool:
-    return in_test() or is_debugger_active() or settings.email_skip
+    return in_test() or settings.email_skip
+
+
+def warn_if_mails_are_sent_under_debugger() -> None:
+    if not is_debugger_active() or shall_skip_sending_email():
+        return
+    transport = (settings.email_transport or "GRAPH").upper()
+    target = f"{settings.email_smtp_host}:{settings.email_smtp_port}" if transport == "SMTP" else settings.email_send_endpoint or "no endpoint configured"
+    text = f"DEBUGGER ATTACHED AND EMAIL_SKIP IS OFF\n\nMails are really sent via {transport} ({target}).\nSet EMAIL_SKIP=true to keep them local."
+    log.warning("\n\033[1;31m" + get_boxed_text(text) + "\033[0m\n")
 
 
 def log_email(
@@ -252,7 +261,7 @@ def send_mail(
 
     Returns:
         bool: True if the mail was handed to a transport, False if nothing was sent
-            (no recipient, test/debug mode or email_skip).
+            (no recipient, test mode or email_skip).
 
     Raises:
         ValueError: If cc recipients are given without recipients_see_each_other.
@@ -292,9 +301,11 @@ def send_mail(
 
     body = MailBody.from_content(content, body_format, text_alternative)
 
-    # Skip sending email in test/debug mode or when email_skip is set
-    if shall_skip_sending_email():
+    if settings.email_print:
         log_email(subject, content, recipients_list, attachments, cc_list, body_format, bcc_list)
+
+    if shall_skip_sending_email():
+        log.info(f"Not sending email '{subject}' to '{', '.join(recipients_list)}': sending is skipped (test or EMAIL_SKIP).")
         return False
 
     transport = (settings.email_transport or "GRAPH").upper()

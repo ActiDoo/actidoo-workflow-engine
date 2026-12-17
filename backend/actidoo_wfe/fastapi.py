@@ -25,6 +25,7 @@ from actidoo_wfe.async_scheduling import clear_task_registry, run_scheduler
 from actidoo_wfe.auth.fastapi import router as router_auth
 from actidoo_wfe.database import run_migrations, setup_db
 from actidoo_wfe.helpers.logging import HTTPAccessLogMiddleware
+from actidoo_wfe.helpers.mail import warn_if_mails_are_sent_under_debugger
 from actidoo_wfe.helpers.proxy_middleware import ProxyHeadersNetworkMiddleware
 from actidoo_wfe.session import SessionMiddleware
 from actidoo_wfe.settings import settings
@@ -90,6 +91,8 @@ async def lifespan(app: FastAPI):
         from actidoo_wfe.wf.registry_data_model import create_registered_data_model_tables
 
         create_registered_data_model_tables(engine)
+
+    warn_if_mails_are_sent_under_debugger()
 
     task_future = None
     if not in_test():

@@ -267,6 +267,7 @@ def test_mail_without_recipient_is_not_sent(smtp_server, recipients, caplog):
 
 def test_skipped_sending_logs_cc(monkeypatch, caplog):
     monkeypatch.setattr(mail, "shall_skip_sending_email", lambda: True)
+    monkeypatch.setattr(settings, "email_print", True)
     monkeypatch.setattr(settings, "email_override_recipients_enable", False)
     monkeypatch.setattr(settings, "email_override_recipients_list", [])
 
@@ -372,6 +373,7 @@ def test_unknown_body_format_is_rejected_when_sending_is_skipped(monkeypatch):
 
 def test_skipped_sending_logs_body_format(monkeypatch, caplog):
     monkeypatch.setattr(mail, "shall_skip_sending_email", lambda: True)
+    monkeypatch.setattr(settings, "email_print", True)
     monkeypatch.setattr(settings, "email_override_recipients_enable", False)
     monkeypatch.setattr(settings, "email_override_recipients_list", [])
 
@@ -380,3 +382,39 @@ def test_skipped_sending_logs_body_format(monkeypatch, caplog):
 
     assert "Printing markdown email" in caplog.text
     assert "[document](https://tenant.sharepoint.com/very/long/link?x=1)" in caplog.text
+
+
+def test_printed_mail_is_also_sent(smtp_server, monkeypatch, caplog):
+    monkeypatch.setattr(settings, "email_print", True)
+
+    with caplog.at_level("INFO", logger="actidoo_wfe.helpers.mail"):
+        sent = mail.send_text_mail("Hi", "Body", "to@example.com", {})
+
+    assert sent is True
+    smtp_server.send_message.assert_called_once()
+    assert "Printing text email to 'to@example.com'" in caplog.text
+
+
+def test_skipped_mail_without_print_logs_only_a_line(monkeypatch, caplog):
+    monkeypatch.setattr(mail, "shall_skip_sending_email", lambda: True)
+    monkeypatch.setattr(settings, "email_print", False)
+    monkeypatch.setattr(settings, "email_override_recipients_enable", False)
+    monkeypatch.setattr(settings, "email_override_recipients_list", [])
+
+    with caplog.at_level("INFO", logger="actidoo_wfe.helpers.mail"):
+        sent = mail.send_text_mail("Hi", "Secret body", "to@example.com", {})
+
+    assert sent is False
+    assert "Not sending email" in caplog.text
+    assert "Secret body" not in caplog.text
+
+
+@pytest.mark.parametrize("skip, warned", [(False, True), (True, False)])
+def test_debugger_warns_when_mails_are_really_sent(monkeypatch, caplog, skip, warned):
+    monkeypatch.setattr(mail, "is_debugger_active", lambda: True)
+    monkeypatch.setattr(mail, "shall_skip_sending_email", lambda: skip)
+
+    with caplog.at_level("WARNING", logger="actidoo_wfe.helpers.mail"):
+        mail.warn_if_mails_are_sent_under_debugger()
+
+    assert ("DEBUGGER ATTACHED AND EMAIL_SKIP IS OFF" in caplog.text) is warned
